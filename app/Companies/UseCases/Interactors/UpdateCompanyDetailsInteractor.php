@@ -22,31 +22,31 @@ use App\Companies\UseCases\Commands\UpdateCompanyCommand;
  */
 class UpdateCompanyDetailsInteractor
 {
-    public function __construct(protected readonly CompanyAudit $audit) {}
+    public function __construct(protected readonly CompanyAudit $companyAudit) {}
 
-    public function execute(UpdateCompanyCommand $command, User $actor, RequestOrigin $origin): Company
+    public function execute(UpdateCompanyCommand $updateCompanyCommand, User $actor, RequestOrigin $requestOrigin): Company
     {
-        $company = $command->company;
+        $company = $updateCompanyCommand->company;
         /** @var string $actorId users are UUID-keyed (HasUuids) */
         $actorId = $actor->getKey();
 
-        DB::transaction(function () use ($company, $command, $actor, $actorId, $origin): void {
-            $settings = CompanySettings::query()
+        DB::transaction(function () use ($company, $updateCompanyCommand, $actor, $actorId, $requestOrigin): void {
+            $companySettings = CompanySettings::query()
                 ->where('company_id', $company->getKey())
                 ->lockForUpdate()
                 ->sole();
-            $baseline = SettingsBaseline::of($settings);
+            $settingsBaseline = SettingsBaseline::of($companySettings);
             $company->refresh();
-            $changes = $this->changesOf($command, $settings, $baseline);
+            $changes = $this->changesOf($updateCompanyCommand, $companySettings, $settingsBaseline);
 
             CompanyAggregate::retrieve($company->getKey())
-                ->updateDetails($command, $baseline, $actorId)
+                ->updateDetails($updateCompanyCommand, $settingsBaseline, $actorId)
                 ->persist();
 
             $company->refresh();
 
-            foreach ($changes as $change) {
-                $this->audit->changed($change, $actor, $origin);
+            foreach ($changes as $companyChange) {
+                $this->companyAudit->changed($companyChange, $actor, $requestOrigin);
             }
         });
 
@@ -58,24 +58,24 @@ class UpdateCompanyDetailsInteractor
      *
      * @return list<CompanyChange>
      */
-    protected function changesOf(UpdateCompanyCommand $command, CompanySettings $settings, SettingsBaseline $baseline): array
+    protected function changesOf(UpdateCompanyCommand $updateCompanyCommand, CompanySettings $companySettings, SettingsBaseline $settingsBaseline): array
     {
-        $company = $command->company;
-        $sent = $command->settingsSent();
-        $ownValues = $baseline->ownValueChanges($sent);
+        $company = $updateCompanyCommand->company;
+        $sent = $updateCompanyCommand->settingsSent();
+        $ownValues = $settingsBaseline->ownValueChanges($sent);
         $changes = [
             CompanyChange::detailsOf($company, FieldChanges::between(
                 ['name' => $company->name],
-                $command->name === null ? [] : ['name' => $command->name],
+                $updateCompanyCommand->name === null ? [] : ['name' => $updateCompanyCommand->name],
             )),
             CompanyChange::settingsOf($company, FieldChanges::between(
-                $this->valuesThatApplied($settings, array_keys($ownValues)),
+                $this->valuesThatApplied($companySettings, array_keys($ownValues)),
                 $ownValues,
             )),
         ];
 
-        foreach ($baseline->settingsFollowingAgain($sent) as $setting) {
-            $changes[] = CompanyChange::resetOf($company, $settings, $setting);
+        foreach ($settingsBaseline->settingsFollowingAgain($sent) as $resettableSetting) {
+            $changes[] = CompanyChange::resetOf($company, $companySettings, $resettableSetting);
         }
 
         return $changes;
@@ -85,12 +85,12 @@ class UpdateCompanyDetailsInteractor
      * @param  list<string>  $columns
      * @return array<string, mixed>
      */
-    protected function valuesThatApplied(CompanySettings $settings, array $columns): array
+    protected function valuesThatApplied(CompanySettings $companySettings, array $columns): array
     {
         $values = [];
 
         foreach ($columns as $column) {
-            $values[$column] = $settings->valueThatApplies($column);
+            $values[$column] = $companySettings->valueThatApplies($column);
         }
 
         return $values;

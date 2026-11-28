@@ -16,25 +16,25 @@ use App\Companies\UseCases\Commands\SetDataProtectionOfficerCommand;
  */
 class SetDataProtectionOfficerInteractor
 {
-    public function __construct(protected readonly CompanyAudit $audit) {}
+    public function __construct(protected readonly CompanyAudit $companyAudit) {}
 
-    public function execute(SetDataProtectionOfficerCommand $command, RequestOrigin $origin): CompanyDataProtectionOfficer
+    public function execute(SetDataProtectionOfficerCommand $setDataProtectionOfficerCommand, RequestOrigin $requestOrigin): CompanyDataProtectionOfficer
     {
-        $companyId = $command->company->getKey();
+        $companyId = $setDataProtectionOfficerCommand->company->getKey();
         /** @var string $setBy users are UUID-keyed (HasUuids) */
-        $setBy = $command->setBy->getKey();
+        $setBy = $setDataProtectionOfficerCommand->setBy->getKey();
 
-        DB::transaction(function () use ($command, $companyId, $setBy, $origin): void {
-            $recorded = CompanyDataProtectionOfficer::query()->where('company_id', $companyId)->lockForUpdate()->first();
-            $changes = $command->changesFrom($recorded);
+        DB::transaction(function () use ($setDataProtectionOfficerCommand, $companyId, $setBy, $requestOrigin): void {
+            $companyDataProtectionOfficer = CompanyDataProtectionOfficer::query()->where('company_id', $companyId)->lockForUpdate()->first();
+            $fieldChanges = $setDataProtectionOfficerCommand->changesFrom($companyDataProtectionOfficer);
 
-            if ($changes->isEmpty()) {
+            if ($fieldChanges->isEmpty()) {
                 return;
             }
 
-            CompanyAggregate::retrieve($companyId)->setDataProtectionOfficer($command, $setBy)->persist();
+            CompanyAggregate::retrieve($companyId)->setDataProtectionOfficer($setDataProtectionOfficerCommand, $setBy)->persist();
 
-            $this->audit->changed(CompanyChange::dataProtectionOfficerSetOf($command->company, $changes), $command->setBy, $origin);
+            $this->companyAudit->changed(CompanyChange::dataProtectionOfficerSetOf($setDataProtectionOfficerCommand->company, $fieldChanges), $setDataProtectionOfficerCommand->setBy, $requestOrigin);
         });
 
         return CompanyDataProtectionOfficer::query()->where('company_id', $companyId)->sole();

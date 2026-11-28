@@ -19,34 +19,34 @@ use App\Foundation\AuditTrail\Enums\AuditSubjectType;
  */
 class ReviewOwnershipTransferCaseAsAdminInteractor
 {
-    public function execute(string $caseId, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    public function execute(string $caseId, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
-        return DB::transaction(function () use ($caseId, $platformAdmin, $context): OwnershipTransferCase {
-            $case = OwnershipTransferCase::query()->findOrFail($caseId);
+        return DB::transaction(function () use ($caseId, $platformAdmin, $requestOrigin): OwnershipTransferCase {
+            $ownershipTransferCase = OwnershipTransferCase::query()->findOrFail($caseId);
 
-            $this->recordCaseRead($case, $platformAdmin, $context);
+            $this->recordCaseRead($ownershipTransferCase, $platformAdmin, $requestOrigin);
 
-            return $case;
+            return $ownershipTransferCase;
         });
     }
 
-    protected function recordCaseRead(OwnershipTransferCase $case, User $platformAdmin, RequestOrigin $context): void
+    protected function recordCaseRead(OwnershipTransferCase $ownershipTransferCase, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         AuditEntry::query()->create([
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'stored_event_id' => null,
             'event_class' => 'OwnershipTransferCaseViewed',
             'subject_type' => AuditSubjectType::OwnershipTransferCase,
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => AuditAction::CaseViewed,
             'description' => 'Platform admin viewed an ownership-transfer case.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
             'recorded_at' => now(),
         ]);

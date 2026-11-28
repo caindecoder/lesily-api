@@ -31,53 +31,53 @@ use App\Companies\UseCases\Commands\VerifyOwnershipTransferCaseCommand;
  */
 class VerifyOwnershipTransferCaseInteractor
 {
-    public function execute(VerifyOwnershipTransferCaseCommand $command, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    public function execute(VerifyOwnershipTransferCaseCommand $verifyOwnershipTransferCaseCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
         try {
-            return $this->executeLocked($command, $platformAdmin, $context);
-        } catch (DeadlockException $exception) {
-            throw new OwnershipTransferContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new OwnershipTransferContentionException($exception)
-                : $exception;
+            return $this->executeLocked($verifyOwnershipTransferCaseCommand, $platformAdmin, $requestOrigin);
+        } catch (DeadlockException $deadlockException) {
+            throw new OwnershipTransferContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new OwnershipTransferContentionException($queryException)
+                : $queryException;
         }
     }
 
-    protected function executeLocked(VerifyOwnershipTransferCaseCommand $command, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    protected function executeLocked(VerifyOwnershipTransferCaseCommand $verifyOwnershipTransferCaseCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
-        return DB::transaction(function () use ($command, $platformAdmin, $context): OwnershipTransferCase {
-            $case = OwnershipTransferCase::query()->lockForUpdate()->findOrFail($command->caseId);
+        return DB::transaction(function () use ($verifyOwnershipTransferCaseCommand, $platformAdmin, $requestOrigin): OwnershipTransferCase {
+            $ownershipTransferCase = OwnershipTransferCase::query()->lockForUpdate()->findOrFail($verifyOwnershipTransferCaseCommand->caseId);
 
-            $this->guardCaseIsOpen($case);
-            $this->guardTargetIsLiveMember($case, $command->newOwnerUserId);
+            $this->guardCaseIsOpen($ownershipTransferCase);
+            $this->guardTargetIsLiveMember($ownershipTransferCase, $verifyOwnershipTransferCaseCommand->newOwnerUserId);
 
-            CompanyAggregate::retrieve($case->company_id)
-                ->recordOwnershipVerification($command, $platformAdmin->getKey())
+            CompanyAggregate::retrieve($ownershipTransferCase->company_id)
+                ->recordOwnershipVerification($verifyOwnershipTransferCaseCommand, $platformAdmin->getKey())
                 ->persist();
 
-            $verificationEventId = $this->verificationEventIdFor($case);
+            $verificationEventId = $this->verificationEventIdFor($ownershipTransferCase);
 
-            $case->update([
+            $ownershipTransferCase->update([
                 'status' => OwnershipTransferCaseStatus::Verified,
                 'verified_at' => now(),
                 'verified_by' => $platformAdmin->getKey(),
-                'new_owner_user_id' => $command->newOwnerUserId,
-                'verification_notes' => $command->notes,
-                'verification_artefacts' => $command->artefactMetadata(),
+                'new_owner_user_id' => $verifyOwnershipTransferCaseCommand->newOwnerUserId,
+                'verification_notes' => $verifyOwnershipTransferCaseCommand->notes,
+                'verification_artefacts' => $verifyOwnershipTransferCaseCommand->artefactMetadata(),
                 'verification_event_id' => $verificationEventId,
             ]);
 
-            $this->recordCaseVerified($case, $platformAdmin, $context);
+            $this->recordCaseVerified($ownershipTransferCase, $platformAdmin, $requestOrigin);
 
-            return $case;
+            return $ownershipTransferCase;
         });
     }
 
-    protected function guardCaseIsOpen(OwnershipTransferCase $case): void
+    protected function guardCaseIsOpen(OwnershipTransferCase $ownershipTransferCase): void
     {
-        if ($case->status !== OwnershipTransferCaseStatus::Open) {
-            throw new OwnershipTransferCaseNotOpenException($case->status);
+        if ($ownershipTransferCase->status !== OwnershipTransferCaseStatus::Open) {
+            throw new OwnershipTransferCaseNotOpenException($ownershipTransferCase->status);
         }
     }
 
@@ -86,14 +86,14 @@ class VerifyOwnershipTransferCaseInteractor
      * (UC-1-113 error flow 3c) — decided against the case row, never the
      * payload, so a membership elsewhere can never satisfy it.
      */
-    protected function guardTargetIsLiveMember(OwnershipTransferCase $case, string $newOwnerUserId): void
+    protected function guardTargetIsLiveMember(OwnershipTransferCase $ownershipTransferCase, string $newOwnerUserId): void
     {
-        $membership = CompanyUser::query()
-            ->where('company_id', $case->company_id)
+        $companyUser = CompanyUser::query()
+            ->where('company_id', $ownershipTransferCase->company_id)
             ->where('user_id', $newOwnerUserId)
             ->first();
 
-        if ($membership === null) {
+        if ($companyUser === null) {
             throw new TargetNotMemberException;
         }
     }
@@ -105,33 +105,33 @@ class VerifyOwnershipTransferCaseInteractor
      * sole(): a missing or ambiguous record rolls the whole verification
      * back rather than stamping an evidence chain with the wrong id.
      */
-    protected function verificationEventIdFor(OwnershipTransferCase $case): int
+    protected function verificationEventIdFor(OwnershipTransferCase $ownershipTransferCase): int
     {
         return LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $case->company_id)
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
             ->where('event_class', CompanyOwnershipVerificationRecorded::class)
-            ->where('event_properties->caseId', $case->getKey())
+            ->where('event_properties->caseId', $ownershipTransferCase->getKey())
             ->sole()
             ->getKey();
     }
 
-    protected function recordCaseVerified(OwnershipTransferCase $case, User $platformAdmin, RequestOrigin $context): void
+    protected function recordCaseVerified(OwnershipTransferCase $ownershipTransferCase, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         AuditEntry::query()->create([
-            'company_id' => $case->company_id,
-            'stored_event_id' => $case->verification_event_id,
+            'company_id' => $ownershipTransferCase->company_id,
+            'stored_event_id' => $ownershipTransferCase->verification_event_id,
             'event_class' => 'CompanyOwnershipVerificationRecorded',
             'subject_type' => AuditSubjectType::OwnershipTransferCase,
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => AuditAction::CaseVerified,
             'description' => 'Platform admin recorded identity verification on an ownership-transfer case.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
             'recorded_at' => now(),
         ]);

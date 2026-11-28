@@ -35,61 +35,61 @@ use App\Companies\Memberships\UseCases\Commands\SetEmergencyContactCommand;
 class CreateCompanyInteractor
 {
     public function __construct(
-        private RegistrationUniquenessGuard $uniqueness,
-        private CompanyAudit $audit,
+        private RegistrationUniquenessGuard $registrationUniquenessGuard,
+        private CompanyAudit $companyAudit,
         private ConsentAudit $consentAudit,
         private MembershipAudit $membershipAudit,
     ) {}
 
-    public function execute(CreateCompanyCommand $command, RequestOrigin $origin, ?string $companyId = null): Company
+    public function execute(CreateCompanyCommand $createCompanyCommand, RequestOrigin $requestOrigin, ?string $companyId = null): Company
     {
         // A consent record is evidence and is never minted without the client IP
         // it was given from (UC-1-069).
-        if (blank($origin->ip)) {
+        if (blank($requestOrigin->ip)) {
             throw ValidationException::withMessages(['ip' => 'The ip field is required.']);
         }
 
         $companyId ??= Str::uuid7()->toString();
 
         try {
-            $this->open($command, $origin, $companyId);
-        } catch (UniqueConstraintViolationException $violation) {
+            $this->open($createCompanyCommand, $requestOrigin, $companyId);
+        } catch (UniqueConstraintViolationException $uniqueConstraintViolationException) {
             // A taken BR / EPF is refused by its UNIQUE index: the same field 409 as
             // signup's guard, and an unmapped violation re-raises untouched.
-            throw $this->uniqueness->conflictFor($violation) ?? $violation;
+            throw $this->registrationUniquenessGuard->conflictFor($uniqueConstraintViolationException) ?? $uniqueConstraintViolationException;
         }
 
         return Company::query()->findOrFail($companyId);
     }
 
-    protected function open(CreateCompanyCommand $command, RequestOrigin $origin, string $companyId): void
+    protected function open(CreateCompanyCommand $createCompanyCommand, RequestOrigin $requestOrigin, string $companyId): void
     {
-        DB::transaction(function () use ($command, $origin, $companyId): void {
-            $this->assertSupportedCountry($command->country);
+        DB::transaction(function () use ($createCompanyCommand, $requestOrigin, $companyId): void {
+            $this->assertSupportedCountry($createCompanyCommand->country);
 
-            CompanyAggregate::retrieve($companyId)->create($command)->persist();
+            CompanyAggregate::retrieve($companyId)->create($createCompanyCommand)->persist();
             $company = Company::query()->findOrFail($companyId);
 
-            $contact = SetEmergencyContactCommand::from([
-                'name' => $command->emergencyContactName,
-                'email' => $command->emergencyContactEmail,
-                'phone' => $command->emergencyContactPhone,
-                'relationship' => $command->emergencyContactRelationship,
+            $setEmergencyContactCommand = SetEmergencyContactCommand::from([
+                'name' => $createCompanyCommand->emergencyContactName,
+                'email' => $createCompanyCommand->emergencyContactEmail,
+                'phone' => $createCompanyCommand->emergencyContactPhone,
+                'relationship' => $createCompanyCommand->emergencyContactRelationship,
             ]);
-            $membership = CompanyUser::query()->where(['company_id' => $companyId, 'user_id' => $command->owner->getKey()])->sole();
-            $contactChanges = $contact->changesFrom($membership);
+            $companyUser = CompanyUser::query()->where(['company_id' => $companyId, 'user_id' => $createCompanyCommand->owner->getKey()])->sole();
+            $fieldChanges = $setEmergencyContactCommand->changesFrom($companyUser);
 
-            User::retrieve($command->owner->getKey())
-                ->setEmergencyContact($companyId, $contact)
+            User::retrieve($createCompanyCommand->owner->getKey())
+                ->setEmergencyContact($companyId, $setEmergencyContactCommand)
                 ->persist();
 
             $consentId = Str::uuid7()->toString();
             Consent::retrieve($consentId)
                 ->record(RecordConsentCommand::from([
-                    'user' => $command->owner,
+                    'user' => $createCompanyCommand->owner,
                     'company' => $company,
                     'policyVersions' => config('lesily.policies'),
-                    'ip' => $origin->ip,
+                    'ip' => $requestOrigin->ip,
                 ]))
                 ->persist();
 
@@ -100,9 +100,9 @@ class CreateCompanyInteractor
                 ]))
                 ->persist();
 
-            $this->audit->created($company, $command->owner, $origin);
-            $this->membershipAudit->emergencyContactSet($membership, $contactChanges, $origin);
-            $this->consentAudit->recorded($consentId, $command->owner, $origin);
+            $this->companyAudit->created($company, $createCompanyCommand->owner, $requestOrigin);
+            $this->membershipAudit->emergencyContactSet($companyUser, $fieldChanges, $requestOrigin);
+            $this->consentAudit->recorded($consentId, $createCompanyCommand->owner, $requestOrigin);
         });
     }
 

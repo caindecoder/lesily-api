@@ -16,26 +16,26 @@ use App\Companies\UseCases\Commands\ResetCompanySettingCommand;
  */
 class ResetCompanySettingInteractor
 {
-    public function __construct(protected readonly CompanyAudit $audit) {}
+    public function __construct(protected readonly CompanyAudit $companyAudit) {}
 
-    public function execute(ResetCompanySettingCommand $command, RequestOrigin $origin): void
+    public function execute(ResetCompanySettingCommand $resetCompanySettingCommand, RequestOrigin $requestOrigin): void
     {
         /** @var string $resetBy users are UUID-keyed (HasUuids) */
-        $resetBy = $command->resetBy->getKey();
+        $resetBy = $resetCompanySettingCommand->resetBy->getKey();
 
-        DB::transaction(function () use ($command, $resetBy, $origin): void {
-            $settings = CompanySettings::query()
-                ->where('company_id', $command->company->getKey())
+        DB::transaction(function () use ($resetCompanySettingCommand, $resetBy, $requestOrigin): void {
+            $companySettings = CompanySettings::query()
+                ->where('company_id', $resetCompanySettingCommand->company->getKey())
                 ->lockForUpdate()
                 ->sole();
-            $baseline = SettingsBaseline::of($settings);
+            $settingsBaseline = SettingsBaseline::of($companySettings);
 
-            CompanyAggregate::retrieve($command->company->getKey())
-                ->resetSetting($command->setting, $baseline, $resetBy)
+            CompanyAggregate::retrieve($resetCompanySettingCommand->company->getKey())
+                ->resetSetting($resetCompanySettingCommand->setting, $settingsBaseline, $resetBy)
                 ->persist();
 
-            if ($baseline->hasOwnValue($command->setting)) {
-                $this->audit->changed(CompanyChange::resetOf($command->company, $settings, $command->setting), $command->resetBy, $origin);
+            if ($settingsBaseline->hasOwnValue($resetCompanySettingCommand->setting)) {
+                $this->companyAudit->changed(CompanyChange::resetOf($resetCompanySettingCommand->company, $companySettings, $resetCompanySettingCommand->setting), $resetCompanySettingCommand->resetBy, $requestOrigin);
             }
         });
     }

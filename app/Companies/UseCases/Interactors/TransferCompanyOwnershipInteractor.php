@@ -33,30 +33,30 @@ use App\Companies\UseCases\Commands\TransferCompanyOwnershipCommand;
  */
 class TransferCompanyOwnershipInteractor
 {
-    public function __construct(protected readonly MembershipAudit $audit) {}
+    public function __construct(protected readonly MembershipAudit $membershipAudit) {}
 
-    public function execute(TransferCompanyOwnershipCommand $command, string $expectedOwnerUserId, RequestOrigin $origin): CompanyUser
+    public function execute(TransferCompanyOwnershipCommand $transferCompanyOwnershipCommand, string $expectedOwnerUserId, RequestOrigin $requestOrigin): CompanyUser
     {
-        if ($command->newOwnerUserId === $expectedOwnerUserId) {
+        if ($transferCompanyOwnershipCommand->newOwnerUserId === $expectedOwnerUserId) {
             throw new SelfTransferBlockedException;
         }
 
         try {
-            return $this->executeLocked($command, $expectedOwnerUserId, $origin);
-        } catch (DeadlockException $exception) {
-            throw new OwnershipTransferContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new OwnershipTransferContentionException($exception)
-                : $exception;
+            return $this->executeLocked($transferCompanyOwnershipCommand, $expectedOwnerUserId, $requestOrigin);
+        } catch (DeadlockException $deadlockException) {
+            throw new OwnershipTransferContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new OwnershipTransferContentionException($queryException)
+                : $queryException;
         }
     }
 
-    protected function executeLocked(TransferCompanyOwnershipCommand $command, string $expectedOwnerUserId, RequestOrigin $origin): CompanyUser
+    protected function executeLocked(TransferCompanyOwnershipCommand $transferCompanyOwnershipCommand, string $expectedOwnerUserId, RequestOrigin $requestOrigin): CompanyUser
     {
-        $company = $command->company;
+        $company = $transferCompanyOwnershipCommand->company;
 
-        return DB::transaction(function () use ($company, $command, $expectedOwnerUserId, $origin): CompanyUser {
+        return DB::transaction(function () use ($company, $transferCompanyOwnershipCommand, $expectedOwnerUserId, $requestOrigin): CompanyUser {
             $lockedCompany = Company::query()
                 ->whereKey($company->getKey())
                 ->lockForUpdate()
@@ -66,32 +66,32 @@ class TransferCompanyOwnershipInteractor
                 throw new StaleOwnershipException;
             }
 
-            $memberships = $this->lockedMemberships($company, [$lockedCompany->owner_id, $command->newOwnerUserId]);
-            $target = $memberships[$command->newOwnerUserId] ?? null;
+            $memberships = $this->lockedMemberships($company, [$lockedCompany->owner_id, $transferCompanyOwnershipCommand->newOwnerUserId]);
+            $targetCompanyUser = $memberships[$transferCompanyOwnershipCommand->newOwnerUserId] ?? null;
 
-            if ($target === null) {
+            if ($targetCompanyUser === null) {
                 throw new TargetNotMemberException;
             }
 
-            $outgoing = $memberships[$lockedCompany->owner_id];
-            $outgoingRoleCode = $outgoing->role()->sole()->code;
-            $targetRoleCode = $target->role()->sole()->code;
+            $outgoingCompanyUser = $memberships[$lockedCompany->owner_id];
+            $outgoingRoleCode = $outgoingCompanyUser->role()->sole()->code;
+            $targetRoleCode = $targetCompanyUser->role()->sole()->code;
 
             CompanyAggregate::retrieve($company->getKey())
-                ->transferOwnership($command, $lockedCompany->owner_id)
+                ->transferOwnership($transferCompanyOwnershipCommand, $lockedCompany->owner_id)
                 ->persist();
 
-            $actorRoleCode = $command->source === TransferSource::Admin ? AuditEntry::STAFF_ROLE_CODE : $outgoingRoleCode;
+            $actorRoleCode = $transferCompanyOwnershipCommand->source === TransferSource::Admin ? AuditEntry::STAFF_ROLE_CODE : $outgoingRoleCode;
             $roleChanges = [
-                new RoleChange($outgoing, $outgoingRoleCode, $company->getKey(), $actorRoleCode),
-                new RoleChange($target, $targetRoleCode, $company->getKey(), $actorRoleCode),
+                new RoleChange($outgoingCompanyUser, $outgoingRoleCode, $company->getKey(), $actorRoleCode),
+                new RoleChange($targetCompanyUser, $targetRoleCode, $company->getKey(), $actorRoleCode),
             ];
 
             foreach ($roleChanges as $roleChange) {
-                $this->audit->roleChanged($roleChange, $command->transferredBy, $origin);
+                $this->membershipAudit->roleChanged($roleChange, $transferCompanyOwnershipCommand->transferredBy, $requestOrigin);
             }
 
-            return $target->refresh();
+            return $targetCompanyUser->refresh();
         });
     }
 
@@ -109,14 +109,14 @@ class TransferCompanyOwnershipInteractor
         $memberships = [];
 
         foreach (collect($userIds)->sort()->values() as $userId) {
-            $membership = CompanyUser::query()
+            $companyUser = CompanyUser::query()
                 ->where('company_id', $company->getKey())
                 ->where('user_id', $userId)
                 ->lockForUpdate()
                 ->first();
 
-            if ($membership !== null) {
-                $memberships[$userId] = $membership;
+            if ($companyUser !== null) {
+                $memberships[$userId] = $companyUser;
             }
         }
 

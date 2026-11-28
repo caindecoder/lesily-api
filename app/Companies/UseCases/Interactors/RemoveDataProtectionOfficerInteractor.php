@@ -17,26 +17,26 @@ use App\Companies\UseCases\Commands\RemoveDataProtectionOfficerCommand;
  */
 class RemoveDataProtectionOfficerInteractor
 {
-    public function __construct(protected readonly CompanyAudit $audit) {}
+    public function __construct(protected readonly CompanyAudit $companyAudit) {}
 
-    public function execute(RemoveDataProtectionOfficerCommand $command, RequestOrigin $origin): void
+    public function execute(RemoveDataProtectionOfficerCommand $removeDataProtectionOfficerCommand, RequestOrigin $requestOrigin): void
     {
-        $companyId = $command->company->getKey();
+        $companyId = $removeDataProtectionOfficerCommand->company->getKey();
         /** @var string $removedBy users are UUID-keyed (HasUuids) */
-        $removedBy = $command->removedBy->getKey();
+        $removedBy = $removeDataProtectionOfficerCommand->removedBy->getKey();
 
-        DB::transaction(function () use ($command, $companyId, $removedBy, $origin): void {
-            $recorded = CompanyDataProtectionOfficer::query()->where('company_id', $companyId)->lockForUpdate()->first();
+        DB::transaction(function () use ($removeDataProtectionOfficerCommand, $companyId, $removedBy, $requestOrigin): void {
+            $companyDataProtectionOfficer = CompanyDataProtectionOfficer::query()->where('company_id', $companyId)->lockForUpdate()->first();
 
-            if ($recorded === null) {
+            if ($companyDataProtectionOfficer === null) {
                 return;
             }
 
             CompanyAggregate::retrieve($companyId)->removeDataProtectionOfficer($removedBy)->persist();
 
-            $contact = $recorded->contact();
-            $changes = FieldChanges::between($contact, array_map(static fn (): null => null, $contact), array_keys($contact));
-            $this->audit->changed(CompanyChange::dataProtectionOfficerRemovedOf($command->company, $changes), $command->removedBy, $origin);
+            $contact = $companyDataProtectionOfficer->contact();
+            $fieldChanges = FieldChanges::between($contact, array_map(static fn (): null => null, $contact), array_keys($contact));
+            $this->companyAudit->changed(CompanyChange::dataProtectionOfficerRemovedOf($removeDataProtectionOfficerCommand->company, $fieldChanges), $removeDataProtectionOfficerCommand->removedBy, $requestOrigin);
         });
     }
 }

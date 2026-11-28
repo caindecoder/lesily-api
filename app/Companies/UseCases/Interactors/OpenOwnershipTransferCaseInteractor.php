@@ -22,40 +22,40 @@ use App\Companies\UseCases\Commands\OpenOwnershipTransferCaseCommand;
  */
 class OpenOwnershipTransferCaseInteractor
 {
-    public function execute(OpenOwnershipTransferCaseCommand $command, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    public function execute(OpenOwnershipTransferCaseCommand $openOwnershipTransferCaseCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
-        return DB::transaction(function () use ($command, $platformAdmin, $context): OwnershipTransferCase {
-            $case = OwnershipTransferCase::query()->create([
-                'company_id' => $command->company->getKey(),
-                'expected_owner_user_id' => $command->company->owner_id,
+        return DB::transaction(function () use ($openOwnershipTransferCaseCommand, $platformAdmin, $requestOrigin): OwnershipTransferCase {
+            $ownershipTransferCase = OwnershipTransferCase::query()->create([
+                'company_id' => $openOwnershipTransferCaseCommand->company->getKey(),
+                'expected_owner_user_id' => $openOwnershipTransferCaseCommand->company->owner_id,
                 'status' => OwnershipTransferCaseStatus::Open,
-                'new_owner_user_id' => $command->newOwnerUser?->getKey(),
-                'requested_context' => $command->requestedContext,
+                'new_owner_user_id' => $openOwnershipTransferCaseCommand->newOwnerUser?->getKey(),
+                'requested_context' => $openOwnershipTransferCaseCommand->requestedContext,
             ]);
 
-            $this->recordCaseOpened($case, $platformAdmin, $context);
+            $this->recordCaseOpened($ownershipTransferCase, $platformAdmin, $requestOrigin);
 
-            return $case;
+            return $ownershipTransferCase;
         });
     }
 
-    protected function recordCaseOpened(OwnershipTransferCase $case, User $platformAdmin, RequestOrigin $context): void
+    protected function recordCaseOpened(OwnershipTransferCase $ownershipTransferCase, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         AuditEntry::query()->create([
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'stored_event_id' => null,
             'event_class' => 'OwnershipTransferCaseOpened',
             'subject_type' => AuditSubjectType::OwnershipTransferCase,
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => AuditAction::CaseOpened,
             'description' => 'Platform admin opened an ownership-transfer case.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
             'recorded_at' => now(),
         ]);
