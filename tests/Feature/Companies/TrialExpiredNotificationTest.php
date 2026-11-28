@@ -69,13 +69,13 @@ class TrialExpiredNotificationTest extends CompaniesTestCase
         Notification::fake();
         $companyId = $this->givenTrialCompany();
         $owner = $this->genesisOwnerOf($companyId);
-        $otherOwner = $this->aCompanyMember(CompanyReadModel::factory()->create(), 'owner');
+        $otherUser = $this->aCompanyMember(CompanyReadModel::factory()->create(), 'owner');
 
         // When the first company's trial expires
         $this->expire($companyId);
 
         // Then only its own owner is notified, not the other company's
-        $this->assertNotifiedExactly($owner, $otherOwner, $companyId);
+        $this->assertNotifiedExactly($owner, $otherUser, $companyId);
     }
 
     // Happy (OQ-1-161 / F1 posture) — the owner notice rides the queue: nothing is sent inline
@@ -125,15 +125,15 @@ class TrialExpiredNotificationTest extends CompaniesTestCase
             );
     }
 
-    protected function assertNotifiedExactly(User $recipient, User $notNotified, string $companyId): void
+    protected function assertNotifiedExactly(User $recipient, User $otherUser, string $companyId): void
     {
         Notification::assertSentTo(
             $recipient,
             SystemNotification::class,
-            fn (SystemNotification $notification): bool => $notification->notificationType === NotificationType::GeneralAccountNotice
-                && $notification->companyName === self::COMPANY_NAME
-                && $notification->companyId === $companyId,
+            fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::GeneralAccountNotice
+                && $systemNotification->companyName === self::COMPANY_NAME
+                && $systemNotification->companyId === $companyId,
         );
-        Notification::assertNotSentTo($notNotified, SystemNotification::class);
+        Notification::assertNotSentTo($otherUser, SystemNotification::class);
     }
 }

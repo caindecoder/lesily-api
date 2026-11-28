@@ -52,14 +52,14 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
     public function when_a_member_sets_another_companys_dpo_then_company_access_denied(): void
     {
         // Given the owner of company A, and company B
-        $companyB = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
 
         // When owner A submits a DPO for company B
-        $response = $this->setDataProtectionOfficer($this->owner, $companyB->getKey(), self::DPO);
+        $response = $this->setDataProtectionOfficer($this->owner, $otherCompany->getKey(), self::DPO);
 
         // Then company access is denied and company B has no DPO
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
-        $this->assertNoDpo($companyB);
+        $this->assertNoDpo($otherCompany);
     }
 
     #[Test]
@@ -266,8 +266,8 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
     public function when_a_company_sets_its_dpo_then_another_company_has_none(): void
     {
         // Given the owner of two companies, neither with a DPO
-        $companyB = Company::factory()->create();
-        $companyB->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $otherCompany = Company::factory()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
 
         // When they record a DPO for company A
         $response = $this->setDataProtectionOfficer($this->owner, $this->company->getKey(), self::DPO);
@@ -275,7 +275,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         // Then company A has the DPO and company B still has none
         $response->assertOk();
         $this->assertDpoStored($this->company, self::DPO);
-        $this->assertNoDpo($companyB);
+        $this->assertNoDpo($otherCompany);
     }
 
     #[Test]
@@ -380,11 +380,11 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
      */
     protected function assertEventHoldsNoPlainText(Company $company, array $plain): void
     {
-        $event = LesilyStoredEvent::query()
+        $eloquentStoredEvent = LesilyStoredEvent::query()
             ->whereForCompany($company->getKey())
             ->where('event_class', CompanyDataProtectionOfficerSet::class)
             ->sole();
-        $payload = json_encode($event->event_properties, JSON_THROW_ON_ERROR);
+        $payload = json_encode($eloquentStoredEvent->event_properties, JSON_THROW_ON_ERROR);
 
         foreach (array_filter($plain) as $value) {
             $this->assertStringNotContainsString($value, $payload);

@@ -53,10 +53,10 @@ class ResetCompanySettingTest extends CompaniesTestCase
     {
         // Given an HR officer of a company with its own settings
         $this->giveOwnSettings($this->company);
-        $hrOfficer = $this->aCompanyMember($this->company, 'hr_officer');
+        $actor = $this->aCompanyMember($this->company, 'hr_officer');
 
         // When they reset the company's timezone
-        $response = $this->resetCompanySetting($hrOfficer, $this->company->getKey(), 'timezone');
+        $response = $this->resetCompanySetting($actor, $this->company->getKey(), 'timezone');
 
         // Then they are refused and the company keeps its own value
         $this->assertRoleInsufficient($response, 'companies.update');
@@ -68,14 +68,14 @@ class ResetCompanySettingTest extends CompaniesTestCase
     {
         // Given the owner of company A and company B with its own settings
         $this->giveOwnSettings($this->company);
-        $companyB = Company::factory()->withOwnSettings()->create();
+        $otherCompany = Company::factory()->withOwnSettings()->create();
 
         // When they reset company B's timezone
-        $response = $this->resetCompanySetting($this->owner, $companyB->getKey(), 'timezone');
+        $response = $this->resetCompanySetting($this->owner, $otherCompany->getKey(), 'timezone');
 
         // Then company access is denied and company B keeps its own value
         $this->assertCompanyAccessDenied($response);
-        $this->assertOwnValueKept($companyB, 0);
+        $this->assertOwnValueKept($otherCompany, 0);
     }
 
     #[Test]
@@ -142,14 +142,14 @@ class ResetCompanySettingTest extends CompaniesTestCase
     {
         // Given two companies with their own settings and the owner of company A
         $this->giveOwnSettings($this->company);
-        $companyB = Company::factory()->withOwnSettings()->create();
+        $otherCompany = Company::factory()->withOwnSettings()->create();
 
         // When they reset company A's timezone
         $response = $this->resetCompanySetting($this->owner, $this->company->getKey(), 'timezone');
 
         // Then company B keeps its own value and records nothing
         $response->assertNoContent();
-        $this->assertOwnValueKept($companyB, 0);
+        $this->assertOwnValueKept($otherCompany, 0);
     }
 
     #[Test]
@@ -196,23 +196,23 @@ class ResetCompanySettingTest extends CompaniesTestCase
 
     protected function assertOwnValueKept(Company $company, int $eventsBefore): void
     {
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
 
-        $this->assertSame('Asia/Singapore', $settings->timezone);
-        $this->assertSame(7, $settings->fiscal_year_start_month);
-        $this->assertSame(6, $settings->working_days_per_week);
-        $this->assertSame(7.5, $settings->default_work_hours_per_day);
+        $this->assertSame('Asia/Singapore', $companySettings->timezone);
+        $this->assertSame(7, $companySettings->fiscal_year_start_month);
+        $this->assertSame(6, $companySettings->working_days_per_week);
+        $this->assertSame(7.5, $companySettings->default_work_hours_per_day);
         $this->assertNothingRecorded($company, $eventsBefore);
     }
 
     protected function assertOtherOwnValuesKept(Company $company, string $resetSetting): void
     {
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
         $otherOwnValues = array_diff_key(self::OWN_VALUES, [$resetSetting => true]);
 
         $this->assertCount(3, $otherOwnValues);
         foreach ($otherOwnValues as $setting => $ownValue) {
-            $this->assertSame($ownValue, $settings->getAttribute($setting));
+            $this->assertSame($ownValue, $companySettings->getAttribute($setting));
         }
     }
 

@@ -54,10 +54,10 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
     public function when_member_requests_another_companys_details_then_company_access_denied(): void
     {
         // Given a member of Company A holding a foreign Company B's id
-        $companyB = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
 
         // When they request Company B's details under their own company context
-        $response = $this->viewCompanyDetails($this->member, $companyB->getKey(), context: $this->company->getKey());
+        $response = $this->viewCompanyDetails($this->member, $otherCompany->getKey(), context: $this->company->getKey());
 
         // Then company access is denied
         $this->assertCompanyAccessDenied($response);
@@ -97,10 +97,10 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
     public function when_manager_requests_company_details_then_role_insufficient(): void
     {
         // Given a manager-role member of a company
-        $manager = $this->aCompanyMember($this->company, 'manager');
+        $actor = $this->aCompanyMember($this->company, 'manager');
 
         // When they request their own company's details
-        $response = $this->viewCompanyDetails($manager, $this->company->getKey());
+        $response = $this->viewCompanyDetails($actor, $this->company->getKey());
 
         // Then the read is refused for the missing companies.view grant
         $this->assertRoleInsufficient($response, 'companies.view');
@@ -112,10 +112,10 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
     public function when_company_context_disagrees_with_requested_company_then_requested_company_returned(): void
     {
         // Given a member of Company B only, still carrying Company A's context header
-        $companyA = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
 
         // When they request Company B's details under Company A's stale context
-        $response = $this->viewCompanyDetails($this->member, $this->company->getKey(), context: $companyA->getKey());
+        $response = $this->viewCompanyDetails($this->member, $this->company->getKey(), context: $otherCompany->getKey());
 
         // Then Company B's details are returned
         $response->assertOk();

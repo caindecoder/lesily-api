@@ -129,11 +129,11 @@ abstract class CompaniesTestCase extends TestCase
      */
     protected function assertDpoStored(Company $company, array $expected): void
     {
-        $officer = CompanyDataProtectionOfficer::query()->where('company_id', $company->getKey())->sole();
-        $raw = DB::table('company_data_protection_officers')->where('company_id', $company->getKey())->sole();
+        $companyDataProtectionOfficer = CompanyDataProtectionOfficer::query()->where('company_id', $company->getKey())->sole();
+        $stdClass = DB::table('company_data_protection_officers')->where('company_id', $company->getKey())->sole();
 
-        $this->assertSame($expected, $officer->contact());
-        $this->assertSame([], array_intersect([$raw->name, $raw->email, $raw->phone], array_filter($expected)));
+        $this->assertSame($expected, $companyDataProtectionOfficer->contact());
+        $this->assertSame([], array_intersect([$stdClass->name, $stdClass->email, $stdClass->phone], array_filter($expected)));
     }
 
     /**
@@ -197,10 +197,10 @@ abstract class CompaniesTestCase extends TestCase
     protected function assertCompanyUnchanged(Company $company, string $expectedName, int $eventsBefore): void
     {
         $company->refresh();
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
 
         $this->assertSame($expectedName, $company->name);
-        $this->assertNull($settings->timezone);
+        $this->assertNull($companySettings->timezone);
         $this->assertSame($eventsBefore, LesilyStoredEvent::query()->whereForCompany($company->getKey())->where('event_class', '!=', ConsentRecorded::class)->count());
     }
 
@@ -214,7 +214,7 @@ abstract class CompaniesTestCase extends TestCase
     protected function expectedCompanyDetails(Company $company): array
     {
         $company->refresh();
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
         $country = Country::query()->where('code', $company->country)->sole();
 
         return [
@@ -227,12 +227,12 @@ abstract class CompaniesTestCase extends TestCase
             'status' => $company->status->value,
             'trial_ends_at' => $company->trial_ends_at?->toISOString(),
             'settings' => [
-                'timezone' => $settings->timezone ?? $country->timezone,
-                'currency' => $settings->currency ?? $country->currency,
-                'locale_default' => $settings->locale_default ?? $country->locale_default,
-                'fiscal_year_start_month' => $settings->fiscal_year_start_month ?? $country->fiscal_year_start_month,
-                'working_days_per_week' => $settings->working_days_per_week ?? $country->working_days_per_week,
-                'default_work_hours_per_day' => $settings->default_work_hours_per_day ?? $country->default_work_hours_per_day,
+                'timezone' => $companySettings->timezone ?? $country->timezone,
+                'currency' => $companySettings->currency ?? $country->currency,
+                'locale_default' => $companySettings->locale_default ?? $country->locale_default,
+                'fiscal_year_start_month' => $companySettings->fiscal_year_start_month ?? $country->fiscal_year_start_month,
+                'working_days_per_week' => $companySettings->working_days_per_week ?? $country->working_days_per_week,
+                'default_work_hours_per_day' => $companySettings->default_work_hours_per_day ?? $country->default_work_hours_per_day,
             ],
         ];
     }
@@ -261,9 +261,9 @@ abstract class CompaniesTestCase extends TestCase
      */
     protected function assertOnlySettingsEventRecorded(Company $company, ?string $expectedTimezone, int $eventsBefore): void
     {
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
 
-        $this->assertSame($expectedTimezone, $settings->timezone);
+        $this->assertSame($expectedTimezone, $companySettings->timezone);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', CompanySettingsUpdated::class)
             ->whereForCompany($company->getKey())->count());
@@ -288,7 +288,7 @@ abstract class CompaniesTestCase extends TestCase
     protected function assertCompanyUpdateWasEventSourced(Company $company, string $updatedBy): void
     {
         $company->refresh();
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
 
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', CompanyDetailsUpdated::class)
@@ -300,9 +300,9 @@ abstract class CompaniesTestCase extends TestCase
 
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', CompanySettingsUpdated::class)
-            ->where('event_properties->timezone', $settings->timezone)
-            ->where('event_properties->fiscalYearStartMonth', $settings->fiscal_year_start_month)
-            ->where('event_properties->workingDaysPerWeek', $settings->working_days_per_week)
+            ->where('event_properties->timezone', $companySettings->timezone)
+            ->where('event_properties->fiscalYearStartMonth', $companySettings->fiscal_year_start_month)
+            ->where('event_properties->workingDaysPerWeek', $companySettings->working_days_per_week)
             ->where('event_properties->updatedBy', $updatedBy)
             ->whereNotNull('event_properties->updatedAt')
             ->where('company_id', $company->getKey())
@@ -311,11 +311,11 @@ abstract class CompaniesTestCase extends TestCase
 
     protected function assertSettingFollowsTheCountry(Company $company, string $setting): void
     {
-        $settings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
+        $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
 
-        $this->assertNull($settings->getAttribute($setting));
-        $this->assertTrue($settings->followsTheCountry($setting));
-        $this->assertSame(Country::query()->where('code', 'LK')->sole()->getAttribute($setting), $settings->valueThatApplies($setting));
+        $this->assertNull($companySettings->getAttribute($setting));
+        $this->assertTrue($companySettings->followsTheCountry($setting));
+        $this->assertSame(Country::query()->where('code', 'LK')->sole()->getAttribute($setting), $companySettings->valueThatApplies($setting));
     }
 
     protected function assertResetRecorded(Company $company, string $setting, string $resetBy): void
