@@ -27,64 +27,64 @@ class InvitationMailRenderTest extends MembershipsTestCase
     {
         // Given
         Exceptions::fake();
-        $mail = $this->anInvitationMail();
+        $invitationMail = $this->anInvitationMail();
 
         // When the queued mail exhausts its retries
-        $mail->failed(new RuntimeException('Mail server unavailable'));
+        $invitationMail->failed(new RuntimeException('Mail server unavailable'));
 
         // Then the failure is reported for ops with the retry config intact — the
         // inviter is never alerted (the pending invitation stays resendable, UC-1-021)
         Exceptions::assertReported(RuntimeException::class);
-        $this->assertSame(3, $mail->tries);
-        $this->assertSame([1, 5, 15], $mail->backoff);
+        $this->assertSame(3, $invitationMail->tries);
+        $this->assertSame([1, 5, 15], $invitationMail->backoff);
     }
 
     #[Test]
     public function when_built_then_it_renders_from_the_markdown_template(): void
     {
         // Given
-        $mail = $this->anInvitationMail();
+        $invitationMail = $this->anInvitationMail();
 
         // When / Then — pin the markdown path (the <x-mail::message> component only
         // resolves through it), then prove the template actually compiles
-        $this->assertSame('emails.invitation', $mail->content()->markdown);
-        $this->assertNull($mail->content()->view);
-        $this->assertNotEmpty($mail->render());
+        $this->assertSame('emails.invitation', $invitationMail->content()->markdown);
+        $this->assertNull($invitationMail->content()->view);
+        $this->assertNotEmpty($invitationMail->render());
     }
 
     #[Test]
     public function when_rendered_then_the_body_carries_the_accept_link_company_and_expiry(): void
     {
         // Given
-        $mail = $this->anInvitationMail();
+        $invitationMail = $this->anInvitationMail();
 
         // When
-        $rendered = $mail->render();
+        $rendered = $invitationMail->render();
 
         // Then
-        $this->assertAcceptLinkRendered($mail, $rendered);
+        $this->assertAcceptLinkRendered($invitationMail, $rendered);
         $this->assertStringContainsString('Contoso', $rendered);
-        $this->assertStringContainsString($mail->expiresAt->toFormattedDateString(), $rendered);
+        $this->assertStringContainsString($invitationMail->expiresAt->toFormattedDateString(), $rendered);
     }
 
     #[Test]
     public function when_built_then_its_subject_names_the_inviting_company(): void
     {
         // Given
-        $mail = $this->anInvitationMail();
+        $invitationMail = $this->anInvitationMail();
 
         // When / Then
-        $mail->assertHasSubject('You have been invited to join Contoso on Lesily');
+        $invitationMail->assertHasSubject('You have been invited to join Contoso on Lesily');
     }
 
     #[Test]
     public function when_built_then_replies_route_to_the_platform_sender(): void
     {
         // Given
-        $mail = $this->anInvitationMail();
+        $invitationMail = $this->anInvitationMail();
 
         // When
-        $envelope = $mail->envelope();
+        $envelope = $invitationMail->envelope();
 
         // Then
         $this->assertRepliesRouteToPlatformSender($envelope);
@@ -94,10 +94,10 @@ class InvitationMailRenderTest extends MembershipsTestCase
      * The accept link points at the web app's invitation page and carries the
      * single-use plaintext token into the rendered body.
      */
-    protected function assertAcceptLinkRendered(InvitationMail $mail, string $rendered): void
+    protected function assertAcceptLinkRendered(InvitationMail $invitationMail, string $rendered): void
     {
-        $this->assertStringStartsWith(config('client.invitation_url'), $mail->acceptUrl());
-        $this->assertStringContainsString($mail->plaintextToken, $rendered);
+        $this->assertStringStartsWith(config('client.invitation_url'), $invitationMail->acceptUrl());
+        $this->assertStringContainsString($invitationMail->plaintextToken, $rendered);
     }
 
     /**

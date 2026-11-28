@@ -99,11 +99,11 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
      */
     protected function rawContact(Company $company, User $member): array
     {
-        $row = DB::table('company_user')
+        $stdClass = DB::table('company_user')
             ->where('company_id', $company->getKey())
             ->where('user_id', $member->getKey())
             ->sole();
 
-        return [$row->emergency_contact_name, $row->emergency_contact_email, $row->emergency_contact_phone, $row->emergency_contact_relationship];
+        return [$stdClass->emergency_contact_name, $stdClass->emergency_contact_email, $stdClass->emergency_contact_phone, $stdClass->emergency_contact_relationship];
     }
 }

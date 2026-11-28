@@ -13,71 +13,71 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 trait AssertsMembershipAuditRows
 {
-    protected function assertRoleChangeAudited(TestResponse $response, CompanyUser $membership, string $fromRoleCode): void
+    protected function assertRoleChangeAudited(TestResponse $response, CompanyUser $companyUser, string $fromRoleCode): void
     {
-        $entry = $this->memberRowOf($response, $membership, AuditAction::RoleChanged);
-        $toRoleCode = Role::query()->whereKey($membership->refresh()->role_id)->value('code');
+        $auditEntry = $this->memberRowOf($response, $companyUser, AuditAction::RoleChanged);
+        $toRoleCode = Role::query()->whereKey($companyUser->refresh()->role_id)->value('code');
 
-        $roleChange = $entry->metadata['changes']['role'] ?? [];
+        $roleChange = $auditEntry->metadata['changes']['role'] ?? [];
 
         $this->assertSame([$fromRoleCode, $toRoleCode], [$roleChange['from'] ?? null, $roleChange['to'] ?? null]);
     }
 
-    protected function assertRemovalAudited(TestResponse $response, CompanyUser $membership, string $roleCode): void
+    protected function assertRemovalAudited(TestResponse $response, CompanyUser $companyUser, string $roleCode): void
     {
-        $entry = $this->memberRowOf($response, $membership, AuditAction::MemberRemoved);
+        $auditEntry = $this->memberRowOf($response, $companyUser, AuditAction::MemberRemoved);
 
-        $this->assertSame($roleCode, $entry->metadata['role_code'] ?? null);
+        $this->assertSame($roleCode, $auditEntry->metadata['role_code'] ?? null);
     }
 
-    protected function assertEveryRowActedBy(AuditAction $action, User $actor, string $roleCode): void
+    protected function assertEveryRowActedBy(AuditAction $auditAction, User $actor, string $roleCode): void
     {
-        $entries = AuditEntry::query()->where('action', $action)->get();
-        $this->assertNotEmpty($entries);
+        $auditEntries = AuditEntry::query()->where('action', $auditAction)->get();
+        $this->assertNotEmpty($auditEntries);
 
-        foreach ($entries as $entry) {
-            $this->assertSame([$actor->getKey(), $roleCode, $actor->name], [$entry->actor_user_id, $entry->actor_role_code, $entry->actor_label]);
+        foreach ($auditEntries as $auditEntry) {
+            $this->assertSame([$actor->getKey(), $roleCode, $actor->name], [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label]);
         }
     }
 
-    protected function memberRowOf(TestResponse $response, CompanyUser $membership, AuditAction $action): AuditEntry
+    protected function memberRowOf(TestResponse $response, CompanyUser $companyUser, AuditAction $auditAction): AuditEntry
     {
         $requestId = $response->headers->get('Correlation-Id');
         $this->assertIsString($requestId);
-        $member = User::query()->findOrFail($membership->user_id);
-        $newestEvent = LesilyStoredEvent::query()->latest('id')->firstOrFail();
-        $entry = AuditEntry::query()->where('action', $action)->where('subject_id', $member->getKey())->sole();
+        $member = User::query()->findOrFail($companyUser->user_id);
+        $eloquentStoredEvent = LesilyStoredEvent::query()->latest('id')->firstOrFail();
+        $auditEntry = AuditEntry::query()->where('action', $auditAction)->where('subject_id', $member->getKey())->sole();
 
         $this->assertSame([
-            'company_id' => $membership->company_id,
-            'stored_event_id' => $newestEvent->getKey(),
-            'event_class' => class_basename($newestEvent->event_class),
+            'company_id' => $companyUser->company_id,
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
+            'event_class' => class_basename($eloquentStoredEvent->event_class),
             'subject_type' => 'user',
             'subject_label' => $member->name,
-            'membership_id' => $membership->getKey(),
-            'description' => match ($action) {
+            'membership_id' => $companyUser->getKey(),
+            'description' => match ($auditAction) {
                 AuditAction::RoleChanged => 'Role changed',
                 AuditAction::MemberRemoved => 'Member removed',
-                default => throw new RuntimeException("No member row words for {$action->value}."),
+                default => throw new RuntimeException("No member row words for {$auditAction->value}."),
             },
             'ip_address' => self::DEVICE_IP,
             'user_agent' => self::DEVICE,
             'request_id' => $requestId,
             'severity' => 'warning',
         ], [
-            'company_id' => $entry->company_id,
-            'stored_event_id' => $entry->stored_event_id,
-            'event_class' => $entry->event_class,
-            'subject_type' => $entry->subject_type->value,
-            'subject_label' => $entry->subject_label,
-            'membership_id' => $entry->metadata['membership_id'] ?? null,
-            'description' => $entry->description,
-            'ip_address' => $entry->ip_address,
-            'user_agent' => $entry->user_agent,
-            'request_id' => $entry->request_id,
-            'severity' => $entry->severity,
+            'company_id' => $auditEntry->company_id,
+            'stored_event_id' => $auditEntry->stored_event_id,
+            'event_class' => $auditEntry->event_class,
+            'subject_type' => $auditEntry->subject_type->value,
+            'subject_label' => $auditEntry->subject_label,
+            'membership_id' => $auditEntry->metadata['membership_id'] ?? null,
+            'description' => $auditEntry->description,
+            'ip_address' => $auditEntry->ip_address,
+            'user_agent' => $auditEntry->user_agent,
+            'request_id' => $auditEntry->request_id,
+            'severity' => $auditEntry->severity,
         ]);
 
-        return $entry;
+        return $auditEntry;
     }
 }

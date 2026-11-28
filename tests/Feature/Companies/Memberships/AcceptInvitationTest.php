@@ -142,11 +142,11 @@ class AcceptInvitationTest extends MembershipsTestCase
     {
         // Given — an invitation for one account, a session belonging to another
         User::factory()->withEmail('anushka@member.lk')->create();
-        $someoneElse = User::factory()->withEmail('other@member.lk')->create();
+        $otherUser = User::factory()->withEmail('other@member.lk')->create();
         $token = $this->aPendingInvitation($this->company, $this->admin, 'anushka@member.lk');
 
         // When — the wrong account tries to consume the invitation
-        $response = $this->acceptInvitation($token, [], $someoneElse);
+        $response = $this->acceptInvitation($token, [], $otherUser);
 
         // Then — only the invited email may accept (UC alt-4b); nothing joined
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::InviteEmailMismatch);
@@ -227,8 +227,8 @@ class AcceptInvitationTest extends MembershipsTestCase
         // invitation for their email on a DIFFERENT stream (the OQ-1-126 race
         // artifact, seeded through the guardless aggregate); their trashed
         // pivot still occupies the (company, user) unique slot
-        $removed = User::factory()->withEmail('ruwan@member.lk')->create();
-        $membershipId = $this->aRemovedMembership($this->company, $removed);
+        $invitee = User::factory()->withEmail('ruwan@member.lk')->create();
+        $membershipId = $this->aRemovedMembership($this->company, $invitee);
         $plaintext = Str::random(40);
         UserMembership::retrieve((string) Str::uuid7())
             ->invite(CreateInvitationCommand::from([
@@ -242,7 +242,7 @@ class AcceptInvitationTest extends MembershipsTestCase
 
         // When — the removed member accepts the leftover invitation while
         // authenticated
-        $response = $this->acceptInvitation($plaintext, [], $removed);
+        $response = $this->acceptInvitation($plaintext, [], $invitee);
 
         // Then — refused with the collapsed envelope (H4; OQ-1-162): a leftover
         // invitation cannot resurrect a removed member — re-entry is the
@@ -262,15 +262,15 @@ class AcceptInvitationTest extends MembershipsTestCase
         // re-read; the seam feeds the snapshot, the re-check is production
         $this->invitee = User::factory()->withEmail('anushka@member.lk')->create();
         $token = $this->aPendingInvitation($this->company, $this->admin, 'anushka@member.lk');
-        $staleSnapshot = Invitation::query()->where('email', 'anushka@member.lk')->sole();
+        $invitation = Invitation::query()->where('email', 'anushka@member.lk')->sole();
         $this->applyInvitationDeath($death, $token);
         $joinsBefore = LesilyStoredEvent::query()->where('event_class', UserJoinedCompany::class)->count();
         $pivotsBefore = CompanyUser::withTrashed()->where('company_id', $this->company->getKey())->count();
 
         // When — the stale accept reaches the transaction, every statement recorded
-        $capture = $this->recordedQueriesDuring(function () use ($staleSnapshot, $token): void {
+        $capture = $this->recordedQueriesDuring(function () use ($invitation, $token): void {
             try {
-                $this->staleSnapshotAccept($staleSnapshot)->execute(
+                $this->staleSnapshotAccept($invitation)->execute(
                     AcceptInvitationCommand::validateAndCreate(['token' => $token, 'deviceName' => 'web']),
                     $this->invitee,
                     new RequestOrigin(ip: null, userAgent: null, requestId: null),
@@ -282,7 +282,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         });
 
         // Then — the re-check ran under the lock and nothing was written
-        $this->assertLockedInvitationReadRecorded($capture, (string) $staleSnapshot->getKey());
+        $this->assertLockedInvitationReadRecorded($capture, (string) $invitation->getKey());
         $this->assertSame($joinsBefore, LesilyStoredEvent::query()->where('event_class', UserJoinedCompany::class)->count());
         $this->assertSame($pivotsBefore, CompanyUser::withTrashed()->where('company_id', $this->company->getKey())->count());
     }
@@ -352,7 +352,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
         $response->assertJsonPath('message', 'Your invitation is being processed by another request. Please retry.');
         Exceptions::assertReported(
-            fn (InvitationAcceptContentionException $e): bool => $e->getPrevious() instanceof QueryException
+            fn (InvitationAcceptContentionException $invitationAcceptContentionException): bool => $invitationAcceptContentionException->getPrevious() instanceof QueryException
         );
     }
 
@@ -435,7 +435,7 @@ class AcceptInvitationTest extends MembershipsTestCase
     public function when_the_accept_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given an existing account's invitation and a write inside the
         // accept transaction that dies the way the driver reports it
@@ -447,7 +447,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         $response = $this->acceptInvitation($token, [], $invitee);
 
         // Then contention answers as a conflict; anything else passes through
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -456,13 +456,13 @@ class AcceptInvitationTest extends MembershipsTestCase
         // Given — a brand-new email's invitation, revoked after the accept's
         // first look (the stale-snapshot seam on the genesis branch)
         $token = $this->aPendingInvitation($this->company, $this->admin, 'kasun@newjoiner.lk');
-        $staleSnapshot = Invitation::query()->where('email', 'kasun@newjoiner.lk')->sole();
-        $this->revokeInvitation($this->admin, $this->company, (string) $staleSnapshot->getKey())->assertNoContent();
+        $invitation = Invitation::query()->where('email', 'kasun@newjoiner.lk')->sole();
+        $this->revokeInvitation($this->admin, $this->company, (string) $invitation->getKey())->assertNoContent();
         Auth::forgetGuards();
 
         // When — the stale genesis accept reaches the transaction
         try {
-            $this->staleSnapshotAccept($staleSnapshot)->execute(
+            $this->staleSnapshotAccept($invitation)->execute(
                 AcceptInvitationCommand::validateAndCreate([
                     'token' => $token,
                     'deviceName' => 'web',
@@ -594,11 +594,11 @@ class AcceptInvitationTest extends MembershipsTestCase
     protected function assertJoinStoodOnRemovedMembership(Company $company, string $email): void
     {
         $invitation = Invitation::query()->where('company_id', $company->getKey())->where('email', $email)->sole();
-        $membership = CompanyUser::withTrashed()->whereKey($invitation->getKey())->sole();
+        $companyUser = CompanyUser::withTrashed()->whereKey($invitation->getKey())->sole();
 
         $this->assertNotNull($invitation->accepted_at);
-        $this->assertNotNull($membership->deleted_at);
-        $this->assertSame(User::query()->where('email', $email)->sole()->getKey(), $membership->user_id);
+        $this->assertNotNull($companyUser->deleted_at);
+        $this->assertSame(User::query()->where('email', $email)->sole()->getKey(), $companyUser->user_id);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserJoinedCompany::class)
             ->where('event_properties->membershipId', $invitation->getKey())
@@ -610,12 +610,12 @@ class AcceptInvitationTest extends MembershipsTestCase
     {
         // Given — a member removed from the company (soft-deleted pivot),
         // re-invited onto the SAME membership stream (D5b)
-        $removed = User::factory()->withEmail('ruwan@member.lk')->create();
-        $membershipId = $this->aRemovedMembership($this->company, $removed);
+        $invitee = User::factory()->withEmail('ruwan@member.lk')->create();
+        $membershipId = $this->aRemovedMembership($this->company, $invitee);
         $token = $this->aPendingInvitation($this->company, $this->admin, 'ruwan@member.lk');
 
         // When — they accept the re-invite while authenticated
-        $response = $this->acceptInvitation($token, [], $removed);
+        $response = $this->acceptInvitation($token, [], $invitee);
 
         // Then — the SAME pivot UUID comes back live (undelete-in-place),
         // not a second row
@@ -828,17 +828,17 @@ class AcceptInvitationTest extends MembershipsTestCase
         // (unreachable over HTTP — the interactor mints a fresh uuid per accept —
         // so the re-fire guard is proven at the aggregate seam, mirroring the
         // Company::create re-create guard precedent)
-        $genesis = CreateUserFromInvitationCommand::from([
+        $createUserFromInvitationCommand = CreateUserFromInvitationCommand::from([
             'company' => Company::factory()->create(),
             'email' => 'kasun@newjoiner.lk',
             'passwordHash' => 'a-bcrypt-hash-stand-in',
             'name' => 'Nimal Perera',
         ]);
         $userId = (string) Str::uuid7();
-        UserAggregate::retrieve($userId)->createFromInvitation($genesis)->persist();
+        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand)->persist();
 
         // When / Then — a second genesis on the SAME stream is refused
         $this->expectException(UserAlreadyRegisteredException::class);
-        UserAggregate::retrieve($userId)->createFromInvitation($genesis);
+        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand);
     }
 }

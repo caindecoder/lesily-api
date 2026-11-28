@@ -88,9 +88,9 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     public function when_membership_belongs_to_another_company_then_change_is_refused_as_not_found(): void
     {
         // Given
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'admin');
-        [, $membershipIdB] = $this->aMembership($companyB, 'employee');
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'admin');
+        [, $membershipIdB] = $this->aMembership($otherCompany, 'employee');
 
         // When
         $response = $this->changeRole($this->admin, $this->company, $membershipIdB);
@@ -268,7 +268,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
         $response->assertJsonPath('message', 'The change lost to a concurrent membership update. Please retry.');
         Exceptions::assertReported(
-            fn (MembershipContentionException $e): bool => $e->getPrevious() instanceof QueryException
+            fn (MembershipContentionException $membershipContentionException): bool => $membershipContentionException->getPrevious() instanceof QueryException
         );
     }
 
@@ -280,7 +280,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     public function when_the_role_change_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given — a member to re-role and a write inside the locked
         // transaction that dies the way the driver reports it
@@ -291,7 +291,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $response = $this->changeRole($this->admin, $this->company, $membershipId);
 
         // Then — contention answers as a conflict; anything else passes through
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -385,10 +385,10 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     public function when_role_changes_then_target_permissions_reflect_immediately_on_next_request(): void
     {
         // Given an employee who cannot view the roster (employee lacks users.view)
-        [$bob, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $this->aConsentRecordedBy($bob, $this->company);
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $this->aConsentRecordedBy($member, $this->company);
         $this->assertRefusedWith(
-            $this->viewMemberships($bob, $this->company),
+            $this->viewMemberships($member, $this->company),
             Response::HTTP_FORBIDDEN,
             ApiErrorCode::RoleInsufficient
         );
@@ -399,18 +399,18 @@ class ChangeMemberRoleTest extends MembershipsTestCase
 
         // Then the very next request already runs under the new role — no stale
         // permission state (UC postcondition; no permission cache, OQ-1-035)
-        $this->viewMemberships($bob, $this->company)->assertOk();
+        $this->viewMemberships($member, $this->company)->assertOk();
     }
 
     #[Test]
     public function when_target_belongs_to_two_companies_then_only_current_company_role_changes(): void
     {
         // Given Bob is an employee in company A AND an admin in company B
-        [$bob, $membershipIdA] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'admin');
-        $this->attachMember($companyB, $bob, $this->seededRole('admin'));
-        $membershipIdB = $this->membershipIdOf($companyB, $bob);
+        [$member, $membershipIdA] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'admin');
+        $this->attachMember($otherCompany, $member, $this->seededRole('admin'));
+        $membershipIdB = $this->membershipIdOf($otherCompany, $member);
 
         // When Bob's role changes in company A's context
         $response = $this->changeRole($this->admin, $this->company, $membershipIdA);
@@ -471,52 +471,52 @@ class ChangeMemberRoleTest extends MembershipsTestCase
      * for exactly $membershipId with the NEW role and the active status
      * (R-E s112 — no leaked pivot columns; the id pin guards findById's scope).
      */
-    protected function assertRoleChangeEnvelope(TestResponse $response, Role $to, string $membershipId): void
+    protected function assertRoleChangeEnvelope(TestResponse $response, Role $role, string $membershipId): void
     {
         $response->assertOk();
         $this->assertSame($membershipId, $response->json('data.id'));
-        $this->assertSame([$to->code, $to->name], [$response->json('data.role.code'), $response->json('data.role.name')]);
+        $this->assertSame([$role->code, $role->name], [$response->json('data.role.code'), $response->json('data.role.name')]);
         $this->assertSame('active', $response->json('data.status'));
     }
 
     /**
      * The role change landed the event-sourced way: company_user.role_id holds
-     * $to AND exactly one UserMembershipRoleChanged stored event carries this
+     * $role AND exactly one UserMembershipRoleChanged stored event carries this
      * membership's from/to/changedBy verbatim with the company_id metadata
      * (amendment R — a direct read-model write must fail this). The from-role
      * rides the shared $this->fromRoleCode (§2.2 shared test data).
      */
-    protected function assertMembershipRoleChanged(string $membershipId, User $changedBy, Role $to): void
+    protected function assertMembershipRoleChanged(string $membershipId, User $changedBy, Role $role): void
     {
-        $membership = CompanyUser::query()->whereKey($membershipId)->sole();
+        $companyUser = CompanyUser::query()->whereKey($membershipId)->sole();
 
-        $this->assertSame($to->getKey(), $membership->role_id);
+        $this->assertSame($role->getKey(), $companyUser->role_id);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserMembershipRoleChanged::class)
             ->where('event_properties->membershipId', $membershipId)
             ->where('event_properties->fromRoleId', $this->seededRole($this->fromRoleCode)->getKey())
-            ->where('event_properties->toRoleId', $to->getKey())
+            ->where('event_properties->toRoleId', $role->getKey())
             ->where('event_properties->changedBy', $changedBy->getKey())
             ->whereNotNull('event_properties->changedAt')
-            ->where('company_id', $membership->company_id)
+            ->where('company_id', $companyUser->company_id)
             ->count());
     }
 
     /**
      * The role change landed on a membership removed before the response
-     * echoed it: the trashed pivot holds $to under its removal stamp, and
-     * exactly one UserMembershipRoleChanged stored event names it with $to.
+     * echoed it: the trashed pivot holds $role under its removal stamp, and
+     * exactly one UserMembershipRoleChanged stored event names it with $role.
      */
-    protected function assertRoleChangeStoodOnRemovedMembership(string $membershipId, Role $to): void
+    protected function assertRoleChangeStoodOnRemovedMembership(string $membershipId, Role $role): void
     {
-        $membership = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
 
-        $this->assertSame($to->getKey(), $membership->role_id);
-        $this->assertNotNull($membership->deleted_at);
+        $this->assertSame($role->getKey(), $companyUser->role_id);
+        $this->assertNotNull($companyUser->deleted_at);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserMembershipRoleChanged::class)
             ->where('event_properties->membershipId', $membershipId)
-            ->where('event_properties->toRoleId', $to->getKey())
+            ->where('event_properties->toRoleId', $role->getKey())
             ->count());
     }
 
@@ -532,15 +532,15 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     }
 
     /**
-     * The membership still holds $expected and no UserMembershipRoleChanged event
+     * The membership still holds $role and no UserMembershipRoleChanged event
      * was ever recorded for it — sad paths change nothing (the LD state-unchanged
      * discipline). withTrashed so removed-membership sads can assert too.
      */
-    protected function assertMembershipRoleUnchanged(string $membershipId, Role $expected): void
+    protected function assertMembershipRoleUnchanged(string $membershipId, Role $role): void
     {
-        $membership = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
 
-        $this->assertSame($expected->getKey(), $membership->role_id);
+        $this->assertSame($role->getKey(), $companyUser->role_id);
         $this->assertSame(0, LesilyStoredEvent::query()
             ->where('event_class', UserMembershipRoleChanged::class)
             ->where('event_properties->membershipId', $membershipId)
