@@ -30,9 +30,9 @@ class ReplayEmergencyContactTest extends MembershipsTestCase
         $company = Company::factory()->create();
         $owner = $this->aCompanyMember($company, 'owner');
         $this->updateEmergencyContact($owner, $company->getKey(), self::UPDATED_CONTACT);
-        $membership = CompanyUser::query()->where('company_id', $company->getKey())->where('user_id', $owner->getKey())->sole();
-        $membership->forceFill(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null])->save();
-        $membership->delete();
+        $companyUser = CompanyUser::query()->where('company_id', $company->getKey())->where('user_id', $owner->getKey())->sole();
+        $companyUser->forceFill(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null])->save();
+        $companyUser->delete();
 
         // When the membership projector replays the stored events
         app(Projectionist::class)->replay(collect([app(MembershipProjector::class)]));
@@ -46,13 +46,13 @@ class ReplayEmergencyContactTest extends MembershipsTestCase
      */
     protected function storedContactOfRemoved(string $companyId, string $userId): array
     {
-        $membership = CompanyUser::withTrashed()->where('company_id', $companyId)->where('user_id', $userId)->sole();
+        $companyUser = CompanyUser::withTrashed()->where('company_id', $companyId)->where('user_id', $userId)->sole();
 
         return [
-            'name' => $membership->emergency_contact_name,
-            'email' => $membership->emergency_contact_email,
-            'phone' => $membership->emergency_contact_phone,
-            'relationship' => $membership->emergency_contact_relationship,
+            'name' => $companyUser->emergency_contact_name,
+            'email' => $companyUser->emergency_contact_email,
+            'phone' => $companyUser->emergency_contact_phone,
+            'relationship' => $companyUser->emergency_contact_relationship,
         ];
     }
 }

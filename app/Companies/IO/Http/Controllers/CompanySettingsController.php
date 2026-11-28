@@ -16,7 +16,7 @@ use App\Companies\UseCases\Interactors\ResetCompanySettingInteractor;
  */
 class CompanySettingsController
 {
-    public function __construct(private readonly ResetCompanySettingInteractor $resetSetting) {}
+    public function __construct(private readonly ResetCompanySettingInteractor $resetCompanySettingInteractor) {}
 
     public function show(Request $request): CompanySettingsResource
     {
@@ -25,7 +25,7 @@ class CompanySettingsController
 
     public function destroy(Request $request, string $companyId, ResettableSetting $setting): Response
     {
-        $this->resetSetting->execute(ResetCompanySettingCommand::validateAndCreate([
+        $this->resetCompanySettingInteractor->execute(ResetCompanySettingCommand::validateAndCreate([
             'company' => $companyId,
             'setting' => $setting,
             'resetBy' => $request->user(),

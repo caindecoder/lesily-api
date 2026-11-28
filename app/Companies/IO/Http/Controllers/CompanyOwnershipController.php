@@ -18,18 +18,18 @@ use App\Companies\UseCases\Interactors\TransferCompanyOwnershipInteractor;
  */
 class CompanyOwnershipController
 {
-    public function __invoke(Request $request, TransferCompanyOwnershipInteractor $interactor): CompanyOwnerResource
+    public function __invoke(Request $request, TransferCompanyOwnershipInteractor $transferCompanyOwnershipInteractor): CompanyOwnerResource
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $command = TransferCompanyOwnershipCommand::validateAndCreate([
+        $transferCompanyOwnershipCommand = TransferCompanyOwnershipCommand::validateAndCreate([
             'company' => $request->company(),
             'newOwnerUserId' => $request->input('newOwnerUserId'),
             'transferredBy' => $actor,
             'source' => TransferSource::SelfService,
         ]);
 
-        return new CompanyOwnerResource($interactor->execute($command, $actor->getKey(), RequestOrigin::fromRequest($request)));
+        return new CompanyOwnerResource($transferCompanyOwnershipInteractor->execute($transferCompanyOwnershipCommand, $actor->getKey(), RequestOrigin::fromRequest($request)));
     }
 }

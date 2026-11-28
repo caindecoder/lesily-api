@@ -59,6 +59,6 @@ class VerifyOwnershipTransferCaseCommand extends Data
      */
     public function artefactMetadata(): array
     {
-        return array_map(fn (VerificationArtefact $artefact): array => $artefact->metadata(), $this->artefacts);
+        return array_map(fn (VerificationArtefact $verificationArtefact): array => $verificationArtefact->metadata(), $this->artefacts);
     }
 }

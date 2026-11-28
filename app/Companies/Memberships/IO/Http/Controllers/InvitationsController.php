@@ -25,58 +25,58 @@ use App\Companies\Memberships\UseCases\Commands\ResendPendingInvitationCommand;
  */
 class InvitationsController
 {
-    public function store(Request $request, InviteUserInteractor $interactor): JsonResponse
+    public function store(Request $request, InviteUserInteractor $inviteUserInteractor): JsonResponse
     {
-        $command = InviteUserCommand::validateAndCreate([...$request->all(), 'company' => $request->company()]);
+        $inviteUserCommand = InviteUserCommand::validateAndCreate([...$request->all(), 'company' => $request->company()]);
 
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $invitation = $interactor->execute($command, $actor, RequestOrigin::fromRequest($request));
+        $invitation = $inviteUserInteractor->execute($inviteUserCommand, $actor, RequestOrigin::fromRequest($request));
 
         return (new InvitationResource($invitation))->response($request)->setStatusCode(Response::HTTP_CREATED);
     }
 
-    public function bulkStore(Request $request, BulkInviteUsersInteractor $interactor): JsonResponse
+    public function bulkStore(Request $request, BulkInviteUsersInteractor $bulkInviteUsersInteractor): JsonResponse
     {
-        $command = BulkInviteUsersCommand::validateAndCreate([...$request->all(), 'company' => $request->company()]);
+        $bulkInviteUsersCommand = BulkInviteUsersCommand::validateAndCreate([...$request->all(), 'company' => $request->company()]);
 
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $results = $interactor->execute($command, $actor, RequestOrigin::fromRequest($request));
+        $results = $bulkInviteUsersInteractor->execute($bulkInviteUsersCommand, $actor, RequestOrigin::fromRequest($request));
 
         return BulkInvitationResultResource::collection($results)->response($request);
     }
 
-    public function resend(Request $request, string $invitationId, ResendInvitationInteractor $interactor): JsonResponse
+    public function resend(Request $request, string $invitationId, ResendInvitationInteractor $resendInvitationInteractor): JsonResponse
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $command = ResendPendingInvitationCommand::validateAndCreate([
+        $resendPendingInvitationCommand = ResendPendingInvitationCommand::validateAndCreate([
             'company' => $request->company(),
             'invitationId' => $invitationId,
         ]);
 
-        $invitation = $interactor->execute($command, $actor, RequestOrigin::fromRequest($request));
+        $invitation = $resendInvitationInteractor->execute($resendPendingInvitationCommand, $actor, RequestOrigin::fromRequest($request));
 
         return (new InvitationResource($invitation))->response($request)->setStatusCode(Response::HTTP_OK);
     }
 
-    public function destroy(Request $request, string $invitationId, RevokeInvitationInteractor $interactor): Response
+    public function destroy(Request $request, string $invitationId, RevokeInvitationInteractor $revokeInvitationInteractor): Response
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $command = RevokeInvitationCommand::validateAndCreate([
+        $revokeInvitationCommand = RevokeInvitationCommand::validateAndCreate([
             'company' => $request->company(),
             'invitationId' => $invitationId,
             'revokedBy' => $actor,
             'reason' => $request->input('reason'),
         ]);
 
-        $interactor->execute($command, RequestOrigin::fromRequest($request));
+        $revokeInvitationInteractor->execute($revokeInvitationCommand, RequestOrigin::fromRequest($request));
 
         return response()->noContent();
     }

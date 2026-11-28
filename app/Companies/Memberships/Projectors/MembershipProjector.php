@@ -39,16 +39,16 @@ class MembershipProjector extends Projector
      * revocation audit survives in the UserInvitationRevoked stored events;
      * the projection row is disposable.
      */
-    public function onUserInvited(UserInvited $event): void
+    public function onUserInvited(UserInvited $userInvited): void
     {
         Invitation::query()->updateOrCreate(
-            ['id' => $event->invitationId],
+            ['id' => $userInvited->invitationId],
             [
-                'company_id' => $event->companyId,
-                'role_id' => $event->roleId,
-                'email' => $event->email,
-                'token_hash' => $event->tokenHash,
-                'expires_at' => $event->expiresAt,
+                'company_id' => $userInvited->companyId,
+                'role_id' => $userInvited->roleId,
+                'email' => $userInvited->email,
+                'token_hash' => $userInvited->tokenHash,
+                'expires_at' => $userInvited->expiresAt,
                 'accepted_at' => null,
                 'expired_at' => null,
                 'revoked_at' => null,
@@ -64,11 +64,11 @@ class MembershipProjector extends Projector
      * is our D3/R10 divergence). accepted_at is untouched: only a live pending
      * row ever receives this event (the interactor gates).
      */
-    public function onUserInvitationResent(UserInvitationResent $event): void
+    public function onUserInvitationResent(UserInvitationResent $userInvitationResent): void
     {
-        Invitation::query()->whereKey($event->membershipId)->update([
-            'token_hash' => $event->tokenHash,
-            'expires_at' => $event->expiresAt,
+        Invitation::query()->whereKey($userInvitationResent->membershipId)->update([
+            'token_hash' => $userInvitationResent->tokenHash,
+            'expires_at' => $userInvitationResent->expiresAt,
         ]);
     }
 
@@ -77,12 +77,12 @@ class MembershipProjector extends Projector
      * delete (D5b keeps the id shared with any later re-invite upsert). The
      * token dies because every live-pending read excludes revoked rows.
      */
-    public function onUserInvitationRevoked(UserInvitationRevoked $event): void
+    public function onUserInvitationRevoked(UserInvitationRevoked $userInvitationRevoked): void
     {
-        Invitation::query()->whereKey($event->membershipId)->update([
-            'revoked_at' => $event->revokedAt,
-            'revoked_by_user_id' => $event->revokedBy,
-            'revocation_reason' => $event->reason,
+        Invitation::query()->whereKey($userInvitationRevoked->membershipId)->update([
+            'revoked_at' => $userInvitationRevoked->revokedAt,
+            'revoked_by_user_id' => $userInvitationRevoked->revokedBy,
+            'revocation_reason' => $userInvitationRevoked->reason,
         ]);
     }
 
@@ -93,10 +93,10 @@ class MembershipProjector extends Projector
      * excludes the row, so a re-run never re-records. Display "Expired" stays
      * derived from expires_at; this column only marks the scan has processed it.
      */
-    public function onUserInvitationExpired(UserInvitationExpired $event): void
+    public function onUserInvitationExpired(UserInvitationExpired $userInvitationExpired): void
     {
-        Invitation::query()->whereKey($event->membershipId)->update([
-            'expired_at' => $event->expiredAt,
+        Invitation::query()->whereKey($userInvitationExpired->membershipId)->update([
+            'expired_at' => $userInvitationExpired->expiredAt,
         ]);
     }
 
@@ -105,11 +105,11 @@ class MembershipProjector extends Projector
      * replay fidelity — a later-removed membership still replays its role
      * history onto the soft-deleted row (onUserJoinedCompany parity).
      */
-    public function onUserMembershipRoleChanged(UserMembershipRoleChanged $event): void
+    public function onUserMembershipRoleChanged(UserMembershipRoleChanged $userMembershipRoleChanged): void
     {
         CompanyUser::withTrashed()
-            ->whereKey($event->membershipId)
-            ->update(['role_id' => $event->toRoleId]);
+            ->whereKey($userMembershipRoleChanged->membershipId)
+            ->update(['role_id' => $userMembershipRoleChanged->toRoleId]);
     }
 
     /**
@@ -117,11 +117,11 @@ class MembershipProjector extends Projector
      * survives (D5b) so a later re-invite undeletes it. withTrashed for replay
      * fidelity (onUserMembershipRoleChanged parity).
      */
-    public function onUserRemovedFromCompany(UserRemovedFromCompany $event): void
+    public function onUserRemovedFromCompany(UserRemovedFromCompany $userRemovedFromCompany): void
     {
         CompanyUser::withTrashed()
-            ->whereKey($event->membershipId)
-            ->update(['deleted_at' => $event->removedAt]);
+            ->whereKey($userRemovedFromCompany->membershipId)
+            ->update(['deleted_at' => $userRemovedFromCompany->removedAt]);
     }
 
     /**
@@ -133,10 +133,10 @@ class MembershipProjector extends Projector
      * row. company_id comes off the invitation row this projector wrote at
      * invite time (same transaction).
      */
-    public function onUserJoinedCompany(UserJoinedCompany $event): void
+    public function onUserJoinedCompany(UserJoinedCompany $userJoinedCompany): void
     {
-        $invitation = Invitation::query()->findOrFail($event->membershipId);
-        $invitation->update(['accepted_at' => $event->joinedAt]);
+        $invitation = Invitation::query()->findOrFail($userJoinedCompany->membershipId);
+        $invitation->update(['accepted_at' => $userJoinedCompany->joinedAt]);
 
         // Idempotent accept (UC alt-4a): if the member already holds a LIVE
         // pivot from an earlier stream (the OQ-1-126 duplicate-invite race),
@@ -144,8 +144,8 @@ class MembershipProjector extends Projector
         // must not mint a second row. Replay-safe: same outcome every replay.
         $alreadyMember = CompanyUser::query()
             ->where('company_id', $invitation->company_id)
-            ->where('user_id', $event->userId)
-            ->whereKeyNot($event->membershipId)
+            ->where('user_id', $userJoinedCompany->userId)
+            ->whereKeyNot($userJoinedCompany->membershipId)
             ->exists();
 
         if ($alreadyMember) {
@@ -153,31 +153,31 @@ class MembershipProjector extends Projector
         }
 
         CompanyUser::withTrashed()->updateOrCreate(
-            ['id' => $event->membershipId],
+            ['id' => $userJoinedCompany->membershipId],
             [
                 'company_id' => $invitation->company_id,
-                'user_id' => $event->userId,
-                'role_id' => $event->roleId,
-                'invitation_id' => $event->membershipId,
+                'user_id' => $userJoinedCompany->userId,
+                'role_id' => $userJoinedCompany->roleId,
+                'invitation_id' => $userJoinedCompany->membershipId,
                 'deleted_at' => null,
             ],
         );
     }
 
-    public function onUserMembershipEmergencyContactSet(UserMembershipEmergencyContactSet $event): void
+    public function onUserMembershipEmergencyContactSet(UserMembershipEmergencyContactSet $userMembershipEmergencyContactSet): void
     {
         // The event holds ciphertext; the decrypted values are saved through the model so its
         // encrypted casts apply — a query update skips them.
         // withTrashed for replay fidelity (onUserMembershipRoleChanged parity).
         CompanyUser::withTrashed()
-            ->where('company_id', $event->companyId)
-            ->where('user_id', $event->userId)
+            ->where('company_id', $userMembershipEmergencyContactSet->companyId)
+            ->where('user_id', $userMembershipEmergencyContactSet->userId)
             ->sole()
             ->forceFill([
-                'emergency_contact_name' => Crypt::decryptString($event->encryptedName),
-                'emergency_contact_email' => Crypt::decryptString($event->encryptedEmail),
-                'emergency_contact_phone' => Crypt::decryptString($event->encryptedPhone),
-                'emergency_contact_relationship' => Crypt::decryptString($event->encryptedRelationship),
+                'emergency_contact_name' => Crypt::decryptString($userMembershipEmergencyContactSet->encryptedName),
+                'emergency_contact_email' => Crypt::decryptString($userMembershipEmergencyContactSet->encryptedEmail),
+                'emergency_contact_phone' => Crypt::decryptString($userMembershipEmergencyContactSet->encryptedPhone),
+                'emergency_contact_relationship' => Crypt::decryptString($userMembershipEmergencyContactSet->encryptedRelationship),
             ])
             ->save();
     }

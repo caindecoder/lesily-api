@@ -36,8 +36,8 @@ class InviteUserTest extends MembershipsTestCase
     public function when_the_email_is_already_an_active_member_then_the_invite_is_rejected(): void
     {
         // Given an admin of a company and a target who is already a member
-        $target = User::factory()->withEmail('member@contoso.lk')->create();
-        $this->attachMember($this->company, $target, $this->seededRole('employee'));
+        $member = User::factory()->withEmail('member@contoso.lk')->create();
+        $this->attachMember($this->company, $member, $this->seededRole('employee'));
 
         // When the admin invites that member's email again
         $response = $this->invite($this->admin, $this->company, [
@@ -181,11 +181,11 @@ class InviteUserTest extends MembershipsTestCase
     public function when_another_admin_has_spent_their_allowance_then_this_admin_can_still_invite(): void
     {
         // Given two admins of one company, the first of whom has spent the hourly allowance
-        $otherAdmin = $this->aCompanyMember($this->company, 'admin');
+        $actor = $this->aCompanyMember($this->company, 'admin');
         $this->exhaustInviteLimit($this->admin, $this->company);
 
         // When the second admin sends an invite within the hour
-        $response = $this->invite($otherAdmin, $this->company, [
+        $response = $this->invite($actor, $this->company, [
             'email' => 'from-the-other-admin@contoso.lk',
             'roleCode' => 'employee',
         ]);
@@ -202,7 +202,7 @@ class InviteUserTest extends MembershipsTestCase
         $this->attachMember($this->company, $member, $this->seededRole('employee'));
         $this->exhaustInviteLimit($this->admin, $this->company, InvitationAllowance::PER_HOUR - 1);
         // And whose twentieth invited an existing member
-        $refused = $this->invite($this->admin, $this->company, ['email' => 'member@contoso.lk', 'roleCode' => 'employee']);
+        $refusedResponse = $this->invite($this->admin, $this->company, ['email' => 'member@contoso.lk', 'roleCode' => 'employee']);
 
         // When they send one more invite within the hour
         $response = $this->invite($this->admin, $this->company, [
@@ -213,7 +213,7 @@ class InviteUserTest extends MembershipsTestCase
         // Then it is throttled — the refused invite was spent
         $this->assertThrottled($response);
         // And that invite had been refused as an existing member, not throttled
-        $this->assertRefusedWith($refused, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::AlreadyMember);
+        $this->assertRefusedWith($refusedResponse, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::AlreadyMember);
     }
 
     #[Test]
@@ -257,13 +257,13 @@ class InviteUserTest extends MembershipsTestCase
     public function when_the_body_names_another_company_then_the_invite_stays_in_the_context_company(): void
     {
         // Given an admin of one company and another company's id in the request body
-        $other = Company::factory()->onPlan(BillingPlan::Pro)->create();
+        $otherCompany = Company::factory()->onPlan(BillingPlan::Pro)->create();
 
         // When the admin invites a new email
         $response = $this->invite($this->admin, $this->company, [
             'email' => 'newhire@contoso.lk',
             'roleCode' => 'employee',
-            'company' => $other->getKey(),
+            'company' => $otherCompany->getKey(),
         ]);
 
         // Then the invitation and its audit row belong to the context company alone
@@ -296,8 +296,8 @@ class InviteUserTest extends MembershipsTestCase
     public function when_a_previously_removed_member_is_reinvited_then_the_same_membership_is_reengaged(): void
     {
         // Given a former member whose company_user pivot was soft-deleted on removal
-        $target = User::factory()->withEmail('returning@contoso.lk')->create();
-        $membershipId = $this->aRemovedMembership($this->company, $target);
+        $invitee = User::factory()->withEmail('returning@contoso.lk')->create();
+        $membershipId = $this->aRemovedMembership($this->company, $invitee);
 
         // When the admin re-invites that email
         $response = $this->invite($this->admin, $this->company, [
@@ -336,13 +336,13 @@ class InviteUserTest extends MembershipsTestCase
         // Then a FRESH pending invitation is issued (expiry is terminal — SM-1-01
         // T5: re-engagement is a new stream/row) and the expired row is preserved
         $response->assertCreated();
-        $rows = Invitation::query()
+        $invitations = Invitation::query()
             ->where('company_id', $this->company->getKey())
             ->where('email', 'slow@contoso.lk')
             ->orderBy('expires_at')
             ->get();
-        $this->assertCount(2, $rows);
-        [$expired, $fresh] = $rows->all();
+        $this->assertCount(2, $invitations);
+        [$expired, $fresh] = $invitations->all();
         $this->assertTrue($expired->expires_at->isPast());
         $this->assertTrue($fresh->expires_at->isFuture());
         Mail::assertQueued(InvitationMail::class, 2);
@@ -364,13 +364,13 @@ class InviteUserTest extends MembershipsTestCase
         // SM-1-01 T6: re-engagement is a new stream/row, mirroring expiry T5) and
         // the revoked row is preserved with its audit-forensics stamps intact
         $response->assertCreated();
-        $rows = Invitation::query()
+        $invitations = Invitation::query()
             ->where('company_id', $this->company->getKey())
             ->where('email', 'slow@contoso.lk')
             ->orderBy('created_at')
             ->get();
-        $this->assertCount(2, $rows);
-        [$revoked, $fresh] = $rows->all();
+        $this->assertCount(2, $invitations);
+        [$revoked, $fresh] = $invitations->all();
         $this->assertNotNull($revoked->revoked_at);
         $this->assertNull($fresh->revoked_at);
         $this->assertNull($fresh->accepted_at);
@@ -401,10 +401,10 @@ class InviteUserTest extends MembershipsTestCase
         // Given a fresh invitation re-issued on the once-revoked reused row
         $membershipId = $this->aRevokedReinviteOfARemovedMember($this->company, $this->admin, 'returning@contoso.lk');
         $token = $this->aPendingInvitation($this->company, $this->admin, 'returning@contoso.lk');
-        $joiner = User::query()->where('email', 'returning@contoso.lk')->sole();
+        $invitee = User::query()->where('email', 'returning@contoso.lk')->sole();
 
         // When the returning member accepts with the fresh token
-        $response = $this->acceptInvitation($token, [], $joiner);
+        $response = $this->acceptInvitation($token, [], $invitee);
 
         // Then the accept succeeds and the membership is live again on the same
         // row — a stale revoked_at would have refused the token as invalid
@@ -452,7 +452,7 @@ class InviteUserTest extends MembershipsTestCase
     public function when_an_existing_nonmember_user_is_invited_then_a_pending_invitation_is_created_without_a_membership(): void
     {
         // Given an existing user who is not a member of the company
-        $alice = User::factory()->withEmail('alice@example.lk')->create();
+        $invitee = User::factory()->withEmail('alice@example.lk')->create();
 
         // When the admin invites alice's email
         $response = $this->invite($this->admin, $this->company, [
@@ -467,7 +467,7 @@ class InviteUserTest extends MembershipsTestCase
         $this->assertInvitationMailQueued($this->company, 'alice@example.lk');
         $this->assertDatabaseMissing('company_user', [
             'company_id' => $this->company->getKey(),
-            'user_id' => $alice->getKey(),
+            'user_id' => $invitee->getKey(),
         ]);
     }
 
@@ -477,22 +477,22 @@ class InviteUserTest extends MembershipsTestCase
         // Given an admin of two companies, acting in the SECOND company's context
         // (so resolving the actor's first company instead of the request context
         // would be caught)
-        $companyB = Company::factory()->onPlan(BillingPlan::Pro)->create();
-        $this->attachMember($companyB, $this->admin, $this->seededRole('admin'));
+        $otherCompany = Company::factory()->onPlan(BillingPlan::Pro)->create();
+        $this->attachMember($otherCompany, $this->admin, $this->seededRole('admin'));
 
         // When they invite a new email under company B's context
-        $response = $this->invite($this->admin, $companyB, [
+        $response = $this->invite($this->admin, $otherCompany, [
             'email' => 'newuser@contoso.lk',
             'roleCode' => 'employee',
         ]);
 
         // Then the invitation belongs to company B alone and records the inviter
         $response->assertCreated();
-        $this->assertPendingInvitationCreated($companyB, 'newuser@contoso.lk', 'employee');
+        $this->assertPendingInvitationCreated($otherCompany, 'newuser@contoso.lk', 'employee');
         $this->assertDatabaseMissing('invitations', ['company_id' => $this->company->getKey()]);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserInvited::class)
-            ->where('event_properties->companyId', $companyB->getKey())
+            ->where('event_properties->companyId', $otherCompany->getKey())
             ->where('event_properties->invitedBy', $this->admin->getKey())
             ->count());
     }
@@ -550,11 +550,11 @@ class InviteUserTest extends MembershipsTestCase
             'revocation_reason' => null,
         ]);
 
-        $roster = $this->viewMemberships($actor, $company);
-        $roster->assertOk();
+        $response = $this->viewMemberships($actor, $company);
+        $response->assertOk();
         $this->assertContains(
             $membershipId,
-            $roster->collect('data')->pluck('id')->all(),
+            $response->collect('data')->pluck('id')->all(),
             'The re-invited pending row must appear in the roster.'
         );
     }

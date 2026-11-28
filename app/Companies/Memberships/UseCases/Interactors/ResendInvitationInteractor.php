@@ -28,21 +28,21 @@ use App\Companies\Memberships\UseCases\Commands\ResendPendingInvitationCommand;
 class ResendInvitationInteractor
 {
     public function __construct(
-        private InvitationAllowance $allowance,
-        private InvitationAudit $audit,
+        private InvitationAllowance $invitationAllowance,
+        private InvitationAudit $invitationAudit,
     ) {}
 
     /**
      * @throws InvitationAllowanceExceededException
      */
-    public function execute(ResendPendingInvitationCommand $command, User $actor, RequestOrigin $origin): Invitation
+    public function execute(ResendPendingInvitationCommand $resendPendingInvitationCommand, User $actor, RequestOrigin $requestOrigin): Invitation
     {
-        $this->allowance->spend($actor, 1);
+        $this->invitationAllowance->spend($actor, 1);
 
-        $company = $command->company;
+        $company = $resendPendingInvitationCommand->company;
         $invitation = Invitation::query()
             ->where('company_id', $company->getKey())
-            ->whereKey($command->invitationId)
+            ->whereKey($resendPendingInvitationCommand->invitationId)
             ->firstOrFail();
 
         $isLivePending = $invitation->accepted_at === null
@@ -55,7 +55,7 @@ class ResendInvitationInteractor
 
         $plaintextToken = Str::random(40);
 
-        DB::transaction(function () use ($invitation, $plaintextToken, $actor, $origin): void {
+        DB::transaction(function () use ($invitation, $plaintextToken, $actor, $requestOrigin): void {
             UserMembership::retrieve($invitation->getKey())
                 ->resendInvitation(ResendInvitationCommand::from([
                     'plaintextToken' => $plaintextToken,
@@ -63,7 +63,7 @@ class ResendInvitationInteractor
                 ]))
                 ->persist();
 
-            $this->audit->resent($invitation, $actor, $origin);
+            $this->invitationAudit->resent($invitation, $actor, $requestOrigin);
         });
 
         $invitation->refresh()->load('role');

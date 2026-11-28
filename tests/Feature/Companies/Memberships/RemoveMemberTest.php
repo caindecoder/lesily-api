@@ -62,9 +62,9 @@ class RemoveMemberTest extends MembershipsTestCase
     public function when_membership_belongs_to_another_company_then_removal_is_not_found(): void
     {
         // Given a member of company B and an admin acting in company A
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'admin');
-        [, $membershipIdB] = $this->aMembership($companyB, 'employee');
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'admin');
+        [, $membershipIdB] = $this->aMembership($otherCompany, 'employee');
 
         // When the company-A admin targets company B's membership id
         $response = $this->removeMember($this->admin, $this->company, $membershipIdB);
@@ -156,8 +156,8 @@ class RemoveMemberTest extends MembershipsTestCase
     public function when_the_removal_cannot_be_audited_then_the_member_and_their_sessions_remain(): void
     {
         // Given Bob with a live session and an audit trail that refuses the removal's row
-        [$target, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $session = $this->aSessionFor($target);
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $newAccessToken = $this->aSessionFor($member);
         $this->failTheAuditTrail();
 
         // When the admin removes Bob
@@ -166,7 +166,7 @@ class RemoveMemberTest extends MembershipsTestCase
         // Then the removal fails whole: Bob stays a member, his session still works, no event, no row
         $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
         $this->assertMemberStillActive($membershipId);
-        $this->assertMemberSessionStands($target, $session);
+        $this->assertMemberSessionStands($member, $newAccessToken);
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserRemovedFromCompany::class)->count());
         $this->assertNotAudited(AuditAction::MemberRemoved);
     }
@@ -175,27 +175,27 @@ class RemoveMemberTest extends MembershipsTestCase
     public function when_a_member_with_active_sessions_is_removed_then_their_sessions_are_revoked(): void
     {
         // Given a member with two active sessions
-        [$target, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $session = $this->aSessionFor($target, 'web');
-        $this->aSessionFor($target, 'mobile');
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $newAccessToken = $this->aSessionFor($member, 'web');
+        $this->aSessionFor($member, 'mobile');
 
         // When the member is removed
         $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent();
 
         // Then every one of their sessions is revoked — none authenticates
-        $this->assertMemberSessionsRevoked($target, $session);
+        $this->assertMemberSessionsRevoked($member, $newAccessToken);
     }
 
     #[Test]
     public function when_a_removed_member_is_re_invited_then_the_same_membership_row_is_restored(): void
     {
         // Given a member removed through the endpoint (event-sourced soft-delete)
-        [$target, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
         $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent();
 
         // When they are re-invited and accept while authenticated
         $token = $this->aPendingInvitation($this->company, $this->admin, 'bob@contoso.lk');
-        $response = $this->acceptInvitation($token, [], $target);
+        $response = $this->acceptInvitation($token, [], $member);
 
         // Then the SAME pivot UUID comes back live (undelete-in-place, D5b) — the
         // real endpoint's removal leaves exactly the reusable soft-deleted state,
@@ -205,7 +205,7 @@ class RemoveMemberTest extends MembershipsTestCase
         $this->assertMemberStillActive($membershipId);
         $this->assertSame(1, CompanyUser::withTrashed()
             ->where('company_id', $this->company->getKey())
-            ->where('user_id', $target->getKey())
+            ->where('user_id', $member->getKey())
             ->count());
     }
 
@@ -213,11 +213,11 @@ class RemoveMemberTest extends MembershipsTestCase
     public function when_a_member_is_removed_then_their_other_company_membership_remains(): void
     {
         // Given Bob is a member of company A AND company B
-        [$bob, $membershipIdA] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'admin');
-        $this->attachMember($companyB, $bob, $this->seededRole('employee'));
-        $membershipIdB = $this->membershipIdOf($companyB, $bob);
+        [$member, $membershipIdA] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'admin');
+        $this->attachMember($otherCompany, $member, $this->seededRole('employee'));
+        $membershipIdB = $this->membershipIdOf($otherCompany, $member);
 
         // When Bob is removed from company A
         $this->removeMember($this->admin, $this->company, $membershipIdA)->assertNoContent();
@@ -232,7 +232,7 @@ class RemoveMemberTest extends MembershipsTestCase
     {
         // Given a real accepted member (a genuine event stream — amendment R)
         $actor = $this->memberWithRole($actorRole);
-        [$target, $membershipId] = $this->anAcceptedMembership($this->company, $actor, 'bob@contoso.lk');
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $actor, 'bob@contoso.lk');
 
         // When an authorized actor removes them
         $response = $this->removeMember($actor, $this->company, $membershipId);
@@ -240,7 +240,7 @@ class RemoveMemberTest extends MembershipsTestCase
         // Then the pivot is soft-deleted, the event is recorded, and they drop
         // off the roster
         $this->assertMemberRemoved($response, $actor, $membershipId);
-        $this->assertRosterExcludes($this->viewMemberships($actor, $this->company), $target);
+        $this->assertRosterExcludes($this->viewMemberships($actor, $this->company), $member);
     }
 
     #[Test]
@@ -267,7 +267,7 @@ class RemoveMemberTest extends MembershipsTestCase
     public function when_the_removal_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given — a member to remove and a write inside the locked
         // transaction that dies the way the driver reports it
@@ -278,7 +278,7 @@ class RemoveMemberTest extends MembershipsTestCase
         $response = $this->removeMember($this->admin, $this->company, $membershipId);
 
         // Then — contention answers as a conflict; anything else passes through
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -336,26 +336,26 @@ class RemoveMemberTest extends MembershipsTestCase
     {
         $response->assertNoContent();
 
-        $membership = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
-        $this->assertNotNull($membership->deleted_at);
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+        $this->assertNotNull($companyUser->deleted_at);
 
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserRemovedFromCompany::class)
             ->where('event_properties->membershipId', $membershipId)
             ->where('event_properties->removedBy', $actor->getKey())
             ->whereNotNull('event_properties->removedAt')
-            ->where('company_id', $membership->company_id)
+            ->where('company_id', $companyUser->company_id)
             ->count());
     }
 
     /**
-     * The roster no longer lists $absent — the removed member dropped off the
+     * The roster no longer lists $member — the removed member dropped off the
      * active-members read model.
      */
-    protected function assertRosterExcludes(TestResponse $roster, User $absent): void
+    protected function assertRosterExcludes(TestResponse $response, User $member): void
     {
-        $roster->assertOk();
-        $this->assertNotContains($absent->getKey(), $roster->collect('data')->pluck('user.id')->all());
+        $response->assertOk();
+        $this->assertNotContains($member->getKey(), $response->collect('data')->pluck('user.id')->all());
     }
 
     /**
@@ -363,22 +363,22 @@ class RemoveMemberTest extends MembershipsTestCase
      * authenticates (D6 inline coarse account-level kill; forgetGuards forces a
      * fresh DB re-check — amendment P).
      */
-    protected function assertMemberSessionsRevoked(User $target, NewAccessToken $session): void
+    protected function assertMemberSessionsRevoked(User $member, NewAccessToken $newAccessToken): void
     {
-        $this->assertSame(0, $target->tokens()->count());
+        $this->assertSame(0, $member->tokens()->count());
 
         Auth::forgetGuards();
-        $this->withHeader('Authorization', "Bearer {$session->plainTextToken}")
+        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
             ->getJson('/api/_test/authenticated-probe')
             ->assertUnauthorized();
     }
 
-    protected function assertMemberSessionStands(User $target, NewAccessToken $session): void
+    protected function assertMemberSessionStands(User $member, NewAccessToken $newAccessToken): void
     {
-        $this->assertTrue($target->tokens()->whereKey($session->accessToken->getKey())->exists());
+        $this->assertTrue($member->tokens()->whereKey($newAccessToken->accessToken->getKey())->exists());
 
         Auth::forgetGuards();
-        $this->withHeader('Authorization', "Bearer {$session->plainTextToken}")
+        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
             ->getJson('/api/_test/authenticated-probe')
             ->assertOk();
     }

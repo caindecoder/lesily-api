@@ -34,7 +34,7 @@ class AddCompanyTest extends CompaniesTestCase
 
     protected User $owner;
 
-    protected Company $companyA;
+    protected Company $company;
 
     protected ?string $idempotencyKey;
 
@@ -48,13 +48,13 @@ class AddCompanyTest extends CompaniesTestCase
         config(['app.debug' => false]);
 
         $this->owner = User::factory()->create();
-        $this->companyA = Company::factory()
+        $this->company = Company::factory()
             ->registeredAs(self::COMPANY_A_BR, self::COMPANY_A_EPF)
             ->named('Contoso')
             ->ownedBy($this->owner)
             ->create();
-        $this->enrolOwnerWithContact($this->companyA, $this->owner);
-        $this->owner->forceFill(['default_company_id' => $this->companyA->getKey()])->save();
+        $this->enrolOwnerWithContact($this->company, $this->owner);
+        $this->owner->forceFill(['default_company_id' => $this->company->getKey()])->save();
         $this->idempotencyKey = (string) Str::uuid();
     }
 
@@ -130,7 +130,7 @@ class AddCompanyTest extends CompaniesTestCase
      */
     #[Test]
     #[DataProvider('provideTakenRegistrationNumbers')]
-    public function when_the_br_or_epf_number_is_already_registered_then_it_conflicts_and_nothing_is_created(array $override, ApiErrorCode $expectedCode, string $expectedMessage): void
+    public function when_the_br_or_epf_number_is_already_registered_then_it_conflicts_and_nothing_is_created(array $override, ApiErrorCode $apiErrorCode, string $expectedMessage): void
     {
         // Given a signed-in owner reusing a number their first company holds
 
@@ -138,7 +138,7 @@ class AddCompanyTest extends CompaniesTestCase
         $response = $this->addCompany($override);
 
         // Then it conflicts on that number and no company is added
-        $this->assertConflictReported($response, $expectedCode, $expectedMessage);
+        $this->assertConflictReported($response, $apiErrorCode, $expectedMessage);
         $this->assertNoCompanyAdded();
     }
 
@@ -248,16 +248,16 @@ class AddCompanyTest extends CompaniesTestCase
     public function when_the_request_names_another_owner_then_the_signed_in_person_still_owns_the_company(): void
     {
         // Given a signed-in owner whose request names someone else as the owner
-        $someoneElse = User::factory()->create();
+        $otherUser = User::factory()->create();
 
         // When they add a company
-        $response = $this->addCompany(['owner' => $someoneElse->getKey(), 'ownerUserId' => $someoneElse->getKey()]);
+        $response = $this->addCompany(['owner' => $otherUser->getKey(), 'ownerUserId' => $otherUser->getKey()]);
 
         // Then the signed-in person owns it, and nothing is opened for the other user
         $companyId = $response->json('data.id');
         $this->assertIsString($companyId);
         $this->assertOwnedOnItsOwnTrial($companyId);
-        $this->assertDatabaseMissing('company_user', ['user_id' => $someoneElse->getKey()]);
+        $this->assertDatabaseMissing('company_user', ['user_id' => $otherUser->getKey()]);
     }
 
     #[Test]
@@ -278,8 +278,8 @@ class AddCompanyTest extends CompaniesTestCase
     public function when_an_owner_who_consented_for_their_first_company_adds_another_then_those_consents_are_kept_unchanged(): void
     {
         // Given an owner who consented to both policies for Contoso
-        $this->aConsentRecordedBy($this->owner, $this->companyA);
-        $contosoConsents = $this->consentRowsOf($this->companyA->getKey());
+        $this->aConsentRecordedBy($this->owner, $this->company);
+        $contosoConsents = $this->consentRowsOf($this->company->getKey());
 
         // When they add Fabrikam
         $response = $this->addCompany();
@@ -288,7 +288,7 @@ class AddCompanyTest extends CompaniesTestCase
         $companyId = $response->json('data.id');
         $this->assertIsString($companyId);
         $this->assertCount(2, $contosoConsents);
-        $this->assertSame($contosoConsents, $this->consentRowsOf($this->companyA->getKey()));
+        $this->assertSame($contosoConsents, $this->consentRowsOf($this->company->getKey()));
         $this->assertConsentStoredFor($companyId);
     }
 
@@ -303,7 +303,7 @@ class AddCompanyTest extends CompaniesTestCase
         // Then every audit row it wrote is Fabrikam's, and Contoso's trail is untouched
         $companyId = $response->json('data.id');
         $this->assertIsString($companyId);
-        $this->assertDatabaseMissing('audit_trail', ['company_id' => $this->companyA->getKey()]);
+        $this->assertDatabaseMissing('audit_trail', ['company_id' => $this->company->getKey()]);
         $this->assertSame([4, 4], [AuditEntry::query()->count(), AuditEntry::query()->where('company_id', $companyId)->count()]);
     }
 
@@ -458,7 +458,7 @@ class AddCompanyTest extends CompaniesTestCase
             ['John Silva', 'john@fabrikam.lk', '+94712345678', 'parent'],
             $this->ownerContactFor($companyId),
         );
-        $this->assertSame('Kamala Perera', $this->ownerContactFor($this->companyA->getKey())[0]);
+        $this->assertSame('Kamala Perera', $this->ownerContactFor($this->company->getKey())[0]);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->whereForCompany($companyId)
             ->where('event_class', UserMembershipEmergencyContactSet::class)
@@ -473,16 +473,16 @@ class AddCompanyTest extends CompaniesTestCase
      */
     protected function ownerContactFor(string $companyId): array
     {
-        $membership = CompanyUser::query()
+        $companyUser = CompanyUser::query()
             ->where('company_id', $companyId)
             ->where('user_id', $this->owner->getKey())
             ->sole();
 
         return [
-            $membership->emergency_contact_name,
-            $membership->emergency_contact_email,
-            $membership->emergency_contact_phone,
-            $membership->emergency_contact_relationship,
+            $companyUser->emergency_contact_name,
+            $companyUser->emergency_contact_email,
+            $companyUser->emergency_contact_phone,
+            $companyUser->emergency_contact_relationship,
         ];
     }
 
@@ -494,15 +494,15 @@ class AddCompanyTest extends CompaniesTestCase
             ->count());
 
         foreach (['tos', 'privacy'] as $policyType) {
-            $consent = LesilyStoredEvent::query()
+            $eloquentStoredEvent = LesilyStoredEvent::query()
                 ->whereForCompany($companyId)
                 ->where('event_class', ConsentRecorded::class)
                 ->where('event_properties->policyType', $policyType)
                 ->sole();
 
-            $this->assertSame('v1.0', $consent->event_properties['version']);
-            $this->assertSame($this->owner->getKey(), $consent->event_properties['userId']);
-            $this->assertSame('127.0.0.1', $consent->event_properties['ip']);
+            $this->assertSame('v1.0', $eloquentStoredEvent->event_properties['version']);
+            $this->assertSame($this->owner->getKey(), $eloquentStoredEvent->event_properties['userId']);
+            $this->assertSame('127.0.0.1', $eloquentStoredEvent->event_properties['ip']);
         }
     }
 
@@ -511,16 +511,16 @@ class AddCompanyTest extends CompaniesTestCase
         $this->assertSame(2, ConsentRecord::query()->where('company_id', $companyId)->count());
 
         foreach (['tos', 'privacy'] as $policyType) {
-            $record = ConsentRecord::query()->where('company_id', $companyId)->where('policy_type', $policyType)->sole();
-            $event = LesilyStoredEvent::query()
+            $consent = ConsentRecord::query()->where('company_id', $companyId)->where('policy_type', $policyType)->sole();
+            $eloquentStoredEvent = LesilyStoredEvent::query()
                 ->whereForCompany($companyId)
                 ->where('event_class', ConsentRecorded::class)
                 ->where('event_properties->policyType', $policyType)
                 ->sole();
 
             $this->assertSame(
-                [$this->owner->getKey(), 'v1.0', '127.0.0.1', '2026-06-08 00:00:00', $event->getKey()],
-                [$record->user_id, $record->version, $record->ip_address, $record->consented_at->toDateTimeString(), $record->stored_event_id],
+                [$this->owner->getKey(), 'v1.0', '127.0.0.1', '2026-06-08 00:00:00', $eloquentStoredEvent->getKey()],
+                [$consent->user_id, $consent->version, $consent->ip_address, $consent->consented_at->toDateTimeString(), $consent->stored_event_id],
             );
         }
     }
@@ -534,19 +534,19 @@ class AddCompanyTest extends CompaniesTestCase
             ->where('company_id', $companyId)
             ->orderBy('stored_event_id')
             ->get()
-            ->map(fn (ConsentRecord $record): array => $record->getAttributes())
+            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
             ->all();
     }
 
     protected function assertNothingElseChanged(): void
     {
-        $this->assertSame($this->companyA->getKey(), $this->owner->refresh()->default_company_id);
+        $this->assertSame($this->company->getKey(), $this->owner->refresh()->default_company_id);
         Notification::assertNothingSent();
     }
 
-    protected function assertConflictReported(TestResponse $response, ApiErrorCode $code, string $message): void
+    protected function assertConflictReported(TestResponse $response, ApiErrorCode $apiErrorCode, string $message): void
     {
-        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, $code);
+        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, $apiErrorCode);
         $response->assertJsonPath('message', $message);
     }
 

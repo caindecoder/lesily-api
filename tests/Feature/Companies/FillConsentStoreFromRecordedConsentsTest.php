@@ -67,8 +67,8 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
     {
         // Given two owners who consented in their own companies on different days,
         // before the consent store held anything
-        [$ownerA, $companyA] = $this->anOwnerWhoConsentedAt('2026-06-08 09:00:00');
-        [$ownerB, $companyB] = $this->anOwnerWhoConsentedAt('2026-06-09 10:30:00');
+        [$owner, $company] = $this->anOwnerWhoConsentedAt('2026-06-08 09:00:00');
+        [$otherUser, $otherCompany] = $this->anOwnerWhoConsentedAt('2026-06-09 10:30:00');
         DB::table('consent_records')->delete();
 
         // When the fill migration runs
@@ -77,10 +77,10 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         // Then each recorded consent is in the store once, with its own time and IP
         $eventIds = $this->consentEventIds();
         $this->assertSame([
-            [$eventIds[0], $ownerA->getKey(), $companyA->getKey(), 'tos', 'v1.0', '198.51.100.4', '2026-06-08 09:00:00'],
-            [$eventIds[1], $ownerA->getKey(), $companyA->getKey(), 'privacy', 'v1.0', '198.51.100.4', '2026-06-08 09:00:00'],
-            [$eventIds[2], $ownerB->getKey(), $companyB->getKey(), 'tos', 'v1.0', '198.51.100.4', '2026-06-09 10:30:00'],
-            [$eventIds[3], $ownerB->getKey(), $companyB->getKey(), 'privacy', 'v1.0', '198.51.100.4', '2026-06-09 10:30:00'],
+            [$eventIds[0], $owner->getKey(), $company->getKey(), 'tos', 'v1.0', '198.51.100.4', '2026-06-08 09:00:00'],
+            [$eventIds[1], $owner->getKey(), $company->getKey(), 'privacy', 'v1.0', '198.51.100.4', '2026-06-08 09:00:00'],
+            [$eventIds[2], $otherUser->getKey(), $otherCompany->getKey(), 'tos', 'v1.0', '198.51.100.4', '2026-06-09 10:30:00'],
+            [$eventIds[3], $otherUser->getKey(), $otherCompany->getKey(), 'privacy', 'v1.0', '198.51.100.4', '2026-06-09 10:30:00'],
         ], $this->storedConsents());
     }
 
@@ -116,14 +116,14 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         return ConsentRecord::query()
             ->orderBy('stored_event_id')
             ->get()
-            ->map(fn (ConsentRecord $record): array => [
-                $record->stored_event_id,
-                $record->user_id,
-                $record->company_id,
-                $record->policy_type,
-                $record->version,
-                $record->ip_address,
-                $record->consented_at->toDateTimeString(),
+            ->map(fn (ConsentRecord $consent): array => [
+                $consent->stored_event_id,
+                $consent->user_id,
+                $consent->company_id,
+                $consent->policy_type,
+                $consent->version,
+                $consent->ip_address,
+                $consent->consented_at->toDateTimeString(),
             ])
             ->all();
     }
@@ -136,7 +136,7 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         return ConsentRecord::query()
             ->orderBy('stored_event_id')
             ->get()
-            ->map(fn (ConsentRecord $record): array => $record->getAttributes())
+            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
             ->all();
     }
 

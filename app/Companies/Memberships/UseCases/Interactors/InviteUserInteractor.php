@@ -29,27 +29,27 @@ use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 class InviteUserInteractor
 {
     public function __construct(
-        private InvitationAllowance $allowance,
-        private InvitationAudit $audit,
+        private InvitationAllowance $invitationAllowance,
+        private InvitationAudit $invitationAudit,
     ) {}
 
     /**
      * @throws InvitationAllowanceExceededException
      */
-    public function execute(InviteUserCommand $command, User $actor, RequestOrigin $origin): Invitation
+    public function execute(InviteUserCommand $inviteUserCommand, User $actor, RequestOrigin $requestOrigin): Invitation
     {
-        $this->allowance->spend($actor, 1);
+        $this->invitationAllowance->spend($actor, 1);
 
-        return $this->invite($command, $actor, $origin);
+        return $this->invite($inviteUserCommand, $actor, $requestOrigin);
     }
 
     /**
      * The invite itself, with no allowance spent — bulk invite spends its batch first.
      */
-    public function invite(InviteUserCommand $command, User $actor, RequestOrigin $origin): Invitation
+    public function invite(InviteUserCommand $inviteUserCommand, User $actor, RequestOrigin $requestOrigin): Invitation
     {
-        $company = $command->company;
-        $userId = User::query()->where('email', $command->email)->value('id');
+        $company = $inviteUserCommand->company;
+        $userId = User::query()->where('email', $inviteUserCommand->email)->value('id');
 
         // A soft-deleted (removed) membership is NOT a member — its re-invite is
         // the D5b undelete-in-place path below, not an ALREADY_MEMBER rejection.
@@ -63,7 +63,7 @@ class InviteUserInteractor
         // terminal, so its email re-invites into a fresh row — R6 s111.)
         $hasLivePendingInvitation = Invitation::query()
             ->where('company_id', $company->getKey())
-            ->where('email', $command->email)
+            ->where('email', $inviteUserCommand->email)
             ->whereNull('accepted_at')
             ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
@@ -78,26 +78,26 @@ class InviteUserInteractor
         $membershipId = $this->removedMembershipId($company, $userId) ?? Str::uuid7()->toString();
         $plaintextToken = Str::random(40);
 
-        $invitation = DB::transaction(function () use ($membershipId, $company, $command, $actor, $plaintextToken, $origin): Invitation {
+        $invitation = DB::transaction(function () use ($membershipId, $company, $inviteUserCommand, $actor, $plaintextToken, $requestOrigin): Invitation {
             UserMembership::retrieve($membershipId)
                 ->invite(CreateInvitationCommand::from([
                     'company' => $company,
-                    'email' => $command->email,
-                    'role' => Role::query()->where('code', $command->roleCode)->sole(),
+                    'email' => $inviteUserCommand->email,
+                    'role' => Role::query()->where('code', $inviteUserCommand->roleCode)->sole(),
                     'invitedBy' => $actor,
                     'plaintextToken' => $plaintextToken,
                 ]))
                 ->persist();
 
             $invitation = Invitation::query()->with('role')->findOrFail($membershipId);
-            $this->audit->invited($invitation, $actor, $origin);
+            $this->invitationAudit->invited($invitation, $actor, $requestOrigin);
 
             return $invitation;
         });
 
-        Mail::to($command->email)->queue(new InvitationMail(
+        Mail::to($inviteUserCommand->email)->queue(new InvitationMail(
             companyName: $company->name,
-            email: $command->email,
+            email: $inviteUserCommand->email,
             plaintextToken: $plaintextToken,
             expiresAt: $invitation->expires_at,
         ));

@@ -14,6 +14,6 @@ use App\Companies\Entities\CompanyUser;
 class ExistingUserJoined
 {
     public function __construct(
-        public readonly CompanyUser $membership,
+        public readonly CompanyUser $companyUser,
     ) {}
 }

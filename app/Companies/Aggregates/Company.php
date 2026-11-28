@@ -29,21 +29,21 @@ class Company extends AggregateRoot
 {
     public const int TRIAL_DAYS = 30;
 
-    protected ?CompanyStatus $status = null;
+    protected ?CompanyStatus $companyStatus = null;
 
-    public function create(CreateCompanyCommand $command): static
+    public function create(CreateCompanyCommand $createCompanyCommand): static
     {
-        if ($this->status !== null) {
+        if ($this->companyStatus !== null) {
             throw CompanyAlreadyExistsException::withId($this->uuid());
         }
 
         return $this->forCompany($this->uuid())
             ->recordThat(new CompanyCreated(
-                name: $command->name,
-                brNumber: $command->brNumber,
-                epfNumber: $command->epfNumber,
-                country: $command->country,
-                ownerUserId: $command->owner->getKey(),
+                name: $createCompanyCommand->name,
+                brNumber: $createCompanyCommand->brNumber,
+                epfNumber: $createCompanyCommand->epfNumber,
+                country: $createCompanyCommand->country,
+                ownerUserId: $createCompanyCommand->owner->getKey(),
                 trialEndsAt: CarbonImmutable::now()->addDays(self::TRIAL_DAYS),
             ))
             ->recordThat(new CompanySettingsCreated(
@@ -58,22 +58,22 @@ class Company extends AggregateRoot
      * value follows the country again (UC-1-058); the other sent settings become
      * own values.
      */
-    public function updateDetails(UpdateCompanyCommand $command, SettingsBaseline $baseline, string $updatedBy): static
+    public function updateDetails(UpdateCompanyCommand $updateCompanyCommand, SettingsBaseline $settingsBaseline, string $updatedBy): static
     {
-        if ($command->name !== null) {
+        if ($updateCompanyCommand->name !== null) {
             $this->recordThat(new CompanyDetailsUpdated(
-                name: $command->name,
+                name: $updateCompanyCommand->name,
                 updatedBy: $updatedBy,
                 updatedAt: CarbonImmutable::now(),
             ));
         }
 
-        foreach ($baseline->settingsFollowingAgain($command->settingsSent()) as $setting) {
-            $this->recordReset($setting, $updatedBy);
+        foreach ($settingsBaseline->settingsFollowingAgain($updateCompanyCommand->settingsSent()) as $resettableSetting) {
+            $this->recordReset($resettableSetting, $updatedBy);
         }
 
         /** @var array{timezone?: string, fiscal_year_start_month?: int, working_days_per_week?: int, default_work_hours_per_day?: float} $ownValues */
-        $ownValues = $baseline->ownValueChanges($command->settingsSent());
+        $ownValues = $settingsBaseline->ownValueChanges($updateCompanyCommand->settingsSent());
 
         if ($ownValues !== []) {
             $this->recordThat(new CompanySettingsUpdated(
@@ -93,19 +93,19 @@ class Company extends AggregateRoot
      * Put one setting back on its country's default (UC-1-058); a setting that
      * already follows records nothing.
      */
-    public function resetSetting(ResettableSetting $setting, SettingsBaseline $baseline, string $resetBy): static
+    public function resetSetting(ResettableSetting $resettableSetting, SettingsBaseline $settingsBaseline, string $resetBy): static
     {
-        if (! $baseline->hasOwnValue($setting)) {
+        if (! $settingsBaseline->hasOwnValue($resettableSetting)) {
             return $this;
         }
 
-        return $this->recordReset($setting, $resetBy);
+        return $this->recordReset($resettableSetting, $resetBy);
     }
 
-    protected function recordReset(ResettableSetting $setting, string $resetBy): static
+    protected function recordReset(ResettableSetting $resettableSetting, string $resetBy): static
     {
         return $this->recordThat(new CompanySettingReset(
-            setting: $setting->value,
+            setting: $resettableSetting->value,
             resetBy: $resetBy,
             resetAt: CarbonImmutable::now(),
         ));
@@ -115,12 +115,12 @@ class Company extends AggregateRoot
      * Record or replace the company's data protection officer (UC-1-146) — the values
      * encrypted before they reach the stream. Guardless: the interactor decides the no-op.
      */
-    public function setDataProtectionOfficer(SetDataProtectionOfficerCommand $command, string $setBy): static
+    public function setDataProtectionOfficer(SetDataProtectionOfficerCommand $setDataProtectionOfficerCommand, string $setBy): static
     {
         return $this->recordThat(new CompanyDataProtectionOfficerSet(
-            encryptedName: Crypt::encryptString($command->name),
-            encryptedEmail: Crypt::encryptString($command->email),
-            encryptedPhone: $command->phone === null ? null : Crypt::encryptString($command->phone),
+            encryptedName: Crypt::encryptString($setDataProtectionOfficerCommand->name),
+            encryptedEmail: Crypt::encryptString($setDataProtectionOfficerCommand->email),
+            encryptedPhone: $setDataProtectionOfficerCommand->phone === null ? null : Crypt::encryptString($setDataProtectionOfficerCommand->phone),
             setBy: $setBy,
             setAt: CarbonImmutable::now(),
         ));
@@ -136,7 +136,7 @@ class Company extends AggregateRoot
 
     public function trialExpire(): static
     {
-        if ($this->status !== CompanyStatus::Trial) {
+        if ($this->companyStatus !== CompanyStatus::Trial) {
             return $this;
         }
 
@@ -148,14 +148,14 @@ class Company extends AggregateRoot
      * and staleness are decided at the interactor seam under row locks (T2
      * precedent), which supplies previousOwnerUserId from the locked read.
      */
-    public function transferOwnership(TransferCompanyOwnershipCommand $command, string $previousOwnerUserId): static
+    public function transferOwnership(TransferCompanyOwnershipCommand $transferCompanyOwnershipCommand, string $previousOwnerUserId): static
     {
         return $this->recordThat(new CompanyOwnershipTransferred(
             previousOwnerUserId: $previousOwnerUserId,
-            newOwnerUserId: $command->newOwnerUserId,
-            transferredBy: $command->transferredBy->getKey(),
-            source: $command->source->value,
-            caseId: $command->case?->getKey(),
+            newOwnerUserId: $transferCompanyOwnershipCommand->newOwnerUserId,
+            transferredBy: $transferCompanyOwnershipCommand->transferredBy->getKey(),
+            source: $transferCompanyOwnershipCommand->source->value,
+            caseId: $transferCompanyOwnershipCommand->case?->getKey(),
         ));
     }
 
@@ -165,23 +165,23 @@ class Company extends AggregateRoot
      * seam (T2 precedent). Artefact METADATA only, never the prose notes
      * (spec §2 invariant: the Command projects entries to the closed shape).
      */
-    public function recordOwnershipVerification(VerifyOwnershipTransferCaseCommand $command, string $verifiedBy): static
+    public function recordOwnershipVerification(VerifyOwnershipTransferCaseCommand $verifyOwnershipTransferCaseCommand, string $verifiedBy): static
     {
         return $this->recordThat(new CompanyOwnershipVerificationRecorded(
-            caseId: $command->caseId,
+            caseId: $verifyOwnershipTransferCaseCommand->caseId,
             verifiedBy: $verifiedBy,
-            artefacts: $command->artefactMetadata(),
+            artefacts: $verifyOwnershipTransferCaseCommand->artefactMetadata(),
             verifiedAt: CarbonImmutable::now(),
         ));
     }
 
-    protected function applyCompanyCreated(CompanyCreated $event): void
+    protected function applyCompanyCreated(CompanyCreated $companyCreated): void
     {
-        $this->status = CompanyStatus::Trial;
+        $this->companyStatus = CompanyStatus::Trial;
     }
 
-    protected function applyCompanyTrialExpired(CompanyTrialExpired $event): void
+    protected function applyCompanyTrialExpired(CompanyTrialExpired $companyTrialExpired): void
     {
-        $this->status = CompanyStatus::TrialExpired;
+        $this->companyStatus = CompanyStatus::TrialExpired;
     }
 }

@@ -46,11 +46,11 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
     public function when_a_member_requests_another_companys_dpo_then_company_access_denied(): void
     {
         // Given the owner of company A, and company B whose DPO is recorded
-        $companyB = Company::factory()->create();
-        CompanyDataProtectionOfficer::factory()->for($companyB)->create();
+        $otherCompany = Company::factory()->create();
+        CompanyDataProtectionOfficer::factory()->for($otherCompany)->create();
 
         // When owner A asks for company B's DPO
-        $response = $this->viewDataProtectionOfficer($this->owner, $companyB->getKey());
+        $response = $this->viewDataProtectionOfficer($this->owner, $otherCompany->getKey());
 
         // Then company access is denied
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
@@ -114,10 +114,10 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
     public function when_the_owner_of_two_companies_views_one_then_only_that_companys_dpo_is_returned(): void
     {
         // Given the owner of two companies, each with its own DPO
-        $companyB = Company::factory()->create();
-        $companyB->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $otherCompany = Company::factory()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
         CompanyDataProtectionOfficer::factory()->for($this->company)->create();
-        CompanyDataProtectionOfficer::factory()->for($companyB)->withoutPhone()->create(['name' => 'Kamala Fernando']);
+        CompanyDataProtectionOfficer::factory()->for($otherCompany)->withoutPhone()->create(['name' => 'Kamala Fernando']);
 
         // When they ask for company A's DPO
         $response = $this->viewDataProtectionOfficer($this->owner, $this->company->getKey());

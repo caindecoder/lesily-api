@@ -39,14 +39,14 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_a_non_allowlisted_caller_attempts_to_reject_a_case_then_the_admin_surface_is_not_acknowledged(): void
     {
         // Given Contoso's owner and HER OWN company's open case
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When she calls the reject endpoint for that case
-        $response = $this->rejectCase($this->owner, $case->getKey());
+        $response = $this->rejectCase($this->owner, $ownershipTransferCase->getKey());
 
         // Then the admin surface is never acknowledged and nothing was rejected
         $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingRejected($case, $this->owner->getKey());
+        $this->assertNothingRejected($ownershipTransferCase, $this->owner->getKey());
     }
 
     #[Test]
@@ -78,14 +78,14 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_rejection_reason_or_code_is_invalid_then_the_rejection_is_refused(array $payload, string $field, string $message): void
     {
         // Given an open case an allowlisted platform admin could otherwise reject
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the platform admin submits the invalid rejection
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey(), $payload);
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey(), $payload);
 
         // Then the rejection is refused on the offending field and nothing was written
         $this->assertValidationRejected($response, $field, $message);
-        $this->assertNothingRejected($case, $this->company->owner_id);
+        $this->assertNothingRejected($ownershipTransferCase, $this->company->owner_id);
     }
 
     /**
@@ -105,21 +105,21 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
     #[Test]
     #[DataProvider('closedCaseProvider')]
-    public function when_the_case_is_already_closed_then_the_rejection_is_refused_with_the_current_state_named(OwnershipTransferCaseOutcome $outcome): void
+    public function when_the_case_is_already_closed_then_the_rejection_is_refused_with_the_current_state_named(OwnershipTransferCaseOutcome $ownershipTransferCaseOutcome): void
     {
         // Given a case already closed, whichever way it ended
-        $case = $this->aClosedCaseFor($this->company, $outcome);
+        $ownershipTransferCase = $this->aClosedCaseFor($this->company, $ownershipTransferCaseOutcome);
 
         // When the platform admin attempts to reject it
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey());
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then the refusal names the closed state and nothing was written
         $response->assertConflict();
         $response->assertJsonPath('error_code', 'STATE_GUARD_VIOLATION');
         $response->assertJsonPath('message', 'Only an open or verified ownership-transfer case can be rejected; this case is closed.');
-        $this->assertCaseUnchanged($case);
+        $this->assertCaseUnchanged($ownershipTransferCase);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-        $this->assertNoOwnershipMoved($case, $this->company->owner_id);
+        $this->assertNoOwnershipMoved($ownershipTransferCase, $this->company->owner_id);
     }
 
     /**
@@ -138,16 +138,16 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given an open case and an audit write that will fail AFTER its row
         // is inserted (the post-insert oracle)
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
         // When the platform admin rejects the case
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey());
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then the ONE transaction takes back the close, the reason stamp and
         // the already-inserted audit row together
         $this->assertFailedClosed($response);
-        $this->assertNothingRejected($case, $this->company->owner_id);
+        $this->assertNothingRejected($ownershipTransferCase, $this->company->owner_id);
     }
 
     /**
@@ -158,55 +158,55 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_rejection_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given an open case and a write inside the locked transaction that
         // dies the way the driver reports it
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw $this->syntheticQueryException($failure));
 
         // When the platform admin rejects the case
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey());
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then contention answers as a conflict; anything else passes through
         // (render only — the audit-veto row is the atomicity net)
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
     public function when_the_reason_is_exactly_at_the_limit_then_the_rejection_succeeds(): void
     {
         // Given an open case and a reason at exactly the 1000-character bound
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         $reason = str_repeat('a', 1000);
 
         // When the platform admin rejects with the at-limit reason
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey(), [
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey(), [
             'reason' => $reason,
             'reasonCode' => 'other',
         ]);
 
         // Then the rejection succeeds and the reason is stored verbatim
         $response->assertOk();
-        $this->assertCaseClosedRejected($case, $reason, RejectionReasonCode::Other);
+        $this->assertCaseClosedRejected($ownershipTransferCase, $reason, RejectionReasonCode::Other);
     }
 
     #[Test]
     #[DataProvider('acceptedReasonCodeProvider')]
-    public function when_any_accepted_reason_code_is_cited_then_the_rejection_records_it(RejectionReasonCode $code): void
+    public function when_any_accepted_reason_code_is_cited_then_the_rejection_records_it(RejectionReasonCode $rejectionReasonCode): void
     {
         // Given an open case
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the platform admin rejects citing this row's code
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey(), [
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey(), [
             'reason' => 'Recorded under the cited reason code',
-            'reasonCode' => $code->value,
+            'reasonCode' => $rejectionReasonCode->value,
         ]);
 
         // Then the rejection succeeds with the code recorded
         $response->assertOk();
-        $this->assertCaseClosedRejected($case, 'Recorded under the cited reason code', $code);
+        $this->assertCaseClosedRejected($ownershipTransferCase, 'Recorded under the cited reason code', $rejectionReasonCode);
     }
 
     /**
@@ -218,8 +218,8 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public static function acceptedReasonCodeProvider(): array
     {
         $rows = [];
-        foreach (RejectionReasonCode::cases() as $code) {
-            $rows[$code->value] = [$code];
+        foreach (RejectionReasonCode::cases() as $rejectionReasonCode) {
+            $rows[$rejectionReasonCode->value] = [$rejectionReasonCode];
         }
 
         return $rows;
@@ -229,11 +229,11 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_a_case_is_rejected_then_the_close_decides_under_the_case_row_lock(): void
     {
         // Given an open case
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the rejection runs with every statement's depth recorded
-        $capture = $this->recordedQueriesDuring(function () use ($case): void {
-            $this->rejectCase($this->platformAdmin, $case->getKey())->assertOk();
+        $capture = $this->recordedQueriesDuring(function () use ($ownershipTransferCase): void {
+            $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey())->assertOk();
         });
 
         // Then the close decision is made against the locked case row
@@ -245,10 +245,10 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given a VERIFIED case naming Contoso's employee, a live member — everything an
         // execute would need is present, yet reject must move nothing
-        $case = $this->aVerifiedCaseFor($this->company, $this->member);
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $this->member);
 
         // When the platform admin rejects it citing target ineligibility
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey(), [
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey(), [
             'reason' => 'Target is not eligible to assume ownership',
             'reasonCode' => 'target_ineligible',
         ]);
@@ -256,32 +256,32 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // Then the case closes rejected with its verification evidence
         // preserved, the rejection is audited, and ownership never moved
         $response->assertOk();
-        $this->assertCaseClosedRejected($case, 'Target is not eligible to assume ownership', RejectionReasonCode::TargetIneligible);
-        $this->assertRejectionAudited($case, $response);
-        $this->assertNoOwnershipMoved($case, $this->company->owner_id);
+        $this->assertCaseClosedRejected($ownershipTransferCase, 'Target is not eligible to assume ownership', RejectionReasonCode::TargetIneligible);
+        $this->assertRejectionAudited($ownershipTransferCase, $response);
+        $this->assertNoOwnershipMoved($ownershipTransferCase, $this->company->owner_id);
     }
 
     #[Test]
     public function when_an_open_case_is_rejected_then_it_closes_with_the_reason_on_the_record(): void
     {
         // Given Contoso's open case, its owner holding her owner pivot
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the platform admin rejects it for failed identity evidence
-        $response = $this->rejectCase($this->platformAdmin, $case->getKey());
+        $response = $this->rejectCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then the case closes rejected with the reason verbatim on the
         // record, exactly one audit row names the platform admin, no domain event
         // beyond the ready-made company's exists, the owner keeps her seat AND her pivot, and the wire carries the code
-        $this->assertCaseClosedRejected($case, 'Requester could not evidence the claimed relationship', RejectionReasonCode::IdentityFailed);
-        $this->assertRejectionAudited($case, $response);
-        $this->assertNoOwnershipMoved($case, $this->owner->getKey());
-        $ownerPivot = CompanyUser::query()
-            ->where('company_id', $case->company_id)
+        $this->assertCaseClosedRejected($ownershipTransferCase, 'Requester could not evidence the claimed relationship', RejectionReasonCode::IdentityFailed);
+        $this->assertRejectionAudited($ownershipTransferCase, $response);
+        $this->assertNoOwnershipMoved($ownershipTransferCase, $this->owner->getKey());
+        $companyUser = CompanyUser::query()
+            ->where('company_id', $ownershipTransferCase->company_id)
             ->where('user_id', $this->owner->getKey())
             ->sole();
-        $this->assertSame($this->seededRole('owner')->getKey(), $ownerPivot->role_id);
-        $this->assertRejectedCaseOnTheWire($response, $case);
+        $this->assertSame($this->seededRole('owner')->getKey(), $companyUser->role_id);
+        $this->assertRejectedCaseOnTheWire($response, $ownershipTransferCase);
     }
 
     /**
@@ -377,19 +377,19 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * its code (the enum cast round-trips), the verification evidence
      * preserved exactly as arranged, and the executed columns untouched.
      */
-    protected function assertCaseClosedRejected(OwnershipTransferCase $case, string $reason, RejectionReasonCode $code): void
+    protected function assertCaseClosedRejected(OwnershipTransferCase $ownershipTransferCase, string $reason, RejectionReasonCode $rejectionReasonCode): void
     {
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
 
-        $this->assertSame('closed', $fresh->status->value);
-        $this->assertSame('rejected', $fresh->closed_outcome?->value);
-        $this->assertSame($reason, $fresh->rejection_reason);
-        $this->assertSame($code, $fresh->rejection_reason_code);
-        $this->assertSame($case->verified_at?->toDateTimeString(), $fresh->verified_at?->toDateTimeString());
-        $this->assertSame($case->verified_by, $fresh->verified_by);
-        $this->assertNull($fresh->executed_at);
-        $this->assertNull($fresh->executed_by);
+        $this->assertSame('closed', $freshOwnershipTransferCase->status->value);
+        $this->assertSame('rejected', $freshOwnershipTransferCase->closed_outcome?->value);
+        $this->assertSame($reason, $freshOwnershipTransferCase->rejection_reason);
+        $this->assertSame($rejectionReasonCode, $freshOwnershipTransferCase->rejection_reason_code);
+        $this->assertSame($ownershipTransferCase->verified_at?->toDateTimeString(), $freshOwnershipTransferCase->verified_at?->toDateTimeString());
+        $this->assertSame($ownershipTransferCase->verified_by, $freshOwnershipTransferCase->verified_by);
+        $this->assertNull($freshOwnershipTransferCase->executed_at);
+        $this->assertNull($freshOwnershipTransferCase->executed_by);
     }
 
     /**
@@ -398,17 +398,17 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * (the rejection records no domain event — nothing about the company changed), actor
      * trio pinned, and the request-context columns IDENTITY-pinned.
      */
-    protected function assertRejectionAudited(OwnershipTransferCase $case, TestResponse $response): void
+    protected function assertRejectionAudited(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
             'event_class' => 'OwnershipTransferCaseRejected',
             'subject_type' => 'ownership_transfer_case',
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => 'case_rejected',
             'description' => 'Platform admin rejected an ownership-transfer case.',
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
@@ -420,8 +420,8 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
@@ -429,25 +429,25 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * byte-for-byte (12 keys as of T8: + rejection_reason_code; the prose
      * rejection_reason stays OFF the wire, notes/artefacts/event-id parity).
      */
-    protected function assertRejectedCaseOnTheWire(TestResponse $response, OwnershipTransferCase $case): void
+    protected function assertRejectedCaseOnTheWire(TestResponse $response, OwnershipTransferCase $ownershipTransferCase): void
     {
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
 
         $response->assertOk();
         $response->assertExactJson(['data' => [
-            'id' => $fresh->getKey(),
-            'company_id' => $fresh->company_id,
+            'id' => $freshOwnershipTransferCase->getKey(),
+            'company_id' => $freshOwnershipTransferCase->company_id,
             'status' => 'closed',
             'closed_outcome' => 'rejected',
             'rejection_reason_code' => 'identity_failed',
-            'new_owner_user_id' => $fresh->new_owner_user_id,
-            'requested_context' => $fresh->requested_context,
+            'new_owner_user_id' => $freshOwnershipTransferCase->new_owner_user_id,
+            'requested_context' => $freshOwnershipTransferCase->requested_context,
             'verified_at' => null,
             'verified_by' => null,
             'executed_at' => null,
             'executed_by' => null,
-            'created_at' => $fresh->created_at->toISOString(),
+            'created_at' => $freshOwnershipTransferCase->created_at->toISOString(),
         ]]);
     }
 
@@ -458,21 +458,21 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * nobody else holds an owner-role pivot, and no membership pivot of the
      * company was soft-deleted by the rejection.
      */
-    protected function assertNoOwnershipMoved(OwnershipTransferCase $case, string $ownerUserId): void
+    protected function assertNoOwnershipMoved(OwnershipTransferCase $ownershipTransferCase, string $ownerUserId): void
     {
         $this->assertSame(self::READY_MADE_EVENTS, LesilyStoredEvent::query()->count());
 
-        $this->assertSame($ownerUserId, Company::query()->whereKey($case->company_id)->sole()->owner_id);
+        $this->assertSame($ownerUserId, Company::query()->whereKey($ownershipTransferCase->company_id)->sole()->owner_id);
 
         $this->assertSame(0, CompanyUser::query()
-            ->where('company_id', $case->company_id)
+            ->where('company_id', $ownershipTransferCase->company_id)
             ->where('role_id', $this->seededRole('owner')->getKey())
             ->where('user_id', '!=', $ownerUserId)
             ->withTrashed()
             ->count());
 
         $this->assertSame(0, CompanyUser::query()
-            ->where('company_id', $case->company_id)
+            ->where('company_id', $ownershipTransferCase->company_id)
             ->onlyTrashed()
             ->count());
     }
@@ -484,17 +484,17 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * nobody else holds an owner-role pivot (a rejection must never move
      * ownership on ANY path — the UC's Minimal Guarantee).
      */
-    protected function assertNothingRejected(OwnershipTransferCase $case, string $ownerUserId): void
+    protected function assertNothingRejected(OwnershipTransferCase $ownershipTransferCase, string $ownerUserId): void
     {
-        $this->assertCaseUnchanged($case);
+        $this->assertCaseUnchanged($ownershipTransferCase);
 
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
-        $this->assertNull($fresh->rejection_reason);
-        $this->assertNull($fresh->rejection_reason_code);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertNull($freshOwnershipTransferCase->rejection_reason);
+        $this->assertNull($freshOwnershipTransferCase->rejection_reason_code);
 
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
 
-        $this->assertNoOwnershipMoved($case, $ownerUserId);
+        $this->assertNoOwnershipMoved($ownershipTransferCase, $ownerUserId);
     }
 }

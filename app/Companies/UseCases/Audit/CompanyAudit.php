@@ -22,31 +22,31 @@ class CompanyAudit
 {
     public function __construct(
         protected readonly MemberRoleCode $memberRoleCode,
-        protected readonly AuditTrailWriter $writer,
+        protected readonly AuditTrailWriter $auditTrailWriter,
     ) {}
 
-    public function created(Company $company, User $owner, RequestOrigin $origin): void
+    public function created(Company $company, User $owner, RequestOrigin $requestOrigin): void
     {
-        $this->writer->write([
+        $this->auditTrailWriter->write([
             ...$this->rowOf($company, CompanyCreated::class),
-            ...$this->writer->actorAndOrigin($owner, $this->memberRoleCode->of($owner, $company->getKey()), $origin),
+            ...$this->auditTrailWriter->actorAndOrigin($owner, $this->memberRoleCode->of($owner, $company->getKey()), $requestOrigin),
             'metadata' => ['name' => $company->name, 'country' => $company->country],
         ], AuditAction::CompanyCreated, 'info');
     }
 
-    public function changed(CompanyChange $change, User $actor, RequestOrigin $origin): void
+    public function changed(CompanyChange $companyChange, User $actor, RequestOrigin $requestOrigin): void
     {
-        if ($change->changes->isEmpty()) {
+        if ($companyChange->fieldChanges->isEmpty()) {
             return;
         }
 
-        $company = $change->company;
+        $company = $companyChange->company;
 
-        $this->writer->write([
-            ...$this->rowOf($company, $change->eventClass, $change->setting),
-            ...$this->writer->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $company->getKey()), $origin),
-            'metadata' => ['changes' => $change->changes->toArray()],
-        ], $change->action, 'info');
+        $this->auditTrailWriter->write([
+            ...$this->rowOf($company, $companyChange->eventClass, $companyChange->resettableSetting),
+            ...$this->auditTrailWriter->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $company->getKey()), $requestOrigin),
+            'metadata' => ['changes' => $companyChange->fieldChanges->toArray()],
+        ], $companyChange->auditAction, 'info');
     }
 
     /**
@@ -54,7 +54,7 @@ class CompanyAudit
      */
     public function trialExpired(Company $company): void
     {
-        $this->writer->write([
+        $this->auditTrailWriter->write([
             ...$this->rowOf($company, CompanyTrialExpired::class),
             'metadata' => null,
         ], AuditAction::TrialExpired, 'info');
@@ -64,14 +64,14 @@ class CompanyAudit
      * @param  class-string  $eventClass
      * @return array<string, mixed>
      */
-    protected function rowOf(Company $company, string $eventClass, ?ResettableSetting $setting = null): array
+    protected function rowOf(Company $company, string $eventClass, ?ResettableSetting $resettableSetting = null): array
     {
         return [
             'company_id' => $company->getKey(),
             'stored_event_id' => LesilyStoredEvent::query()
                 ->where('aggregate_uuid', $company->getKey())
                 ->where('event_class', $eventClass)
-                ->when($setting, fn (Builder $query, ResettableSetting $setting) => $query->where('event_properties->setting', $setting->value))
+                ->when($resettableSetting, fn (Builder $builder, ResettableSetting $resettableSetting) => $builder->where('event_properties->setting', $resettableSetting->value))
                 ->latest('id')
                 ->firstOrFail()
                 ->getKey(),

@@ -16,26 +16,26 @@ class CompanyDataProtectionOfficerController
 {
     public function show(Request $request): DataProtectionOfficerResource
     {
-        $officer = $request->company()->dataProtectionOfficer ?? throw new ModelNotFoundException;
+        $companyDataProtectionOfficer = $request->company()->dataProtectionOfficer ?? throw new ModelNotFoundException;
 
-        return new DataProtectionOfficerResource($officer);
+        return new DataProtectionOfficerResource($companyDataProtectionOfficer);
     }
 
-    public function update(Request $request, SetDataProtectionOfficerInteractor $interactor): DataProtectionOfficerResource
+    public function update(Request $request, SetDataProtectionOfficerInteractor $setDataProtectionOfficerInteractor): DataProtectionOfficerResource
     {
-        $officer = $interactor->execute(SetDataProtectionOfficerCommand::fromRequest($request), RequestOrigin::fromRequest($request));
+        $companyDataProtectionOfficer = $setDataProtectionOfficerInteractor->execute(SetDataProtectionOfficerCommand::fromRequest($request), RequestOrigin::fromRequest($request));
 
-        return new DataProtectionOfficerResource($officer);
+        return new DataProtectionOfficerResource($companyDataProtectionOfficer);
     }
 
-    public function destroy(Request $request, RemoveDataProtectionOfficerInteractor $interactor): Response
+    public function destroy(Request $request, RemoveDataProtectionOfficerInteractor $removeDataProtectionOfficerInteractor): Response
     {
-        $command = RemoveDataProtectionOfficerCommand::validateAndCreate([
+        $removeDataProtectionOfficerCommand = RemoveDataProtectionOfficerCommand::validateAndCreate([
             'company' => $request->company(),
             'removedBy' => $request->user(),
         ]);
 
-        $interactor->execute($command, RequestOrigin::fromRequest($request));
+        $removeDataProtectionOfficerInteractor->execute($removeDataProtectionOfficerCommand, RequestOrigin::fromRequest($request));
 
         return response()->noContent();
     }

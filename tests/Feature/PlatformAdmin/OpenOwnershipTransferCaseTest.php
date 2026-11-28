@@ -60,11 +60,11 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // Given a live member of a DIFFERENT company — membership elsewhere
         // must not satisfy the named company's rule (the discriminating
         // arrange: only the company_id scoping can reject this user)
-        $foreignMember = $this->aCompanyMember(Company::factory()->create(), 'employee');
+        $newOwner = $this->aCompanyMember(Company::factory()->create(), 'employee');
 
         // When the platform admin proposes them as the incoming owner
         $response = $this->openCase($this->platformAdmin, $this->validPayload([
-            'newOwnerUserId' => $foreignMember->getKey(),
+            'newOwnerUserId' => $newOwner->getKey(),
         ]));
 
         // Then the case is refused on the proposed owner and nothing is written
@@ -168,15 +168,15 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     /**
-     * Call the REAL admin open-case endpoint (UC-1-140) as $caller, or as a
+     * Call the REAL admin open-case endpoint (UC-1-140) as $actor, or as a
      * guest when null. Deliberately NO X-Company-Context header — the
      * /api/v1/admin/* family is cross-tenant by design, with no auth.company
      * in its chain (cd-foundation-http §3).
      */
-    protected function openCase(?User $caller, array $body): TestResponse
+    protected function openCase(?User $actor, array $body): TestResponse
     {
-        if ($caller !== null) {
-            Sanctum::actingAs($caller);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
         }
 
         return $this->postJson('/api/v1/admin/ownership-transfer-cases', $body);
@@ -214,20 +214,20 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             ...$expected,
         ]);
 
-        $case = OwnershipTransferCase::query()->sole();
+        $ownershipTransferCase = OwnershipTransferCase::query()->sole();
         $response->assertExactJson(['data' => [
-            'id' => $case->getKey(),
-            'company_id' => $case->company_id,
+            'id' => $ownershipTransferCase->getKey(),
+            'company_id' => $ownershipTransferCase->company_id,
             'status' => 'open',
             'closed_outcome' => null,
             'rejection_reason_code' => null,
-            'requested_context' => $case->requested_context,
-            'new_owner_user_id' => $case->new_owner_user_id,
+            'requested_context' => $ownershipTransferCase->requested_context,
+            'new_owner_user_id' => $ownershipTransferCase->new_owner_user_id,
             'verified_at' => null,
             'verified_by' => null,
             'executed_at' => null,
             'executed_by' => null,
-            'created_at' => $case->created_at->toISOString(),
+            'created_at' => $ownershipTransferCase->created_at->toISOString(),
         ]]);
     }
 
@@ -264,8 +264,8 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
@@ -289,7 +289,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * ready-made company's, and the proposed owner's
      * pivot role is untouched — a case is a record, never a transfer.
      */
-    protected function assertCompanyUntouched(Company $company, User $proposed): void
+    protected function assertCompanyUntouched(Company $company, User $newOwner): void
     {
         $ownerBefore = $company->owner_id;
         $this->assertSame($ownerBefore, $company->refresh()->owner_id);
@@ -303,7 +303,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             $this->seededRole('employee')->getKey(),
             CompanyUser::query()
                 ->where('company_id', $company->getKey())
-                ->where('user_id', $proposed->getKey())
+                ->where('user_id', $newOwner->getKey())
                 ->sole()
                 ->role_id,
         );

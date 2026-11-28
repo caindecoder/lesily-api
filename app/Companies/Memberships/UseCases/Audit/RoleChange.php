@@ -11,7 +11,7 @@ use App\Companies\Entities\CompanyUser;
 readonly class RoleChange
 {
     public function __construct(
-        public CompanyUser $membership,
+        public CompanyUser $companyUser,
         public string $fromRoleCode,
         public string $causeAggregateUuid,
         public ?string $actorRoleCode = null,

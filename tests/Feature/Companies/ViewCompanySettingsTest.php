@@ -46,10 +46,10 @@ class ViewCompanySettingsTest extends CompaniesTestCase
     public function when_a_member_requests_another_companys_settings_then_company_access_is_denied(): void
     {
         // Given a member of company A holding company B's id
-        $companyB = Company::factory()->withSettings()->create();
+        $otherCompany = Company::factory()->withSettings()->create();
 
         // When they request company B's settings
-        $response = $this->viewCompanySettings($this->member, $companyB->getKey());
+        $response = $this->viewCompanySettings($this->member, $otherCompany->getKey());
 
         // Then company access is denied
         $this->assertCompanyAccessDenied($response);
@@ -84,10 +84,10 @@ class ViewCompanySettingsTest extends CompaniesTestCase
     public function when_a_manager_requests_the_settings_then_the_role_is_insufficient(): void
     {
         // Given a manager of the company — the one seeded role without companies.view
-        $manager = $this->aCompanyMember($this->company, 'manager');
+        $actor = $this->aCompanyMember($this->company, 'manager');
 
         // When they request the company's settings
-        $response = $this->viewCompanySettings($manager, $this->company->getKey());
+        $response = $this->viewCompanySettings($actor, $this->company->getKey());
 
         // Then their role is insufficient for companies.view
         $this->assertRoleInsufficient($response, 'companies.view');

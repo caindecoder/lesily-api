@@ -14,38 +14,38 @@ use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
  */
 class CompanySettingsProjector extends Projector
 {
-    public function onCompanySettingsCreated(CompanySettingsCreated $event): void
+    public function onCompanySettingsCreated(CompanySettingsCreated $companySettingsCreated): void
     {
         CompanySettings::query()->create([
-            'id' => $event->settingsId,
-            'company_id' => $event->companyId,
-            'timezone' => $event->timezone,
-            'currency' => $event->currency,
-            'locale_default' => $event->localeDefault,
-            'fiscal_year_start_month' => $event->fiscalYearStartMonth,
-            'working_days_per_week' => $event->workingDaysPerWeek,
-            'default_work_hours_per_day' => $event->defaultWorkHoursPerDay,
+            'id' => $companySettingsCreated->settingsId,
+            'company_id' => $companySettingsCreated->companyId,
+            'timezone' => $companySettingsCreated->timezone,
+            'currency' => $companySettingsCreated->currency,
+            'locale_default' => $companySettingsCreated->localeDefault,
+            'fiscal_year_start_month' => $companySettingsCreated->fiscalYearStartMonth,
+            'working_days_per_week' => $companySettingsCreated->workingDaysPerWeek,
+            'default_work_hours_per_day' => $companySettingsCreated->defaultWorkHoursPerDay,
         ]);
     }
 
-    public function onCompanySettingsUpdated(CompanySettingsUpdated $event): void
+    public function onCompanySettingsUpdated(CompanySettingsUpdated $companySettingsUpdated): void
     {
         // Partial update: only the submitted (non-null) fields are written, so an
         // untouched setting keeps its value (the event carries null for the rest).
         $changes = array_filter([
-            'timezone' => $event->timezone,
-            'fiscal_year_start_month' => $event->fiscalYearStartMonth,
-            'working_days_per_week' => $event->workingDaysPerWeek,
-            'default_work_hours_per_day' => $event->defaultWorkHoursPerDay,
+            'timezone' => $companySettingsUpdated->timezone,
+            'fiscal_year_start_month' => $companySettingsUpdated->fiscalYearStartMonth,
+            'working_days_per_week' => $companySettingsUpdated->workingDaysPerWeek,
+            'default_work_hours_per_day' => $companySettingsUpdated->defaultWorkHoursPerDay,
         ], static fn ($value): bool => $value !== null);
 
-        CompanySettings::query()->where('company_id', $event->aggregateRootUuid())
+        CompanySettings::query()->where('company_id', $companySettingsUpdated->aggregateRootUuid())
             ->update($changes);
     }
 
-    public function onCompanySettingReset(CompanySettingReset $event): void
+    public function onCompanySettingReset(CompanySettingReset $companySettingReset): void
     {
-        CompanySettings::query()->where('company_id', $event->aggregateRootUuid())
-            ->update([$event->setting => null]);
+        CompanySettings::query()->where('company_id', $companySettingReset->aggregateRootUuid())
+            ->update([$companySettingReset->setting => null]);
     }
 }

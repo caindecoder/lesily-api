@@ -12,8 +12,8 @@ use Throwable;
  */
 class OwnershipTransferContentionException extends Exception
 {
-    public function __construct(?Throwable $previous = null)
+    public function __construct(?Throwable $throwable = null)
     {
-        parent::__construct('The transfer lost to a concurrent change. Please retry.', 0, $previous);
+        parent::__construct('The transfer lost to a concurrent change. Please retry.', 0, $throwable);
     }
 }

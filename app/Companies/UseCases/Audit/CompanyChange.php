@@ -22,40 +22,40 @@ readonly class CompanyChange
     /** @param class-string $eventClass */
     private function __construct(
         public Company $company,
-        public AuditAction $action,
+        public AuditAction $auditAction,
         public string $eventClass,
-        public FieldChanges $changes,
-        public ?ResettableSetting $setting = null,
+        public FieldChanges $fieldChanges,
+        public ?ResettableSetting $resettableSetting = null,
     ) {}
 
-    public static function detailsOf(Company $company, FieldChanges $changes): self
+    public static function detailsOf(Company $company, FieldChanges $fieldChanges): self
     {
-        return new self($company, AuditAction::CompanyDetailsUpdated, CompanyDetailsUpdated::class, $changes);
+        return new self($company, AuditAction::CompanyDetailsUpdated, CompanyDetailsUpdated::class, $fieldChanges);
     }
 
-    public static function settingsOf(Company $company, FieldChanges $changes): self
+    public static function settingsOf(Company $company, FieldChanges $fieldChanges): self
     {
-        return new self($company, AuditAction::CompanySettingsUpdated, CompanySettingsUpdated::class, $changes);
+        return new self($company, AuditAction::CompanySettingsUpdated, CompanySettingsUpdated::class, $fieldChanges);
     }
 
-    public static function dataProtectionOfficerSetOf(Company $company, FieldChanges $changes): self
+    public static function dataProtectionOfficerSetOf(Company $company, FieldChanges $fieldChanges): self
     {
-        return new self($company, AuditAction::DataProtectionOfficerSet, CompanyDataProtectionOfficerSet::class, $changes);
+        return new self($company, AuditAction::DataProtectionOfficerSet, CompanyDataProtectionOfficerSet::class, $fieldChanges);
     }
 
-    public static function dataProtectionOfficerRemovedOf(Company $company, FieldChanges $changes): self
+    public static function dataProtectionOfficerRemovedOf(Company $company, FieldChanges $fieldChanges): self
     {
-        return new self($company, AuditAction::DataProtectionOfficerRemoved, CompanyDataProtectionOfficerRemoved::class, $changes);
+        return new self($company, AuditAction::DataProtectionOfficerRemoved, CompanyDataProtectionOfficerRemoved::class, $fieldChanges);
     }
 
     /**
      * A setting put back on its country's default: its own value → the country's.
      */
-    public static function resetOf(Company $company, CompanySettings $settings, ResettableSetting $setting): self
+    public static function resetOf(Company $company, CompanySettings $companySettings, ResettableSetting $resettableSetting): self
     {
         return new self($company, AuditAction::CompanySettingReset, CompanySettingReset::class, FieldChanges::between(
-            [$setting->value => $settings->getAttribute($setting->value)],
-            [$setting->value => $settings->countryDefault($setting->value)],
-        ), $setting);
+            [$resettableSetting->value => $companySettings->getAttribute($resettableSetting->value)],
+            [$resettableSetting->value => $companySettings->countryDefault($resettableSetting->value)],
+        ), $resettableSetting);
     }
 }

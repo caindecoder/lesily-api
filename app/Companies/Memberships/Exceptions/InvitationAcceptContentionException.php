@@ -13,8 +13,8 @@ use Throwable;
  */
 class InvitationAcceptContentionException extends Exception
 {
-    public function __construct(?Throwable $previous = null)
+    public function __construct(?Throwable $throwable = null)
     {
-        parent::__construct('Your invitation is being processed by another request. Please retry.', 0, $previous);
+        parent::__construct('Your invitation is being processed by another request. Please retry.', 0, $throwable);
     }
 }

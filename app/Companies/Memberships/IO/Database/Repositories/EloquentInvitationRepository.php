@@ -11,13 +11,13 @@ class EloquentInvitationRepository implements InvitationRepositoryInterface
     /**
      * @return array<int, string>
      */
-    public function listExpirablePending(CarbonInterface $asOf): array
+    public function listExpirablePending(CarbonInterface $runAt): array
     {
         return Invitation::query()
             ->whereNull('accepted_at')
             ->whereNull('revoked_at')
             ->whereNull('expired_at')
-            ->where('expires_at', '<', $asOf)
+            ->where('expires_at', '<', $runAt)
             ->pluck('id')
             ->all();
     }

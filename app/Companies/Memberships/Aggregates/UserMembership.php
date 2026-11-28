@@ -37,17 +37,17 @@ class UserMembership extends AggregateRoot
      * re-invite legitimately records a second UserInvited on the same stream
      * (D5b) — an aggregate re-fire guard would swallow it.
      */
-    public function invite(CreateInvitationCommand $command): static
+    public function invite(CreateInvitationCommand $createInvitationCommand): static
     {
-        return $this->forCompany($command->company->getKey())
+        return $this->forCompany($createInvitationCommand->company->getKey())
             ->recordThat(new UserInvited(
                 invitationId: $this->uuid(),
-                companyId: $command->company->getKey(),
-                email: $command->email,
-                roleId: $command->role->getKey(),
-                invitedBy: $command->invitedBy->getKey(),
+                companyId: $createInvitationCommand->company->getKey(),
+                email: $createInvitationCommand->email,
+                roleId: $createInvitationCommand->role->getKey(),
+                invitedBy: $createInvitationCommand->invitedBy->getKey(),
                 expiresAt: CarbonImmutable::now()->addDays(self::INVITATION_TTL_DAYS),
-                tokenHash: hash('sha256', $command->plaintextToken),
+                tokenHash: hash('sha256', $createInvitationCommand->plaintextToken),
             ));
     }
 
@@ -58,13 +58,13 @@ class UserMembership extends AggregateRoot
      * only its sha256 enters the stream (D3), so the previous link dies with
      * this event (single live token per membership).
      */
-    public function resendInvitation(ResendInvitationCommand $command): static
+    public function resendInvitation(ResendInvitationCommand $resendInvitationCommand): static
     {
         return $this->recordThat(new UserInvitationResent(
             membershipId: $this->uuid(),
-            tokenHash: hash('sha256', $command->plaintextToken),
+            tokenHash: hash('sha256', $resendInvitationCommand->plaintextToken),
             expiresAt: CarbonImmutable::now()->addDays(self::INVITATION_TTL_DAYS),
-            resentBy: $command->resentBy->getKey(),
+            resentBy: $resendInvitationCommand->resentBy->getKey(),
         ));
     }
 
@@ -74,13 +74,13 @@ class UserMembership extends AggregateRoot
      * check is the gate, R-B s111). The token dies with the row's revoked_at
      * stamp; nothing is deleted (D5b stable identity survives a later re-invite).
      */
-    public function revokeInvitation(RevokeInvitationCommand $command): static
+    public function revokeInvitation(RevokeInvitationCommand $revokeInvitationCommand): static
     {
         return $this->recordThat(new UserInvitationRevoked(
             membershipId: $this->uuid(),
-            revokedBy: $command->revokedBy->getKey(),
+            revokedBy: $revokeInvitationCommand->revokedBy->getKey(),
             revokedAt: CarbonImmutable::now(),
-            reason: $command->reason,
+            reason: $revokeInvitationCommand->reason,
         ));
     }
 
@@ -91,13 +91,13 @@ class UserMembership extends AggregateRoot
      * (role-code lookups are read-model work the aggregate must not perform);
      * changedBy rides the Command, changedAt is computed here (revoke parity).
      */
-    public function changeRole(ChangeMembershipRoleCommand $command, string $fromRoleId, string $toRoleId): static
+    public function changeRole(ChangeMembershipRoleCommand $changeMembershipRoleCommand, string $fromRoleId, string $toRoleId): static
     {
         return $this->recordThat(new UserMembershipRoleChanged(
             membershipId: $this->uuid(),
             fromRoleId: $fromRoleId,
             toRoleId: $toRoleId,
-            changedBy: $command->changedBy->getKey(),
+            changedBy: $changeMembershipRoleCommand->changedBy->getKey(),
             changedAt: CarbonImmutable::now(),
         ));
     }
@@ -142,11 +142,11 @@ class UserMembership extends AggregateRoot
      * computed here (revoke parity); the projector soft-deletes the pivot, so a
      * later re-invite resumes THIS stream (D5b undelete-in-place).
      */
-    public function remove(RemoveUserFromCompanyCommand $command): static
+    public function remove(RemoveUserFromCompanyCommand $removeUserFromCompanyCommand): static
     {
         return $this->recordThat(new UserRemovedFromCompany(
             membershipId: $this->uuid(),
-            removedBy: $command->removedBy->getKey(),
+            removedBy: $removeUserFromCompanyCommand->removedBy->getKey(),
             removedAt: CarbonImmutable::now(),
         ));
     }

@@ -28,14 +28,14 @@ use App\Companies\Memberships\UseCases\Repositories\CompanyUserRepositoryInterfa
  */
 class MembershipsController
 {
-    public function __construct(private readonly CompanyUserRepositoryInterface $memberships) {}
+    public function __construct(private readonly CompanyUserRepositoryInterface $companyUserRepository) {}
 
     public function index(Request $request): MembershipCollection
     {
-        $command = ListMembershipsCommand::fromQuery($request);
+        $listMembershipsCommand = ListMembershipsCommand::fromQuery($request);
 
         return new MembershipCollection(
-            $this->memberships->listForCompany($request->company()->getKey(), $command)
+            $this->companyUserRepository->listForCompany($request->company()->getKey(), $listMembershipsCommand)
         );
     }
 
@@ -44,63 +44,63 @@ class MembershipsController
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $membership = $this->memberships->findWithEmergencyContact($request->company()->getKey(), $actor->getKey())
+        $companyUser = $this->companyUserRepository->findWithEmergencyContact($request->company()->getKey(), $actor->getKey())
             ?? throw new ModelNotFoundException;
 
-        return new EmergencyContactResource($membership);
+        return new EmergencyContactResource($companyUser);
     }
 
-    public function setEmergencyContact(Request $request, SetEmergencyContactInteractor $interactor): EmergencyContactResource
+    public function setEmergencyContact(Request $request, SetEmergencyContactInteractor $setEmergencyContactInteractor): EmergencyContactResource
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $command = UpdateEmergencyContactCommand::validateAndCreate([
+        $updateEmergencyContactCommand = UpdateEmergencyContactCommand::validateAndCreate([
             ...$request->only(['name', 'email', 'phone', 'relationship']),
             'company' => $request->company(),
             'setBy' => $actor,
         ]);
 
-        return new EmergencyContactResource($interactor->execute($command, RequestOrigin::fromRequest($request)));
+        return new EmergencyContactResource($setEmergencyContactInteractor->execute($updateEmergencyContactCommand, RequestOrigin::fromRequest($request)));
     }
 
-    public function update(Request $request, string $membershipId, ChangeMembershipRoleInteractor $interactor): JsonResponse
+    public function update(Request $request, string $membershipId, ChangeMembershipRoleInteractor $changeMembershipRoleInteractor): JsonResponse
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
         $company = $request->company();
 
-        $command = ChangeMembershipRoleCommand::validateAndCreate([
+        $changeMembershipRoleCommand = ChangeMembershipRoleCommand::validateAndCreate([
             'company' => $company,
             'membershipId' => $membershipId,
             'roleCode' => $request->input('roleCode'),
             'changedBy' => $actor,
         ]);
 
-        $interactor->execute($command, RequestOrigin::fromRequest($request));
+        $changeMembershipRoleInteractor->execute($changeMembershipRoleCommand, RequestOrigin::fromRequest($request));
 
         // The 200 envelope echoes the updated roster row (R-E s112) — the same
         // aliased shape the roster lists, so the client updates in place. A row
         // removed between the write and this read answers the standard 404: the
         // membership is gone, the change already stands.
-        $row = $this->memberships->findById($company->getKey(), $membershipId)
+        $stdClass = $this->companyUserRepository->findById($company->getKey(), $membershipId)
             ?? throw new ModelNotFoundException;
 
-        return (new MembershipResource($row))->response($request)->setStatusCode(Response::HTTP_OK);
+        return (new MembershipResource($stdClass))->response($request)->setStatusCode(Response::HTTP_OK);
     }
 
-    public function destroy(Request $request, string $membershipId, RemoveUserFromCompanyInteractor $interactor): Response
+    public function destroy(Request $request, string $membershipId, RemoveUserFromCompanyInteractor $removeUserFromCompanyInteractor): Response
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $command = RemoveUserFromCompanyCommand::validateAndCreate([
+        $removeUserFromCompanyCommand = RemoveUserFromCompanyCommand::validateAndCreate([
             'company' => $request->company(),
             'membershipId' => $membershipId,
             'removedBy' => $actor,
         ]);
 
-        $interactor->execute($command, RequestOrigin::fromRequest($request));
+        $removeUserFromCompanyInteractor->execute($removeUserFromCompanyCommand, RequestOrigin::fromRequest($request));
 
         return response()->noContent();
     }

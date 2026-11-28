@@ -201,16 +201,16 @@ abstract class MembershipsTestCase extends CompaniesTestCase
      */
     protected function storedContact(Company $company, User $owner): array
     {
-        $membership = CompanyUser::query()
+        $companyUser = CompanyUser::query()
             ->where('company_id', $company->getKey())
             ->where('user_id', $owner->getKey())
             ->sole();
 
         return [
-            'name' => $membership->emergency_contact_name,
-            'email' => $membership->emergency_contact_email,
-            'phone' => $membership->emergency_contact_phone,
-            'relationship' => $membership->emergency_contact_relationship,
+            'name' => $companyUser->emergency_contact_name,
+            'email' => $companyUser->emergency_contact_email,
+            'phone' => $companyUser->emergency_contact_phone,
+            'relationship' => $companyUser->emergency_contact_relationship,
         ];
     }
 
@@ -358,17 +358,17 @@ abstract class MembershipsTestCase extends CompaniesTestCase
     protected function assertLiveConsentsRecorded(User $member, Company $company, string $ip): void
     {
         foreach (['tos', 'privacy'] as $policyType) {
-            $event = LesilyStoredEvent::query()
+            $eloquentStoredEvent = LesilyStoredEvent::query()
                 ->whereForCompany($company->getKey())
                 ->where('event_class', ConsentRecorded::class)
                 ->where('event_properties->policyType', $policyType)
                 ->where('event_properties->version', config("lesily.policies.{$policyType}"))
                 ->sole();
-            $record = ConsentRecord::query()->where('stored_event_id', $event->getKey())->sole();
+            $consent = ConsentRecord::query()->where('stored_event_id', $eloquentStoredEvent->getKey())->sole();
 
             $this->assertSame(
                 [$member->getKey(), $ip, $member->getKey(), $ip],
-                [$event->event_properties['userId'], $event->event_properties['ip'], $record->user_id, $record->ip_address],
+                [$eloquentStoredEvent->event_properties['userId'], $eloquentStoredEvent->event_properties['ip'], $consent->user_id, $consent->ip_address],
             );
         }
     }
@@ -443,10 +443,10 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         $ambient = DB::transactionLevel();
         $queries = [];
         $transactionsBegun = 0;
-        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        DB::listen(function (QueryExecuted $queryExecuted) use (&$queries): void {
             $queries[] = [
-                'sql' => strtolower($query->sql),
-                'bindings' => $query->bindings,
+                'sql' => strtolower($queryExecuted->sql),
+                'bindings' => $queryExecuted->bindings,
                 'depth' => DB::transactionLevel(),
             ];
         });
@@ -611,29 +611,29 @@ abstract class MembershipsTestCase extends CompaniesTestCase
      */
     protected function assertMemberStillActive(string $membershipId): void
     {
-        $membership = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
 
-        $this->assertNull($membership->deleted_at);
+        $this->assertNull($companyUser->deleted_at);
     }
 
     /**
-     * An accept interactor whose FIRST look returns $snapshot verbatim — the
+     * An accept interactor whose FIRST look returns $snapshotInvitation verbatim — the
      * stale pre-transaction view a concurrent writer leaves behind. The
      * in-transaction locked re-read stays production code; pair with
      * assertLockedInvitationReadRecorded so the seam is proven engaged.
      */
-    protected function staleSnapshotAccept(Invitation $snapshot): AcceptInvitationInteractor
+    protected function staleSnapshotAccept(Invitation $snapshotInvitation): AcceptInvitationInteractor
     {
         $interactor = new class(app(SessionIssuer::class), app(InvitationAudit::class)) extends AcceptInvitationInteractor
         {
-            public ?Invitation $staleSnapshot = null;
+            public ?Invitation $staleSnapshotInvitation = null;
 
             protected function livePendingInvitation(string $plaintextToken): Invitation
             {
-                return $this->staleSnapshot ?? parent::livePendingInvitation($plaintextToken);
+                return $this->staleSnapshotInvitation ?? parent::livePendingInvitation($plaintextToken);
             }
         };
-        $interactor->staleSnapshot = $snapshot;
+        $interactor->staleSnapshotInvitation = $snapshotInvitation;
 
         return $interactor;
     }
@@ -777,21 +777,21 @@ abstract class MembershipsTestCase extends CompaniesTestCase
 
         Auth::forgetGuards();
 
-        $joiner = User::query()->where('email', $email)->sole();
+        $invitee = User::query()->where('email', $email)->sole();
 
-        return [$joiner, $this->membershipIdOf($company, $joiner)];
+        return [$invitee, $this->membershipIdOf($company, $invitee)];
     }
 
     /**
      * Accept an invitation via its plaintext token — as a guest by default, or
-     * authenticated when $as is given (the existing-user branch, R9/D7).
+     * authenticated when $actor is given (the existing-user branch, R9/D7).
      *
      * @param  array<string, mixed>  $body
      */
-    protected function acceptInvitation(string $token, array $body = [], ?User $as = null): TestResponse
+    protected function acceptInvitation(string $token, array $body = [], ?User $actor = null): TestResponse
     {
-        if ($as instanceof User) {
-            Sanctum::actingAs($as);
+        if ($actor instanceof User) {
+            Sanctum::actingAs($actor);
         }
 
         return $this->postJson('/api/v1/invitations/accept/'.$token, $body);
@@ -832,9 +832,9 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         $this->invite($actor, $company, ['email' => $email, 'roleCode' => 'employee'])->assertCreated();
 
         $plaintextToken = null;
-        Mail::assertQueued(InvitationMail::class, function (InvitationMail $mail) use ($email, &$plaintextToken): bool {
-            if ($mail->hasTo($email)) {
-                $plaintextToken = $mail->plaintextToken;
+        Mail::assertQueued(InvitationMail::class, function (InvitationMail $invitationMail) use ($email, &$plaintextToken): bool {
+            if ($invitationMail->hasTo($email)) {
+                $plaintextToken = $invitationMail->plaintextToken;
             }
 
             return true;
@@ -920,18 +920,18 @@ abstract class MembershipsTestCase extends CompaniesTestCase
             ->where('company_id', $company->getKey())
             ->where('email', $email)
             ->sole();
-        $membership = CompanyUser::query()->whereKey($invitation->getKey())->sole();
+        $companyUser = CompanyUser::query()->whereKey($invitation->getKey())->sole();
 
         $this->assertNotNull($invitation->accepted_at);
-        $this->assertSame($invitation->getKey(), $membership->invitation_id);
-        $this->assertSame([$invitation->role_id, null], [$membership->role_id, $membership->deleted_at]);
+        $this->assertSame($invitation->getKey(), $companyUser->invitation_id);
+        $this->assertSame([$invitation->role_id, null], [$companyUser->role_id, $companyUser->deleted_at]);
         // The welcome-wizard flags start false on every creation path — the
         // schema defaults are the mechanism (H3 session 109).
-        $this->assertSame([0, 0], [(int) $membership->onboarding_completed, (int) $membership->onboarding_skipped]);
+        $this->assertSame([0, 0], [(int) $companyUser->onboarding_completed, (int) $companyUser->onboarding_skipped]);
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', UserJoinedCompany::class)
             ->where('event_properties->membershipId', $invitation->getKey())
-            ->where('event_properties->userId', $membership->user_id)
+            ->where('event_properties->userId', $companyUser->user_id)
             ->where('event_properties->roleId', $invitation->role_id)
             ->count());
     }
@@ -983,7 +983,7 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         $this->assertTeamWelcomeRecorded($email, $company);
         // The mail leg is queued too (TeamWelcome is non-critical; the caller
         // arranges no opt-out) — pins the QueuedMailChannel wiring.
-        Mail::assertQueued(SystemNotificationMail::class, fn (SystemNotificationMail $mail): bool => $mail->hasTo($email));
+        Mail::assertQueued(SystemNotificationMail::class, fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->hasTo($email));
     }
 
     /**
@@ -993,15 +993,15 @@ abstract class MembershipsTestCase extends CompaniesTestCase
     protected function assertTeamWelcomeSuppressed(string $email, Company $company): void
     {
         $this->assertTeamWelcomeRecorded($email, $company);
-        Mail::assertNotQueued(SystemNotificationMail::class, fn (SystemNotificationMail $mail): bool => $mail->hasTo($email));
+        Mail::assertNotQueued(SystemNotificationMail::class, fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->hasTo($email));
     }
 
     protected function assertTeamWelcomeRecorded(string $email, Company $company): void
     {
-        $joiner = User::query()->where('email', $email)->sole();
+        $recipient = User::query()->where('email', $email)->sole();
 
         $this->assertDatabaseHas('notifications', [
-            'notifiable_id' => $joiner->getKey(),
+            'notifiable_id' => $recipient->getKey(),
             'company_id' => $company->getKey(),
             'data->notification_type' => 'team_welcome',
             'data->company_name' => $company->name,
@@ -1116,11 +1116,11 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         Mail::assertQueued(InvitationMail::class, 1);
 
         $plaintextToken = null;
-        Mail::assertQueued(InvitationMail::class, function (InvitationMail $mail) use ($email, &$plaintextToken): bool {
-            $this->assertTrue($mail->hasTo($email));
-            $this->assertMatchesRegularExpression('/token=[A-Za-z0-9]{40}/', $mail->acceptUrl());
-            $this->assertStringContainsString('email='.urlencode($email), $mail->acceptUrl());
-            $plaintextToken = $mail->plaintextToken;
+        Mail::assertQueued(InvitationMail::class, function (InvitationMail $invitationMail) use ($email, &$plaintextToken): bool {
+            $this->assertTrue($invitationMail->hasTo($email));
+            $this->assertMatchesRegularExpression('/token=[A-Za-z0-9]{40}/', $invitationMail->acceptUrl());
+            $this->assertStringContainsString('email='.urlencode($email), $invitationMail->acceptUrl());
+            $plaintextToken = $invitationMail->plaintextToken;
 
             return true;
         });
@@ -1133,25 +1133,25 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         $this->assertSame(hash('sha256', (string) $plaintextToken), $storedHash);
     }
 
-    protected function assertInvitationAudited(TestResponse $response, Invitation $invitation, AuditAction $action): void
+    protected function assertInvitationAudited(TestResponse $response, Invitation $invitation, AuditAction $auditAction): void
     {
         $requestId = $response->headers->get('Correlation-Id');
         $this->assertIsString($requestId);
-        [$eventClass, $words] = $this->expectedInvitationRecordOf($action);
-        $newestEvent = LesilyStoredEvent::query()
+        [$eventClass, $words] = $this->expectedInvitationRecordOf($auditAction);
+        $eloquentStoredEvent = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $invitation->getKey())
             ->latest('id')
             ->firstOrFail();
-        $this->assertSame($eventClass, $newestEvent->event_class);
+        $this->assertSame($eventClass, $eloquentStoredEvent->event_class);
 
         $this->assertDatabaseHas('audit_trail', [
             'company_id' => $invitation->company_id,
-            'stored_event_id' => $newestEvent->getKey(),
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
             'event_class' => class_basename($eventClass),
             'subject_type' => 'invitation',
             'subject_id' => $invitation->getKey(),
             'subject_label' => $invitation->email,
-            'action' => $action->value,
+            'action' => $auditAction->value,
             'description' => $words,
             'metadata->role_code' => $invitation->role()->sole()->code,
             'ip_address' => self::DEVICE_IP,
@@ -1183,29 +1183,29 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         ]);
     }
 
-    protected function assertActedBy(AuditAction $action, User $actor, string $roleCode): void
+    protected function assertActedBy(AuditAction $auditAction, User $actor, string $roleCode): void
     {
-        $entry = AuditEntry::query()->where('action', $action)->sole();
+        $auditEntry = AuditEntry::query()->where('action', $auditAction)->sole();
 
-        $this->assertSame($actor->getKey(), $entry->actor_user_id);
-        $this->assertSame($roleCode, $entry->actor_role_code);
-        $this->assertSame($actor->name, $entry->actor_label);
+        $this->assertSame($actor->getKey(), $auditEntry->actor_user_id);
+        $this->assertSame($roleCode, $auditEntry->actor_role_code);
+        $this->assertSame($actor->name, $auditEntry->actor_label);
     }
 
-    protected function assertNotAudited(AuditAction $action): void
+    protected function assertNotAudited(AuditAction $auditAction): void
     {
-        $this->assertDatabaseMissing('audit_trail', ['action' => $action->value]);
+        $this->assertDatabaseMissing('audit_trail', ['action' => $auditAction->value]);
     }
 
     /** @return array{class-string, string} */
-    protected function expectedInvitationRecordOf(AuditAction $action): array
+    protected function expectedInvitationRecordOf(AuditAction $auditAction): array
     {
-        return match ($action) {
+        return match ($auditAction) {
             AuditAction::UserInvited => [UserInvited::class, 'User invited'],
             AuditAction::InvitationResent => [UserInvitationResent::class, 'Invitation resent'],
             AuditAction::InvitationRevoked => [UserInvitationRevoked::class, 'Invitation revoked'],
             AuditAction::InvitationAccepted => [UserJoinedCompany::class, 'Invitation accepted'],
-            default => throw new RuntimeException("No expected record for {$action->value}."),
+            default => throw new RuntimeException("No expected record for {$auditAction->value}."),
         };
     }
 }

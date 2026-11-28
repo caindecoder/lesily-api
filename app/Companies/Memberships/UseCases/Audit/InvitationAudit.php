@@ -19,56 +19,56 @@ class InvitationAudit
 {
     public function __construct(
         protected readonly MemberRoleCode $memberRoleCode,
-        protected readonly AuditTrailWriter $writer,
+        protected readonly AuditTrailWriter $auditTrailWriter,
     ) {}
 
-    public function invited(Invitation $invitation, User $actor, RequestOrigin $origin): void
+    public function invited(Invitation $invitation, User $actor, RequestOrigin $requestOrigin): void
     {
-        $this->write($this->rowOf($invitation, $actor, $origin), AuditAction::UserInvited);
+        $this->write($this->rowOf($invitation, $actor, $requestOrigin), AuditAction::UserInvited);
     }
 
-    public function resent(Invitation $invitation, User $actor, RequestOrigin $origin): void
+    public function resent(Invitation $invitation, User $actor, RequestOrigin $requestOrigin): void
     {
-        $this->write($this->rowOf($invitation, $actor, $origin), AuditAction::InvitationResent);
+        $this->write($this->rowOf($invitation, $actor, $requestOrigin), AuditAction::InvitationResent);
     }
 
-    public function revoked(Invitation $invitation, User $actor, RequestOrigin $origin): void
+    public function revoked(Invitation $invitation, User $actor, RequestOrigin $requestOrigin): void
     {
-        $this->write($this->rowOf($invitation, $actor, $origin), AuditAction::InvitationRevoked);
+        $this->write($this->rowOf($invitation, $actor, $requestOrigin), AuditAction::InvitationRevoked);
     }
 
-    public function accepted(Invitation $invitation, User $joiner, RequestOrigin $origin): void
+    public function accepted(Invitation $invitation, User $invitee, RequestOrigin $requestOrigin): void
     {
-        $this->write($this->rowOf($invitation, $joiner, $origin), AuditAction::InvitationAccepted);
+        $this->write($this->rowOf($invitation, $invitee, $requestOrigin), AuditAction::InvitationAccepted);
     }
 
-    public function bulkInviteSent(BulkInviteSent $batch, User $actor, RequestOrigin $origin): void
+    public function bulkInviteSent(BulkInviteSent $bulkInviteSent, User $actor, RequestOrigin $requestOrigin): void
     {
         $this->write([
-            ...$this->actorAndOrigin($actor, $batch->company->getKey(), $origin),
-            'company_id' => $batch->company->getKey(),
+            ...$this->actorAndOrigin($actor, $bulkInviteSent->company->getKey(), $requestOrigin),
+            'company_id' => $bulkInviteSent->company->getKey(),
             'stored_event_id' => null,
             'event_class' => 'BulkInviteSent',
             'subject_type' => AuditSubjectType::Company,
-            'subject_id' => $batch->company->getKey(),
+            'subject_id' => $bulkInviteSent->company->getKey(),
             'subject_label' => null,
-            'metadata' => ['count' => $batch->count],
+            'metadata' => ['count' => $bulkInviteSent->count],
         ], AuditAction::BulkInviteSent);
     }
 
     /** @return array<string, mixed> */
-    protected function rowOf(Invitation $invitation, User $actor, RequestOrigin $origin): array
+    protected function rowOf(Invitation $invitation, User $actor, RequestOrigin $requestOrigin): array
     {
-        $storedEvent = LesilyStoredEvent::query()
+        $eloquentStoredEvent = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $invitation->getKey())
             ->latest('id')
             ->firstOrFail();
 
         return [
-            ...$this->actorAndOrigin($actor, $invitation->company_id, $origin),
+            ...$this->actorAndOrigin($actor, $invitation->company_id, $requestOrigin),
             'company_id' => $invitation->company_id,
-            'stored_event_id' => $storedEvent->getKey(),
-            'event_class' => class_basename($storedEvent->event_class),
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
+            'event_class' => class_basename($eloquentStoredEvent->event_class),
             'subject_type' => AuditSubjectType::Invitation,
             'subject_id' => $invitation->getKey(),
             'subject_label' => $invitation->email,
@@ -77,14 +77,14 @@ class InvitationAudit
     }
 
     /** @return array<string, mixed> */
-    protected function actorAndOrigin(User $actor, string $companyId, RequestOrigin $origin): array
+    protected function actorAndOrigin(User $actor, string $companyId, RequestOrigin $requestOrigin): array
     {
-        return $this->writer->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $companyId), $origin);
+        return $this->auditTrailWriter->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $companyId), $requestOrigin);
     }
 
     /** @param array<string, mixed> $row */
-    protected function write(array $row, AuditAction $action): void
+    protected function write(array $row, AuditAction $auditAction): void
     {
-        $this->writer->write($row, $action, 'info');
+        $this->auditTrailWriter->write($row, $auditAction, 'info');
     }
 }

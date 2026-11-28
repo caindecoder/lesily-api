@@ -39,11 +39,11 @@ class ViewEmergencyContactTest extends MembershipsTestCase
     public function when_a_member_requests_another_companys_contact_then_company_access_denied(): void
     {
         // Given the owner of company A and company B, which has its own owner and contact
-        $companyB = Company::factory()->create();
-        $this->anOwnerWithContact($companyB, self::UPDATED_CONTACT);
+        $otherCompany = Company::factory()->create();
+        $this->anOwnerWithContact($otherCompany, self::UPDATED_CONTACT);
 
         // When owner A asks for company B's emergency contact
-        $response = $this->viewEmergencyContact($this->owner, $companyB->getKey());
+        $response = $this->viewEmergencyContact($this->owner, $otherCompany->getKey());
 
         // Then company access is denied
         $this->assertCompanyAccessDenied($response);
@@ -93,11 +93,11 @@ class ViewEmergencyContactTest extends MembershipsTestCase
     public function when_the_owner_of_two_companies_views_one_then_only_that_companys_contact_is_returned(): void
     {
         // Given one owner of company A (Kamala) and company B (John)
-        $companyB = Company::factory()->create();
-        $this->enrolAsOwner($companyB, $this->owner, self::UPDATED_CONTACT);
+        $otherCompany = Company::factory()->create();
+        $this->enrolAsOwner($otherCompany, $this->owner, self::UPDATED_CONTACT);
 
         // When the owner asks for company B's contact
-        $response = $this->viewEmergencyContact($this->owner, $companyB->getKey());
+        $response = $this->viewEmergencyContact($this->owner, $otherCompany->getKey());
 
         // Then company B's contact is returned
         $response->assertOk();

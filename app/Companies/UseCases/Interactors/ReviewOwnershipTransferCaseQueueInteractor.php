@@ -27,44 +27,44 @@ class ReviewOwnershipTransferCaseQueueInteractor
     /**
      * @return LengthAwarePaginator<int, OwnershipTransferCase>
      */
-    public function execute(ReviewOwnershipTransferCaseQueueCommand $command, User $platformAdmin, RequestOrigin $context): LengthAwarePaginator
+    public function execute(ReviewOwnershipTransferCaseQueueCommand $reviewOwnershipTransferCaseQueueCommand, User $platformAdmin, RequestOrigin $requestOrigin): LengthAwarePaginator
     {
-        return DB::transaction(function () use ($command, $platformAdmin, $context): LengthAwarePaginator {
-            $page = OwnershipTransferCase::query()
-                ->when($command->status, fn ($query, OwnershipTransferCaseStatus $status) => $query->withStatus($status))
-                ->when($command->companyId, fn ($query, string $companyId) => $query->forCompanyId($companyId))
+        return DB::transaction(function () use ($reviewOwnershipTransferCaseQueueCommand, $platformAdmin, $requestOrigin): LengthAwarePaginator {
+            $ownershipTransferCases = OwnershipTransferCase::query()
+                ->when($reviewOwnershipTransferCaseQueueCommand->status, fn ($query, OwnershipTransferCaseStatus $ownershipTransferCaseStatus) => $query->withStatus($ownershipTransferCaseStatus))
+                ->when($reviewOwnershipTransferCaseQueueCommand->companyId, fn ($query, string $companyId) => $query->forCompanyId($companyId))
                 ->newestFirst()
                 // page defaults HERE, never by falling through to Laravel's resolver:
                 // that reads $request->input('page'), which would honour a body-supplied
                 // page and bypass the whitelisted, validated query DTO (api-conventions §10.1).
-                ->paginate(perPage: $command->perPage ?? 15, page: $command->page ?? 1);
+                ->paginate(perPage: $reviewOwnershipTransferCaseQueueCommand->perPage ?? 15, page: $reviewOwnershipTransferCaseQueueCommand->page ?? 1);
 
-            $this->recordQueueRead($this->queryContextOf($command, $page), $platformAdmin, $context);
+            $this->recordQueueRead($this->queryContextOf($reviewOwnershipTransferCaseQueueCommand, $ownershipTransferCases), $platformAdmin, $requestOrigin);
 
-            return $page;
+            return $ownershipTransferCases;
         });
     }
 
     /**
-     * @param  LengthAwarePaginator<int, OwnershipTransferCase>  $page
+     * @param  LengthAwarePaginator<int, OwnershipTransferCase>  $ownershipTransferCases
      * @return array<string, mixed>
      */
-    protected function queryContextOf(ReviewOwnershipTransferCaseQueueCommand $command, LengthAwarePaginator $page): array
+    protected function queryContextOf(ReviewOwnershipTransferCaseQueueCommand $reviewOwnershipTransferCaseQueueCommand, LengthAwarePaginator $ownershipTransferCases): array
     {
         return [
             'filters' => array_filter(
-                ['status' => $command->status?->value, 'company_id' => $command->companyId],
+                ['status' => $reviewOwnershipTransferCaseQueueCommand->status?->value, 'company_id' => $reviewOwnershipTransferCaseQueueCommand->companyId],
                 fn (?string $value): bool => $value !== null,
             ),
-            'result_count' => count($page->items()),
-            'page' => $page->currentPage(),
+            'result_count' => count($ownershipTransferCases->items()),
+            'page' => $ownershipTransferCases->currentPage(),
         ];
     }
 
     /**
      * @param  array<string, mixed>  $queryContext
      */
-    protected function recordQueueRead(array $queryContext, User $platformAdmin, RequestOrigin $context): void
+    protected function recordQueueRead(array $queryContext, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         // The queue read points at a PAGE, not a record.
         AuditEntry::query()->create([
@@ -75,9 +75,9 @@ class ReviewOwnershipTransferCaseQueueInteractor
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => $queryContext,
             'recorded_at' => now(),
         ]);

@@ -18,9 +18,9 @@ use App\Foundation\Notifications\Notifications\SystemNotification;
  */
 class TrialExpiredEmailReactor extends Reactor implements ShouldQueue
 {
-    public function onCompanyTrialExpired(CompanyTrialExpired $event): void
+    public function onCompanyTrialExpired(CompanyTrialExpired $companyTrialExpired): void
     {
-        $company = CompanyReadModel::query()->findOrFail($event->aggregateRootUuid());
+        $company = CompanyReadModel::query()->findOrFail($companyTrialExpired->aggregateRootUuid());
 
         $company->owner()?->notify(new SystemNotification(NotificationType::GeneralAccountNotice, $company->name, $company->getKey()));
     }

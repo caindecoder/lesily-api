@@ -23,12 +23,12 @@ use App\Companies\UseCases\Interactors\UpdateCompanyDetailsInteractor;
  */
 class CompaniesController
 {
-    public function store(Request $request, CreateCompanyInteractor $interactor): JsonResponse
+    public function store(Request $request, CreateCompanyInteractor $createCompanyInteractor): JsonResponse
     {
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $company = $interactor->execute(
+        $company = $createCompanyInteractor->execute(
             CreateCompanyCommand::validateAndCreate([...$request->all(), 'owner' => $actor]),
             RequestOrigin::fromRequest($request),
         );
@@ -43,14 +43,14 @@ class CompaniesController
         return new CompanyResource($request->company());
     }
 
-    public function update(Request $request, UpdateCompanyDetailsInteractor $interactor): CompanyResource
+    public function update(Request $request, UpdateCompanyDetailsInteractor $updateCompanyDetailsInteractor): CompanyResource
     {
-        $command = UpdateCompanyCommand::fromRequest($request);
+        $updateCompanyCommand = UpdateCompanyCommand::fromRequest($request);
 
         /** @var User $actor — guaranteed by auth:sanctum */
         $actor = $request->user();
 
-        $company = $interactor->execute($command, $actor, RequestOrigin::fromRequest($request));
+        $company = $updateCompanyDetailsInteractor->execute($updateCompanyCommand, $actor, RequestOrigin::fromRequest($request));
 
         return new CompanyResource($company);
     }

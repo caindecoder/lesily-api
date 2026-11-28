@@ -17,22 +17,22 @@ class SettingsBaseline
      */
     private function __construct(protected array $ownValues, protected array $countryDefaults) {}
 
-    public static function of(CompanySettings $settings): self
+    public static function of(CompanySettings $companySettings): self
     {
         $ownValues = [];
         $countryDefaults = [];
 
-        foreach (ResettableSetting::cases() as $setting) {
-            $ownValues[$setting->value] = $settings->getAttribute($setting->value);
-            $countryDefaults[$setting->value] = $settings->countryDefault($setting->value);
+        foreach (ResettableSetting::cases() as $resettableSetting) {
+            $ownValues[$resettableSetting->value] = $companySettings->getAttribute($resettableSetting->value);
+            $countryDefaults[$resettableSetting->value] = $companySettings->countryDefault($resettableSetting->value);
         }
 
         return new self($ownValues, $countryDefaults);
     }
 
-    public function hasOwnValue(ResettableSetting $setting): bool
+    public function hasOwnValue(ResettableSetting $resettableSetting): bool
     {
-        return $this->ownValues[$setting->value] !== null;
+        return $this->ownValues[$resettableSetting->value] !== null;
     }
 
     /**
@@ -46,10 +46,10 @@ class SettingsBaseline
         $following = [];
 
         foreach ($sent as $column => $value) {
-            $setting = ResettableSetting::from($column);
+            $resettableSetting = ResettableSetting::from($column);
 
-            if ($this->isCountryDefault($column, $value) && $this->hasOwnValue($setting)) {
-                $following[] = $setting;
+            if ($this->isCountryDefault($column, $value) && $this->hasOwnValue($resettableSetting)) {
+                $following[] = $resettableSetting;
             }
         }
 

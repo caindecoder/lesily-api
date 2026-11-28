@@ -25,61 +25,61 @@ use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
  */
 class RejectOwnershipTransferCaseInteractor
 {
-    public function execute(RejectOwnershipTransferCaseCommand $command, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    public function execute(RejectOwnershipTransferCaseCommand $rejectOwnershipTransferCaseCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
         try {
-            return $this->executeLocked($command, $platformAdmin, $context);
-        } catch (DeadlockException $exception) {
-            throw new OwnershipTransferContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new OwnershipTransferContentionException($exception)
-                : $exception;
+            return $this->executeLocked($rejectOwnershipTransferCaseCommand, $platformAdmin, $requestOrigin);
+        } catch (DeadlockException $deadlockException) {
+            throw new OwnershipTransferContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new OwnershipTransferContentionException($queryException)
+                : $queryException;
         }
     }
 
-    protected function executeLocked(RejectOwnershipTransferCaseCommand $command, User $platformAdmin, RequestOrigin $context): OwnershipTransferCase
+    protected function executeLocked(RejectOwnershipTransferCaseCommand $rejectOwnershipTransferCaseCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
-        return DB::transaction(function () use ($command, $platformAdmin, $context): OwnershipTransferCase {
-            $case = OwnershipTransferCase::query()
+        return DB::transaction(function () use ($rejectOwnershipTransferCaseCommand, $platformAdmin, $requestOrigin): OwnershipTransferCase {
+            $ownershipTransferCase = OwnershipTransferCase::query()
                 ->lockForUpdate()
-                ->findOrFail($command->caseId);
+                ->findOrFail($rejectOwnershipTransferCaseCommand->caseId);
 
             $rejectableStates = [OwnershipTransferCaseStatus::Open, OwnershipTransferCaseStatus::Verified];
-            if (! in_array($case->status, $rejectableStates, true)) {
-                throw new OwnershipTransferCaseAlreadyClosedException($case->status);
+            if (! in_array($ownershipTransferCase->status, $rejectableStates, true)) {
+                throw new OwnershipTransferCaseAlreadyClosedException($ownershipTransferCase->status);
             }
 
-            $case->update([
+            $ownershipTransferCase->update([
                 'status' => OwnershipTransferCaseStatus::Closed,
                 'closed_outcome' => OwnershipTransferCaseOutcome::Rejected,
-                'rejection_reason' => $command->reason,
-                'rejection_reason_code' => $command->reasonCode,
+                'rejection_reason' => $rejectOwnershipTransferCaseCommand->reason,
+                'rejection_reason_code' => $rejectOwnershipTransferCaseCommand->reasonCode,
             ]);
 
-            $this->recordCaseRejected($case, $platformAdmin, $context);
+            $this->recordCaseRejected($ownershipTransferCase, $platformAdmin, $requestOrigin);
 
-            return $case;
+            return $ownershipTransferCase;
         });
     }
 
-    protected function recordCaseRejected(OwnershipTransferCase $case, User $platformAdmin, RequestOrigin $context): void
+    protected function recordCaseRejected(OwnershipTransferCase $ownershipTransferCase, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         AuditEntry::query()->create([
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'stored_event_id' => null,
             'event_class' => 'OwnershipTransferCaseRejected',
             'subject_type' => AuditSubjectType::OwnershipTransferCase,
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => AuditAction::CaseRejected,
             'description' => 'Platform admin rejected an ownership-transfer case.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
             'recorded_at' => now(),
         ]);

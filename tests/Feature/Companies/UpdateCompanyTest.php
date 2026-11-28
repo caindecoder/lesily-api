@@ -140,10 +140,10 @@ class UpdateCompanyTest extends CompaniesTestCase
     public function when_member_updates_another_companys_details_then_company_access_denied(): void
     {
         // Given a member of Company A holding a foreign Company B's id
-        $companyB = Company::factory()->withSettings()->create();
+        $otherCompany = Company::factory()->withSettings()->create();
 
         // When they submit an update against Company B
-        $response = $this->updateCompanyDetails($this->owner, $companyB->getKey(), ['name' => 'New Name']);
+        $response = $this->updateCompanyDetails($this->owner, $otherCompany->getKey(), ['name' => 'New Name']);
 
         // Then company access is denied
         $this->assertCompanyAccessDenied($response);

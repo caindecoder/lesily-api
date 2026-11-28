@@ -40,9 +40,9 @@ class InvitationMail extends Mailable implements ShouldQueue
         public CarbonInterface $expiresAt,
     ) {}
 
-    public function failed(Throwable $exception): void
+    public function failed(Throwable $throwable): void
     {
-        report($exception);
+        report($throwable);
     }
 
     /**

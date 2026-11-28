@@ -40,10 +40,10 @@ class RequireCurrentConsentTest extends MembershipsTestCase
     public function when_an_invited_member_has_no_consent_then_the_company_request_is_refused(): void
     {
         // Given someone who joined the company by accepting an invitation
-        [$joiner] = $this->anAcceptedMembership($this->company, $this->admin, 'nimal@contoso.lk');
+        [$invitee] = $this->anAcceptedMembership($this->company, $this->admin, 'nimal@contoso.lk');
 
         // When they request the company
-        $response = $this->viewCompany($joiner, $this->company);
+        $response = $this->viewCompany($invitee, $this->company);
 
         // Then the request is refused until they accept
         $this->assertConsentRequired($response);
@@ -53,10 +53,10 @@ class RequireCurrentConsentTest extends MembershipsTestCase
     public function when_the_member_accepted_the_live_versions_in_another_company_only_then_the_company_request_is_refused(): void
     {
         // Given a member of two companies who accepted a new privacy policy version in the second only
-        $second = Company::factory()->create();
-        $this->attachMember($second, $this->member, $this->seededRole('employee'));
+        $otherCompany = Company::factory()->create();
+        $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
         config(['lesily.policies.privacy' => 'v1.1']);
-        $this->aConsentRecordedBy($this->member, $second);
+        $this->aConsentRecordedBy($this->member, $otherCompany);
 
         // When they request the first company
         $response = $this->viewCompany($this->member, $this->company);
@@ -97,10 +97,10 @@ class RequireCurrentConsentTest extends MembershipsTestCase
     {
         // Given a member refused by a new privacy policy version, signed in on a session
         config(['lesily.policies.privacy' => 'v1.1']);
-        $session = $this->aSessionFor($this->member);
+        $newAccessToken = $this->aSessionFor($this->member);
 
         // When they sign out
-        $response = $this->withToken($session->plainTextToken)->postJson('/api/v1/auth/logout');
+        $response = $this->withToken($newAccessToken->plainTextToken)->postJson('/api/v1/auth/logout');
 
         // Then they are signed out
         $response->assertNoContent();

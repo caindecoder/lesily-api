@@ -23,8 +23,8 @@ class SriLankanPhoneNumber implements ValidationRule
         }
     }
 
-    protected function isSriLankan(PhoneNumber $phone): bool
+    protected function isSriLankan(PhoneNumber $phoneNumber): bool
     {
-        return $phone->isValid() && $phone->isOfCountry('LK');
+        return $phoneNumber->isValid() && $phoneNumber->isOfCountry('LK');
     }
 }

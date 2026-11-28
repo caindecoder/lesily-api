@@ -19,11 +19,11 @@ use App\Foundation\Notifications\Notifications\SystemNotification;
  */
 class NewOwnerNotificationReactor extends Reactor implements ShouldQueue
 {
-    public function onCompanyOwnershipTransferred(CompanyOwnershipTransferred $event): void
+    public function onCompanyOwnershipTransferred(CompanyOwnershipTransferred $companyOwnershipTransferred): void
     {
-        $company = CompanyReadModel::query()->findOrFail($event->aggregateRootUuid());
+        $company = CompanyReadModel::query()->findOrFail($companyOwnershipTransferred->aggregateRootUuid());
 
-        User::query()->findOrFail($event->newOwnerUserId)
+        User::query()->findOrFail($companyOwnershipTransferred->newOwnerUserId)
             ->notify(new SystemNotification(NotificationType::OwnershipReceived, $company->name, $company->getKey()));
     }
 }

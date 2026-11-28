@@ -19,66 +19,66 @@ class MembershipAudit
 {
     public function __construct(
         protected readonly MemberRoleCode $memberRoleCode,
-        protected readonly AuditTrailWriter $writer,
+        protected readonly AuditTrailWriter $auditTrailWriter,
     ) {}
 
-    public function roleChanged(RoleChange $change, User $actor, RequestOrigin $origin): void
+    public function roleChanged(RoleChange $roleChange, User $actor, RequestOrigin $requestOrigin): void
     {
-        $membership = $change->membership->refresh();
+        $companyUser = $roleChange->companyUser->refresh();
 
-        $this->writer->write([
-            ...$this->rowOf($membership, $change->causeAggregateUuid),
-            ...$this->writer->actorAndOrigin($actor, $change->actorRoleCode ?? $this->memberRoleCode->of($actor, $membership->company_id), $origin),
+        $this->auditTrailWriter->write([
+            ...$this->rowOf($companyUser, $roleChange->causeAggregateUuid),
+            ...$this->auditTrailWriter->actorAndOrigin($actor, $roleChange->actorRoleCode ?? $this->memberRoleCode->of($actor, $companyUser->company_id), $requestOrigin),
             'metadata' => [
-                'membership_id' => $membership->getKey(),
-                'changes' => ['role' => ['from' => $change->fromRoleCode, 'to' => $membership->role()->sole()->code]],
+                'membership_id' => $companyUser->getKey(),
+                'changes' => ['role' => ['from' => $roleChange->fromRoleCode, 'to' => $companyUser->role()->sole()->code]],
             ],
         ], AuditAction::RoleChanged, 'warning');
     }
 
-    public function removed(CompanyUser $membership, User $actor, RequestOrigin $origin): void
+    public function removed(CompanyUser $companyUser, User $actor, RequestOrigin $requestOrigin): void
     {
-        $this->writer->write([
-            ...$this->rowOf($membership, $membership->getKey()),
-            ...$this->writer->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $membership->company_id), $origin),
+        $this->auditTrailWriter->write([
+            ...$this->rowOf($companyUser, $companyUser->getKey()),
+            ...$this->auditTrailWriter->actorAndOrigin($actor, $this->memberRoleCode->of($actor, $companyUser->company_id), $requestOrigin),
             'metadata' => [
-                'membership_id' => $membership->getKey(),
-                'role_code' => $membership->role()->sole()->code,
+                'membership_id' => $companyUser->getKey(),
+                'role_code' => $companyUser->role()->sole()->code,
             ],
         ], AuditAction::MemberRemoved, 'warning');
     }
 
-    public function emergencyContactSet(CompanyUser $membership, FieldChanges $changes, RequestOrigin $origin): void
+    public function emergencyContactSet(CompanyUser $companyUser, FieldChanges $fieldChanges, RequestOrigin $requestOrigin): void
     {
-        if ($changes->isEmpty()) {
+        if ($fieldChanges->isEmpty()) {
             return;
         }
 
-        $owner = $membership->user()->sole();
+        $owner = $companyUser->user()->sole();
 
-        $this->writer->write([
-            ...$this->rowOf($membership, $owner->getKey()),
-            ...$this->writer->actorAndOrigin($owner, $this->memberRoleCode->of($owner, $membership->company_id), $origin),
+        $this->auditTrailWriter->write([
+            ...$this->rowOf($companyUser, $owner->getKey()),
+            ...$this->auditTrailWriter->actorAndOrigin($owner, $this->memberRoleCode->of($owner, $companyUser->company_id), $requestOrigin),
             'metadata' => [
-                'membership_id' => $membership->getKey(),
-                'changes' => $changes->toArray(),
+                'membership_id' => $companyUser->getKey(),
+                'changes' => $fieldChanges->toArray(),
             ],
         ], AuditAction::EmergencyContactUpdated, 'info');
     }
 
     /** @return array<string, mixed> */
-    protected function rowOf(CompanyUser $membership, string $causeAggregateUuid): array
+    protected function rowOf(CompanyUser $companyUser, string $causeAggregateUuid): array
     {
-        $storedEvent = LesilyStoredEvent::query()
+        $eloquentStoredEvent = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $causeAggregateUuid)
             ->latest('id')
             ->firstOrFail();
-        $member = $membership->user()->sole();
+        $member = $companyUser->user()->sole();
 
         return [
-            'company_id' => $membership->company_id,
-            'stored_event_id' => $storedEvent->getKey(),
-            'event_class' => class_basename($storedEvent->event_class),
+            'company_id' => $companyUser->company_id,
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
+            'event_class' => class_basename($eloquentStoredEvent->event_class),
             'subject_type' => AuditSubjectType::User,
             'subject_id' => $member->getKey(),
             'subject_label' => $member->name,

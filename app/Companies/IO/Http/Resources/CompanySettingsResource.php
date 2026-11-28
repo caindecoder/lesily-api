@@ -21,20 +21,20 @@ class CompanySettingsResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        /** @var CompanySettings $settings — every company is created with its settings row */
-        $settings = $this->resource->settings;
+        /** @var CompanySettings $companySettings — every company is created with its settings row */
+        $companySettings = $this->resource->settings;
 
         return [
             'country' => [
                 'code' => $this->resource->country,
-                'name' => $settings->country?->name,
+                'name' => $companySettings->country?->name,
             ],
             'settings' => collect(CompanySettings::SETTINGS)
                 ->mapWithKeys(fn (string $setting): array => [$setting => [
-                    'country_default' => $settings->countryDefault($setting),
-                    'own_value' => $settings->getAttribute($setting),
-                    'applies' => $settings->valueThatApplies($setting),
-                    'is_following_country' => $settings->followsTheCountry($setting),
+                    'country_default' => $companySettings->countryDefault($setting),
+                    'own_value' => $companySettings->getAttribute($setting),
+                    'applies' => $companySettings->valueThatApplies($setting),
+                    'is_following_country' => $companySettings->followsTheCountry($setting),
                 ]])
                 ->all(),
         ];

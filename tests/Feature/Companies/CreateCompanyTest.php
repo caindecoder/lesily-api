@@ -56,77 +56,77 @@ class CreateCompanyTest extends CompaniesTestCase
         // Given a fixed point in time, a new company id, and an owner-signup command
         $this->travelTo('2026-06-01 00:00:00');
         $companyId = (string) Str::uuid();
-        $command = $this->buildCreateCompanyCommand($companyId);
+        $createCompanyCommand = $this->buildCreateCompanyCommand($companyId);
 
         // When the company is created and persisted (the projectors run synchronously)
-        Company::retrieve($companyId)->create($command)->persist();
+        Company::retrieve($companyId)->create($createCompanyCommand)->persist();
 
         // Then the write side stores exactly the two genesis events, scoped to the
         // company, opening the 30-day trial and mirroring the command...
         $this->assertSame(2, LesilyStoredEvent::query()->whereForCompany($companyId)->count());
 
-        $created = LesilyStoredEvent::query()->whereForCompany($companyId)
+        $createdEloquentStoredEvent = LesilyStoredEvent::query()->whereForCompany($companyId)
             ->where('event_class', CompanyCreated::class)->sole();
-        $settings = LesilyStoredEvent::query()->whereForCompany($companyId)
+        $settingsEloquentStoredEvent = LesilyStoredEvent::query()->whereForCompany($companyId)
             ->where('event_class', CompanySettingsCreated::class)->sole();
 
-        $this->assertCompanyCreatedEventOpensTrial($created, '2026-07-01T00:00:00+00:00');
-        $this->assertEventPayloadMatchesCommand($created, $command);
-        $this->assertSettingsFollowTheCountry($settings);
+        $this->assertCompanyCreatedEventOpensTrial($createdEloquentStoredEvent, '2026-07-01T00:00:00+00:00');
+        $this->assertEventPayloadMatchesCommand($createdEloquentStoredEvent, $createCompanyCommand);
+        $this->assertSettingsFollowTheCountry($settingsEloquentStoredEvent);
 
         // ...and the read side projects the same genesis: the trial row with the
         // owner linked, plus the owner's membership pivot keyed by a UUID
-        $row = CompanyReadModel::findOrFail($companyId);
+        $company = CompanyReadModel::findOrFail($companyId);
 
-        $this->assertCompanyOnTrial($row, 'Contoso', '2026-07-01 00:00:00');
-        $this->assertRegistrationProjected($row, $command);
-        $this->assertOwnerMembershipPivotIsUuid($companyId, $command->owner->getKey());
+        $this->assertCompanyOnTrial($company, 'Contoso', '2026-07-01 00:00:00');
+        $this->assertRegistrationProjected($company, $createCompanyCommand);
+        $this->assertOwnerMembershipPivotIsUuid($companyId, $createCompanyCommand->owner->getKey());
     }
 
-    protected function assertCompanyCreatedEventOpensTrial(EloquentStoredEvent $event, string $expectedTrialEndsAt): void
+    protected function assertCompanyCreatedEventOpensTrial(EloquentStoredEvent $eloquentStoredEvent, string $expectedTrialEndsAt): void
     {
-        $this->assertSame(CompanyCreated::class, $event->event_class);
-        $this->assertSame($expectedTrialEndsAt, $event->event_properties['trialEndsAt']);
+        $this->assertSame(CompanyCreated::class, $eloquentStoredEvent->event_class);
+        $this->assertSame($expectedTrialEndsAt, $eloquentStoredEvent->event_properties['trialEndsAt']);
     }
 
-    protected function assertEventPayloadMatchesCommand(EloquentStoredEvent $event, CreateCompanyCommand $command): void
+    protected function assertEventPayloadMatchesCommand(EloquentStoredEvent $eloquentStoredEvent, CreateCompanyCommand $createCompanyCommand): void
     {
-        $this->assertSame($command->name, $event->event_properties['name']);
-        $this->assertSame($command->brNumber, $event->event_properties['brNumber']);
-        $this->assertSame($command->epfNumber, $event->event_properties['epfNumber']);
-        $this->assertSame($command->country, $event->event_properties['country']);
-        $this->assertSame($command->owner->getKey(), $event->event_properties['ownerUserId']);
+        $this->assertSame($createCompanyCommand->name, $eloquentStoredEvent->event_properties['name']);
+        $this->assertSame($createCompanyCommand->brNumber, $eloquentStoredEvent->event_properties['brNumber']);
+        $this->assertSame($createCompanyCommand->epfNumber, $eloquentStoredEvent->event_properties['epfNumber']);
+        $this->assertSame($createCompanyCommand->country, $eloquentStoredEvent->event_properties['country']);
+        $this->assertSame($createCompanyCommand->owner->getKey(), $eloquentStoredEvent->event_properties['ownerUserId']);
     }
 
-    protected function assertSettingsFollowTheCountry(EloquentStoredEvent $event): void
+    protected function assertSettingsFollowTheCountry(EloquentStoredEvent $eloquentStoredEvent): void
     {
-        $this->assertSame(CompanySettingsCreated::class, $event->event_class);
-        $settings = Arr::only($event->event_properties, ['currency', 'defaultWorkHoursPerDay', 'fiscalYearStartMonth', 'localeDefault', 'timezone', 'workingDaysPerWeek']);
+        $this->assertSame(CompanySettingsCreated::class, $eloquentStoredEvent->event_class);
+        $settings = Arr::only($eloquentStoredEvent->event_properties, ['currency', 'defaultWorkHoursPerDay', 'fiscalYearStartMonth', 'localeDefault', 'timezone', 'workingDaysPerWeek']);
         ksort($settings);
         $this->assertSame(
             ['currency' => null, 'defaultWorkHoursPerDay' => null, 'fiscalYearStartMonth' => null, 'localeDefault' => null, 'timezone' => null, 'workingDaysPerWeek' => null],
             $settings,
         );
         $this->assertSame(
-            $event->event_properties['settingsId'],
-            CompanySettings::query()->where('company_id', $event->event_properties['companyId'])->sole()->getKey(),
+            $eloquentStoredEvent->event_properties['settingsId'],
+            CompanySettings::query()->where('company_id', $eloquentStoredEvent->event_properties['companyId'])->sole()->getKey(),
         );
     }
 
-    protected function assertCompanyOnTrial(CompanyReadModel $row, string $name, string $trialEndsAt): void
+    protected function assertCompanyOnTrial(CompanyReadModel $company, string $name, string $trialEndsAt): void
     {
-        $this->assertSame($name, $row->name);
-        $this->assertSame(CompanyStatus::Trial, $row->status);
-        $this->assertNull($row->current_billing_plan);
-        $this->assertSame($trialEndsAt, $row->trial_ends_at?->toDateTimeString());
+        $this->assertSame($name, $company->name);
+        $this->assertSame(CompanyStatus::Trial, $company->status);
+        $this->assertNull($company->current_billing_plan);
+        $this->assertSame($trialEndsAt, $company->trial_ends_at?->toDateTimeString());
     }
 
-    protected function assertRegistrationProjected(CompanyReadModel $row, CreateCompanyCommand $command): void
+    protected function assertRegistrationProjected(CompanyReadModel $company, CreateCompanyCommand $createCompanyCommand): void
     {
-        $this->assertSame($command->brNumber, $row->br_number);
-        $this->assertSame($command->epfNumber, $row->epf_number);
-        $this->assertSame($command->country, $row->country);
-        $this->assertSame($command->owner->getKey(), $row->owner_id);
+        $this->assertSame($createCompanyCommand->brNumber, $company->br_number);
+        $this->assertSame($createCompanyCommand->epfNumber, $company->epf_number);
+        $this->assertSame($createCompanyCommand->country, $company->country);
+        $this->assertSame($createCompanyCommand->owner->getKey(), $company->owner_id);
     }
 
     protected function assertOwnerMembershipPivotIsUuid(string $companyId, string $ownerUserId): void

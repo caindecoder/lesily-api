@@ -59,11 +59,11 @@ class SetDataProtectionOfficerCommand extends Data
      * Each field the set changes, old -> new — every field is stored encrypted, so every
      * one is encrypted in the change.
      */
-    public function changesFrom(?CompanyDataProtectionOfficer $officer): FieldChanges
+    public function changesFrom(?CompanyDataProtectionOfficer $companyDataProtectionOfficer): FieldChanges
     {
         $sent = ['name' => $this->name, 'email' => $this->email, 'phone' => $this->phone];
 
-        return FieldChanges::between($officer?->contact() ?? [], $sent, array_keys($sent));
+        return FieldChanges::between($companyDataProtectionOfficer?->contact() ?? [], $sent, array_keys($sent));
     }
 
     /**

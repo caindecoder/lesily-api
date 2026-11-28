@@ -15,30 +15,30 @@ use App\Companies\Memberships\UseCases\Commands\UpdateEmergencyContactCommand;
  */
 class SetEmergencyContactInteractor
 {
-    public function __construct(protected readonly MembershipAudit $audit) {}
+    public function __construct(protected readonly MembershipAudit $membershipAudit) {}
 
-    public function execute(UpdateEmergencyContactCommand $command, RequestOrigin $origin): CompanyUser
+    public function execute(UpdateEmergencyContactCommand $updateEmergencyContactCommand, RequestOrigin $requestOrigin): CompanyUser
     {
-        DB::transaction(function () use ($command, $origin): void {
-            $membership = $this->membershipOf($command)->lockForUpdate()->sole();
-            $contact = $command->contact();
-            $changes = $contact->changesFrom($membership);
+        DB::transaction(function () use ($updateEmergencyContactCommand, $requestOrigin): void {
+            $companyUser = $this->membershipOf($updateEmergencyContactCommand)->lockForUpdate()->sole();
+            $setEmergencyContactCommand = $updateEmergencyContactCommand->contact();
+            $fieldChanges = $setEmergencyContactCommand->changesFrom($companyUser);
 
-            UserAggregate::retrieve($command->setBy->getKey())
-                ->setEmergencyContact($command->company->getKey(), $contact)
+            UserAggregate::retrieve($updateEmergencyContactCommand->setBy->getKey())
+                ->setEmergencyContact($updateEmergencyContactCommand->company->getKey(), $setEmergencyContactCommand)
                 ->persist();
 
-            $this->audit->emergencyContactSet($membership, $changes, $origin);
+            $this->membershipAudit->emergencyContactSet($companyUser, $fieldChanges, $requestOrigin);
         });
 
-        return $this->membershipOf($command)->sole();
+        return $this->membershipOf($updateEmergencyContactCommand)->sole();
     }
 
     /** @return Builder<CompanyUser> */
-    protected function membershipOf(UpdateEmergencyContactCommand $command): Builder
+    protected function membershipOf(UpdateEmergencyContactCommand $updateEmergencyContactCommand): Builder
     {
         return CompanyUser::query()
-            ->where('company_id', $command->company->getKey())
-            ->where('user_id', $command->setBy->getKey());
+            ->where('company_id', $updateEmergencyContactCommand->company->getKey())
+            ->where('user_id', $updateEmergencyContactCommand->setBy->getKey());
     }
 }

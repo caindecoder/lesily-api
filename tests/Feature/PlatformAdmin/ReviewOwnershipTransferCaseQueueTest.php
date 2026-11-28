@@ -151,7 +151,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         // Given no query values at all
 
         // When the filter is built at the DTO seam
-        $filters = ReviewOwnershipTransferCaseQueueCommand::validateAndCreate([]);
+        $reviewOwnershipTransferCaseQueueCommand = ReviewOwnershipTransferCaseQueueCommand::validateAndCreate([]);
 
         // Then it constructs with every property at its null default — the
         // filled guard must never fire on an absent key
@@ -160,7 +160,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
             'companyId' => null,
             'page' => null,
             'perPage' => null,
-        ], $filters->toArray());
+        ], $reviewOwnershipTransferCaseQueueCommand->toArray());
     }
 
     #[Test]
@@ -168,20 +168,20 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     {
         // Given three cases across two tenants, minted at distinct instants
         // interleaved across companies — newest is NOT the last-minted-per-company
-        $acme = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
         $this->travelTo(CarbonImmutable::parse('2026-08-09 09:00:00'));
-        $oldest = $this->anOpenCaseFor($this->company);
+        $oldestOwnershipTransferCase = $this->anOpenCaseFor($this->company);
         $this->travelTo(CarbonImmutable::parse('2026-08-09 10:00:00'));
-        $middle = $this->anOpenCaseFor($acme);
+        $middleOwnershipTransferCase = $this->anOpenCaseFor($otherCompany);
         $this->travelTo(CarbonImmutable::parse('2026-08-09 11:00:00'));
-        $newest = $this->anOpenCaseFor($this->company);
+        $newestOwnershipTransferCase = $this->anOpenCaseFor($this->company);
         $this->travelBack();
 
         // When the queue is requested with no filter
         $response = $this->listCases($this->platformAdmin);
 
         // Then every company's cases appear, newest first, and the read is audited
-        $this->assertCasesListedInOrder($response, [$newest->getKey(), $middle->getKey(), $oldest->getKey()]);
+        $this->assertCasesListedInOrder($response, [$newestOwnershipTransferCase->getKey(), $middleOwnershipTransferCase->getKey(), $oldestOwnershipTransferCase->getKey()]);
         $this->assertQueueReadAudited($this->platformAdmin, $response, [
             'filters' => [],
             'result_count' => 3,
@@ -218,15 +218,15 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     public function when_the_queue_is_filtered_by_company_then_only_that_companys_cases_are_returned(): void
     {
         // Given one case in each of two tenants
-        $acme = Company::factory()->create();
-        $contosoCase = $this->anOpenCaseFor($this->company);
-        $this->anOpenCaseFor($acme);
+        $otherCompany = Company::factory()->create();
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+        $this->anOpenCaseFor($otherCompany);
 
         // When the queue is filtered to Contoso
         $response = $this->listCases($this->platformAdmin, ['company_id' => $this->company->getKey()]);
 
         // Then only Contoso's case is listed — company_id is a filter, not a scope
-        $this->assertCasesListedInOrder($response, [$contosoCase->getKey()]);
+        $this->assertCasesListedInOrder($response, [$ownershipTransferCase->getKey()]);
         $this->assertQueueReadAudited($this->platformAdmin, $response, [
             'filters' => ['company_id' => $this->company->getKey()],
             'result_count' => 1,
@@ -240,10 +240,10 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     {
         // Given cases that each match only ONE of the two filters, and one
         // matching both
-        $acme = Company::factory()->create();
-        $match = $this->aVerifiedCaseFor($this->company);
+        $otherCompany = Company::factory()->create();
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company);
         $this->anOpenCaseFor($this->company);
-        $this->aVerifiedCaseFor($acme);
+        $this->aVerifiedCaseFor($otherCompany);
 
         // When the queue is filtered by status AND company together
         $response = $this->listCases($this->platformAdmin, [
@@ -252,7 +252,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         ]);
 
         // Then only the intersection is listed and both filters ride the audit row
-        $this->assertCasesListedInOrder($response, [$match->getKey()]);
+        $this->assertCasesListedInOrder($response, [$ownershipTransferCase->getKey()]);
         $this->assertQueueReadAudited($this->platformAdmin, $response, [
             'filters' => ['status' => 'verified', 'company_id' => $this->company->getKey()],
             'result_count' => 1,
@@ -307,7 +307,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     public function when_the_admin_lists_the_queue_then_the_page_carries_exactly_the_admin_contract(): void
     {
         // Given one closed-executed case — every contract key meaningful
-        $case = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Executed);
+        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Executed);
 
         // When the queue is requested
         $response = $this->listCases($this->platformAdmin);
@@ -316,18 +316,18 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         $response->assertExactJson([
             'data' => [
                 [
-                    'id' => $case->getKey(),
+                    'id' => $ownershipTransferCase->getKey(),
                     'company_id' => $this->company->getKey(),
                     'status' => 'closed',
                     'closed_outcome' => 'executed',
                     'rejection_reason_code' => null,
-                    'new_owner_user_id' => $case->new_owner_user_id,
-                    'requested_context' => $case->requested_context,
-                    'verified_at' => $case->verified_at?->toISOString(),
-                    'verified_by' => $case->verified_by,
-                    'executed_at' => $case->executed_at?->toISOString(),
-                    'executed_by' => $case->executed_by,
-                    'created_at' => $case->created_at->toISOString(),
+                    'new_owner_user_id' => $ownershipTransferCase->new_owner_user_id,
+                    'requested_context' => $ownershipTransferCase->requested_context,
+                    'verified_at' => $ownershipTransferCase->verified_at?->toISOString(),
+                    'verified_by' => $ownershipTransferCase->verified_by,
+                    'executed_at' => $ownershipTransferCase->executed_at?->toISOString(),
+                    'executed_by' => $ownershipTransferCase->executed_by,
+                    'created_at' => $ownershipTransferCase->created_at->toISOString(),
                 ],
             ],
             'meta' => [

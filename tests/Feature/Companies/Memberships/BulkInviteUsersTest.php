@@ -45,12 +45,12 @@ class BulkInviteUsersTest extends MembershipsTestCase
     public function when_the_actor_belongs_to_another_company_then_company_access_is_denied(): void
     {
         // Given an admin of one company and a second company they never joined
-        $outsider = $this->aCompanyMember(Company::factory()->create(), 'admin');
+        $actor = $this->aCompanyMember(Company::factory()->create(), 'admin');
         $otherCompany = Company::factory()->create();
         $this->aCompanyMember($otherCompany, 'owner');
 
         // When they bulk invite into the second company
-        $response = $this->bulkInvite($outsider, $otherCompany, $this->rowsFor(['newuser@contoso.lk']));
+        $response = $this->bulkInvite($actor, $otherCompany, $this->rowsFor(['newuser@contoso.lk']));
 
         // Then the company context is denied and nothing is created
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
@@ -272,13 +272,13 @@ class BulkInviteUsersTest extends MembershipsTestCase
     public function when_the_body_names_another_company_then_the_batch_stays_in_the_context_company(): void
     {
         // Given an admin of one company, signed in, and another company's id for the request body
-        $other = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
         Sanctum::actingAs($this->admin);
 
         // When the admin bulk invites a new email with that id in the body
         $response = $this->postJson('/api/v1/invitations/bulk', [
             'invitations' => $this->rowsFor(['nimal@contoso.lk']),
-            'company' => $other->getKey(),
+            'company' => $otherCompany->getKey(),
         ], ['X-Company-Context' => $this->company->getKey()]);
 
         // Then the invitation and the batch row belong to the context company alone
@@ -464,7 +464,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
     {
         foreach ($emails as $email) {
             $this->assertPendingInvitationCreated($company, $email, 'employee');
-            $this->assertCount(1, Mail::queued(InvitationMail::class, fn (InvitationMail $mail): bool => $mail->hasTo($email)));
+            $this->assertCount(1, Mail::queued(InvitationMail::class, fn (InvitationMail $invitationMail): bool => $invitationMail->hasTo($email)));
         }
     }
 }

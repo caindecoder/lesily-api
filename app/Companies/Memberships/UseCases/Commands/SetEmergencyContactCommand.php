@@ -30,7 +30,7 @@ class SetEmergencyContactCommand extends Data
      * Each contact field the set changes, old -> new — every contact field is
      * stored encrypted, so every one is encrypted in the change.
      */
-    public function changesFrom(CompanyUser $membership): FieldChanges
+    public function changesFrom(CompanyUser $companyUser): FieldChanges
     {
         $contact = [
             'name' => $this->name,
@@ -39,6 +39,6 @@ class SetEmergencyContactCommand extends Data
             'relationship' => $this->relationship->value,
         ];
 
-        return FieldChanges::between($membership->emergencyContact(), $contact, array_keys($contact));
+        return FieldChanges::between($companyUser->emergencyContact(), $contact, array_keys($contact));
     }
 }

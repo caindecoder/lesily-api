@@ -14,22 +14,22 @@ use App\Companies\Events\CompanyDataProtectionOfficerRemoved;
  */
 class DataProtectionOfficerProjector extends Projector
 {
-    public function onCompanyDataProtectionOfficerSet(CompanyDataProtectionOfficerSet $event): void
+    public function onCompanyDataProtectionOfficerSet(CompanyDataProtectionOfficerSet $companyDataProtectionOfficerSet): void
     {
         // The event holds ciphertext; the decrypted values are saved through the model so its
         // encrypted casts apply — a query update skips them.
         CompanyDataProtectionOfficer::query()
-            ->firstOrNew(['company_id' => $event->aggregateRootUuid()])
+            ->firstOrNew(['company_id' => $companyDataProtectionOfficerSet->aggregateRootUuid()])
             ->fill([
-                'name' => Crypt::decryptString($event->encryptedName),
-                'email' => Crypt::decryptString($event->encryptedEmail),
-                'phone' => $event->encryptedPhone === null ? null : Crypt::decryptString($event->encryptedPhone),
+                'name' => Crypt::decryptString($companyDataProtectionOfficerSet->encryptedName),
+                'email' => Crypt::decryptString($companyDataProtectionOfficerSet->encryptedEmail),
+                'phone' => $companyDataProtectionOfficerSet->encryptedPhone === null ? null : Crypt::decryptString($companyDataProtectionOfficerSet->encryptedPhone),
             ])
             ->save();
     }
 
-    public function onCompanyDataProtectionOfficerRemoved(CompanyDataProtectionOfficerRemoved $event): void
+    public function onCompanyDataProtectionOfficerRemoved(CompanyDataProtectionOfficerRemoved $companyDataProtectionOfficerRemoved): void
     {
-        CompanyDataProtectionOfficer::query()->where('company_id', $event->aggregateRootUuid())->delete();
+        CompanyDataProtectionOfficer::query()->where('company_id', $companyDataProtectionOfficerRemoved->aggregateRootUuid())->delete();
     }
 }

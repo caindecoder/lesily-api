@@ -80,29 +80,29 @@ class OwnershipTransferCase extends Model
      * Newest case first; the id tie-break keeps the order total when two
      * cases share a created_at second (uuid7 ids are time-ordered).
      *
-     * @param  Builder<self>  $query
+     * @param  Builder<self>  $ownershipTransferCases
      */
-    protected function scopeNewestFirst(Builder $query): void
+    protected function scopeNewestFirst(Builder $ownershipTransferCases): void
     {
-        $query->orderByDesc('created_at')->orderByDesc('id');
+        $ownershipTransferCases->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /**
-     * @param  Builder<self>  $query
+     * @param  Builder<self>  $ownershipTransferCases
      */
-    protected function scopeWithStatus(Builder $query, OwnershipTransferCaseStatus $status): void
+    protected function scopeWithStatus(Builder $ownershipTransferCases, OwnershipTransferCaseStatus $ownershipTransferCaseStatus): void
     {
-        $query->where('status', $status);
+        $ownershipTransferCases->where('status', $ownershipTransferCaseStatus);
     }
 
     /**
      * A cross-tenant FILTER, not a tenant scope — the admin queue is
      * deliberately unscoped and this narrows it to one company on request.
      *
-     * @param  Builder<self>  $query
+     * @param  Builder<self>  $ownershipTransferCases
      */
-    protected function scopeForCompanyId(Builder $query, string $companyId): void
+    protected function scopeForCompanyId(Builder $ownershipTransferCases, string $companyId): void
     {
-        $query->where('company_id', $companyId);
+        $ownershipTransferCases->where('company_id', $companyId);
     }
 }

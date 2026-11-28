@@ -20,13 +20,13 @@ use App\Companies\Memberships\UseCases\Commands\RevokeInvitationCommand;
  */
 class RevokeInvitationInteractor
 {
-    public function __construct(private InvitationAudit $audit) {}
+    public function __construct(private InvitationAudit $invitationAudit) {}
 
-    public function execute(RevokeInvitationCommand $command, RequestOrigin $origin): void
+    public function execute(RevokeInvitationCommand $revokeInvitationCommand, RequestOrigin $requestOrigin): void
     {
         $invitation = Invitation::query()
-            ->where('company_id', $command->company->getKey())
-            ->whereKey($command->invitationId)
+            ->where('company_id', $revokeInvitationCommand->company->getKey())
+            ->whereKey($revokeInvitationCommand->invitationId)
             ->firstOrFail();
 
         $isLivePending = $invitation->accepted_at === null
@@ -37,12 +37,12 @@ class RevokeInvitationInteractor
             throw new InvitationNotPendingException;
         }
 
-        DB::transaction(function () use ($invitation, $command, $origin): void {
+        DB::transaction(function () use ($invitation, $revokeInvitationCommand, $requestOrigin): void {
             UserMembership::retrieve($invitation->getKey())
-                ->revokeInvitation($command)
+                ->revokeInvitation($revokeInvitationCommand)
                 ->persist();
 
-            $this->audit->revoked($invitation, $command->revokedBy, $origin);
+            $this->invitationAudit->revoked($invitation, $revokeInvitationCommand->revokedBy, $requestOrigin);
         });
     }
 }

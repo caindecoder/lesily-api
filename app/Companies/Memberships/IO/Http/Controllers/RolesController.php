@@ -9,12 +9,12 @@ use App\Companies\Memberships\UseCases\Repositories\RoleRepositoryInterface;
 
 class RolesController
 {
-    public function __construct(private readonly RoleRepositoryInterface $roles) {}
+    public function __construct(private readonly RoleRepositoryInterface $roleRepository) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
         return RoleResource::collection(
-            $this->roles->listAssignableForCompany($request->company()->getKey())
+            $this->roleRepository->listAssignableForCompany($request->company()->getKey())
         );
     }
 }

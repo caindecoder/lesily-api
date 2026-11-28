@@ -51,15 +51,15 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
     public function when_a_member_removes_another_companys_dpo_then_company_access_denied(): void
     {
         // Given the owner of company A, and company B whose DPO is recorded
-        $companyB = Company::factory()->create();
-        CompanyDataProtectionOfficer::factory()->for($companyB)->create();
+        $otherCompany = Company::factory()->create();
+        CompanyDataProtectionOfficer::factory()->for($otherCompany)->create();
 
         // When owner A removes company B's DPO
-        $response = $this->removeDataProtectionOfficer($this->owner, $companyB->getKey());
+        $response = $this->removeDataProtectionOfficer($this->owner, $otherCompany->getKey());
 
         // Then company access is denied and company B's DPO is kept
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
-        $this->assertDpoStored($companyB, self::DPO);
+        $this->assertDpoStored($otherCompany, self::DPO);
     }
 
     #[Test]
@@ -155,10 +155,10 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
     public function when_a_company_removes_its_dpo_then_another_company_keeps_its_own(): void
     {
         // Given the owner of two companies, each with its own DPO
-        $companyB = Company::factory()->create();
-        $companyB->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $otherCompany = Company::factory()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
         CompanyDataProtectionOfficer::factory()->for($this->company)->create();
-        CompanyDataProtectionOfficer::factory()->for($companyB)->create();
+        CompanyDataProtectionOfficer::factory()->for($otherCompany)->create();
 
         // When they remove company A's DPO
         $response = $this->removeDataProtectionOfficer($this->owner, $this->company->getKey());
@@ -166,7 +166,7 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
         // Then company A has none and company B keeps its own
         $response->assertNoContent();
         $this->assertFalse(CompanyDataProtectionOfficer::query()->where('company_id', $this->company->getKey())->exists());
-        $this->assertDpoStored($companyB, self::DPO);
+        $this->assertDpoStored($otherCompany, self::DPO);
     }
 
     #[Test]

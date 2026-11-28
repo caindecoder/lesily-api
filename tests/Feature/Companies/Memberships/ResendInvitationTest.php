@@ -81,17 +81,17 @@ class ResendInvitationTest extends MembershipsTestCase
     public function when_invitation_belongs_to_another_company_then_resend_hidden(): void
     {
         // Given
-        $companyB = Company::factory()->create();
-        $adminB = $this->aCompanyMember($companyB, 'admin');
-        $this->aPendingInvitation($companyB, $adminB, 'invitee@contoso.lk');
-        $invitationB = $this->theInvitation($companyB, 'invitee@contoso.lk');
+        $otherCompany = Company::factory()->create();
+        $inviter = $this->aCompanyMember($otherCompany, 'admin');
+        $this->aPendingInvitation($otherCompany, $inviter, 'invitee@contoso.lk');
+        $invitation = $this->theInvitation($otherCompany, 'invitee@contoso.lk');
 
         // When
-        $response = $this->resendInvitation($this->admin, $this->company, $invitationB->getKey());
+        $response = $this->resendInvitation($this->admin, $this->company, $invitation->getKey());
 
         // Then
         $response->assertNotFound();
-        $this->assertInvitationNotResent($response, ApiErrorCode::ResourceNotFound, $invitationB->token_hash);
+        $this->assertInvitationNotResent($response, ApiErrorCode::ResourceNotFound, $invitation->token_hash);
     }
 
     #[Test]
@@ -178,10 +178,10 @@ class ResendInvitationTest extends MembershipsTestCase
     {
         // Given an admin who has sent nineteen invites this hour, one of them since revoked
         $this->aRevokedInvitation($this->company, $this->admin, 'revoked@contoso.lk');
-        $revoked = $this->theInvitation($this->company, 'revoked@contoso.lk');
+        $invitation = $this->theInvitation($this->company, 'revoked@contoso.lk');
         $this->exhaustInviteLimit($this->admin, $this->company, 18);
         // And who resent the revoked invitation
-        $refused = $this->resendInvitation($this->admin, $this->company, $revoked->getKey());
+        $refusedResponse = $this->resendInvitation($this->admin, $this->company, $invitation->getKey());
 
         // When they send one more invite within the hour
         $response = $this->invite($this->admin, $this->company, [
@@ -192,7 +192,7 @@ class ResendInvitationTest extends MembershipsTestCase
         // Then it is throttled — the refused resend was spent
         $this->assertThrottled($response);
         // And that resend had been refused as not pending, not throttled
-        $this->assertRefusedWith($refused, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::InviteNotPending);
+        $this->assertRefusedWith($refusedResponse, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::InviteNotPending);
     }
 
     #[Test]
@@ -251,15 +251,15 @@ class ResendInvitationTest extends MembershipsTestCase
         // second and nothing can observe that it happened
         $actor = $this->memberWithRole($roleCode);
         $this->aPendingInvitation($this->company, $actor, 'invitee@contoso.lk');
-        $before = $this->theInvitation($this->company, 'invitee@contoso.lk');
+        $invitation = $this->theInvitation($this->company, 'invitee@contoso.lk');
         $this->travel(2)->days();
 
         // When
-        $response = $this->resendInvitation($actor, $this->company, $before->getKey());
+        $response = $this->resendInvitation($actor, $this->company, $invitation->getKey());
 
         // Then
-        $this->assertInvitationResourceReturned($response, $before->getKey());
-        $this->assertTokenRotated($before);
+        $this->assertInvitationResourceReturned($response, $invitation->getKey());
+        $this->assertTokenRotated($invitation);
         $this->assertResendMailQueued('invitee@contoso.lk');
         $this->assertInvitationResentEventRecorded($actor->getKey());
     }
@@ -345,9 +345,9 @@ class ResendInvitationTest extends MembershipsTestCase
         $storedHash = Invitation::query()->where('email', $email)->sole()->token_hash;
 
         $plaintext = null;
-        Mail::assertQueued(InvitationMail::class, function (InvitationMail $mail) use ($storedHash, &$plaintext): bool {
-            if (hash('sha256', $mail->plaintextToken) === $storedHash) {
-                $plaintext = $mail->plaintextToken;
+        Mail::assertQueued(InvitationMail::class, function (InvitationMail $invitationMail) use ($storedHash, &$plaintext): bool {
+            if (hash('sha256', $invitationMail->plaintextToken) === $storedHash) {
+                $plaintext = $invitationMail->plaintextToken;
             }
 
             return true;
@@ -360,13 +360,13 @@ class ResendInvitationTest extends MembershipsTestCase
     }
 
     /**
-     * The resend was refused with $code (the caller pins the status) and changed nothing: the stored token
+     * The resend was refused with $apiErrorCode (the caller pins the status) and changed nothing: the stored token
      * hash is untouched (no rotation) and no InvitationMail was queued beyond
      * the single arrange-time invite mail.
      */
-    protected function assertInvitationNotResent(TestResponse $response, ApiErrorCode $code, string $oldTokenHash): void
+    protected function assertInvitationNotResent(TestResponse $response, ApiErrorCode $apiErrorCode, string $oldTokenHash): void
     {
-        $response->assertJsonPath('error_code', $code->value);
+        $response->assertJsonPath('error_code', $apiErrorCode->value);
         $this->assertDatabaseHas('invitations', ['token_hash' => $oldTokenHash]);
         Mail::assertQueued(InvitationMail::class, 1);
     }
@@ -390,11 +390,11 @@ class ResendInvitationTest extends MembershipsTestCase
      */
     protected function assertInvitationResourceReturned(TestResponse $response, string $invitationId): void
     {
-        $rotated = Invitation::query()->whereKey($invitationId)->sole();
+        $invitation = Invitation::query()->whereKey($invitationId)->sole();
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $invitationId);
-        $response->assertJsonPath('data.expires_at', $rotated->expires_at->toJSON());
+        $response->assertJsonPath('data.expires_at', $invitation->expires_at->toJSON());
     }
 
     /**
@@ -410,16 +410,16 @@ class ResendInvitationTest extends MembershipsTestCase
 
     /**
      * The stored token was ROTATED in place: still a single invitations row,
-     * carrying a fresh sha256 differing from $before's, with the 7-day expiry
+     * carrying a fresh sha256 differing from $beforeInvitation's, with the 7-day expiry
      * reset from now (±10s).
      */
-    protected function assertTokenRotated(Invitation $before): void
+    protected function assertTokenRotated(Invitation $beforeInvitation): void
     {
-        $after = Invitation::query()->whereKey($before->getKey())->sole();
+        $afterInvitation = Invitation::query()->whereKey($beforeInvitation->getKey())->sole();
 
-        $this->assertNotSame($before->token_hash, $after->token_hash);
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $after->token_hash);
-        $this->assertEqualsWithDelta(now()->addDays(7)->getTimestamp(), $after->expires_at->getTimestamp(), 10);
+        $this->assertNotSame($beforeInvitation->token_hash, $afterInvitation->token_hash);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $afterInvitation->token_hash);
+        $this->assertEqualsWithDelta(now()->addDays(7)->getTimestamp(), $afterInvitation->expires_at->getTimestamp(), 10);
         $this->assertDatabaseCount('invitations', 1);
     }
 
@@ -434,10 +434,10 @@ class ResendInvitationTest extends MembershipsTestCase
         Mail::assertQueued(InvitationMail::class, 2);
 
         $plaintexts = [];
-        Mail::assertQueued(InvitationMail::class, function (InvitationMail $mail) use ($email, &$plaintexts): bool {
-            $this->assertTrue($mail->hasTo($email));
-            $this->assertMatchesRegularExpression('/token=[A-Za-z0-9]{40}/', $mail->acceptUrl());
-            $plaintexts[] = $mail->plaintextToken;
+        Mail::assertQueued(InvitationMail::class, function (InvitationMail $invitationMail) use ($email, &$plaintexts): bool {
+            $this->assertTrue($invitationMail->hasTo($email));
+            $this->assertMatchesRegularExpression('/token=[A-Za-z0-9]{40}/', $invitationMail->acceptUrl());
+            $plaintexts[] = $invitationMail->plaintextToken;
 
             return true;
         });
