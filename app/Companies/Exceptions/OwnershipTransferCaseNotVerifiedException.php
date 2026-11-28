@@ -11,8 +11,8 @@ use App\Companies\Enums\OwnershipTransferCaseStatus;
  */
 class OwnershipTransferCaseNotVerifiedException extends Exception
 {
-    public function __construct(OwnershipTransferCaseStatus $status)
+    public function __construct(OwnershipTransferCaseStatus $ownershipTransferCaseStatus)
     {
-        parent::__construct('Only a verified ownership-transfer case can be executed; this case is '.$status->value.'.');
+        parent::__construct('Only a verified ownership-transfer case can be executed; this case is '.$ownershipTransferCaseStatus->value.'.');
     }
 }

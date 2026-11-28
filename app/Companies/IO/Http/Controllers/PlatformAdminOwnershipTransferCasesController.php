@@ -30,94 +30,94 @@ use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInterac
  */
 class PlatformAdminOwnershipTransferCasesController
 {
-    public function index(Request $request, ReviewOwnershipTransferCaseQueueInteractor $interactor): JsonResponse
+    public function index(Request $request, ReviewOwnershipTransferCaseQueueInteractor $reviewOwnershipTransferCaseQueueInteractor): JsonResponse
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $page = $interactor->execute(
+        $ownershipTransferCases = $reviewOwnershipTransferCaseQueueInteractor->execute(
             ReviewOwnershipTransferCaseQueueCommand::fromQuery($request),
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         );
 
-        return (new OwnershipTransferCaseAdminCollection($page))->response($request);
+        return (new OwnershipTransferCaseAdminCollection($ownershipTransferCases))->response($request);
     }
 
-    public function show(string $caseId, Request $request, ReviewOwnershipTransferCaseAsAdminInteractor $interactor): OwnershipTransferCaseAdminResource
+    public function show(string $caseId, Request $request, ReviewOwnershipTransferCaseAsAdminInteractor $reviewOwnershipTransferCaseAsAdminInteractor): OwnershipTransferCaseAdminResource
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        return new OwnershipTransferCaseAdminResource($interactor->execute(
+        return new OwnershipTransferCaseAdminResource($reviewOwnershipTransferCaseAsAdminInteractor->execute(
             $caseId,
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         ));
     }
 
-    public function verify(string $caseId, Request $request, VerifyOwnershipTransferCaseInteractor $interactor): OwnershipTransferCaseAdminResource
+    public function verify(string $caseId, Request $request, VerifyOwnershipTransferCaseInteractor $verifyOwnershipTransferCaseInteractor): OwnershipTransferCaseAdminResource
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $command = VerifyOwnershipTransferCaseCommand::validateAndCreate([
+        $verifyOwnershipTransferCaseCommand = VerifyOwnershipTransferCaseCommand::validateAndCreate([
             ...$request->all(),
             'caseId' => $caseId,
         ]);
 
-        return new OwnershipTransferCaseAdminResource($interactor->execute(
-            $command,
+        return new OwnershipTransferCaseAdminResource($verifyOwnershipTransferCaseInteractor->execute(
+            $verifyOwnershipTransferCaseCommand,
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         ));
     }
 
-    public function execute(string $caseId, Request $request, ExecuteOwnershipTransferCaseInteractor $interactor): OwnershipTransferCaseAdminResource
+    public function execute(string $caseId, Request $request, ExecuteOwnershipTransferCaseInteractor $executeOwnershipTransferCaseInteractor): OwnershipTransferCaseAdminResource
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $command = ExecuteOwnershipTransferCaseCommand::validateAndCreate([
+        $executeOwnershipTransferCaseCommand = ExecuteOwnershipTransferCaseCommand::validateAndCreate([
             'caseId' => $caseId,
         ]);
 
-        return new OwnershipTransferCaseAdminResource($interactor->execute(
-            $command,
+        return new OwnershipTransferCaseAdminResource($executeOwnershipTransferCaseInteractor->execute(
+            $executeOwnershipTransferCaseCommand,
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         ));
     }
 
-    public function reject(string $caseId, Request $request, RejectOwnershipTransferCaseInteractor $interactor): OwnershipTransferCaseAdminResource
+    public function reject(string $caseId, Request $request, RejectOwnershipTransferCaseInteractor $rejectOwnershipTransferCaseInteractor): OwnershipTransferCaseAdminResource
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $command = RejectOwnershipTransferCaseCommand::validateAndCreate([
+        $rejectOwnershipTransferCaseCommand = RejectOwnershipTransferCaseCommand::validateAndCreate([
             ...$request->all(),
             'caseId' => $caseId,
         ]);
 
-        return new OwnershipTransferCaseAdminResource($interactor->execute(
-            $command,
+        return new OwnershipTransferCaseAdminResource($rejectOwnershipTransferCaseInteractor->execute(
+            $rejectOwnershipTransferCaseCommand,
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         ));
     }
 
-    public function store(Request $request, OpenOwnershipTransferCaseInteractor $interactor): JsonResponse
+    public function store(Request $request, OpenOwnershipTransferCaseInteractor $openOwnershipTransferCaseInteractor): JsonResponse
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $case = $interactor->execute(
+        $ownershipTransferCase = $openOwnershipTransferCaseInteractor->execute(
             OpenOwnershipTransferCaseCommand::validateAndCreate($request),
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         );
 
-        return (new OwnershipTransferCaseAdminResource($case))
+        return (new OwnershipTransferCaseAdminResource($ownershipTransferCase))
             ->response($request)
             ->setStatusCode(Response::HTTP_CREATED);
     }

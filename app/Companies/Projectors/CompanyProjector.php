@@ -19,17 +19,17 @@ use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
  */
 class CompanyProjector extends Projector
 {
-    public function onCompanyCreated(CompanyCreated $event): void
+    public function onCompanyCreated(CompanyCreated $companyCreated): void
     {
         $company = CompanyReadModel::query()->create([
-            'id' => $event->aggregateRootUuid(),
-            'name' => $event->name,
-            'br_number' => $event->brNumber,
-            'epf_number' => $event->epfNumber,
-            'country' => $event->country,
-            'owner_id' => $event->ownerUserId,
+            'id' => $companyCreated->aggregateRootUuid(),
+            'name' => $companyCreated->name,
+            'br_number' => $companyCreated->brNumber,
+            'epf_number' => $companyCreated->epfNumber,
+            'country' => $companyCreated->country,
+            'owner_id' => $companyCreated->ownerUserId,
             'status' => CompanyStatus::Trial,
-            'trial_ends_at' => $event->trialEndsAt,
+            'trial_ends_at' => $companyCreated->trialEndsAt,
         ]);
 
         // The owner's membership pivot lands with the company genesis: the FK
@@ -37,21 +37,21 @@ class CompanyProjector extends Projector
         // carries ownerUserId — the earliest event where both ends exist (slice
         // C1/C4 placement confirmed at the #04 pre-flight). The 'owner' role comes
         // from the seeded UC-1-136 catalog (deploy precondition).
-        $company->users()->attach($event->ownerUserId, [
+        $company->users()->attach($companyCreated->ownerUserId, [
             'role_id' => Role::query()->where('code', 'owner')->sole()->getKey(),
         ]);
     }
 
-    public function onCompanyTrialExpired(CompanyTrialExpired $event): void
+    public function onCompanyTrialExpired(CompanyTrialExpired $companyTrialExpired): void
     {
-        CompanyReadModel::query()->findOrFail($event->aggregateRootUuid())
+        CompanyReadModel::query()->findOrFail($companyTrialExpired->aggregateRootUuid())
             ->update(['status' => CompanyStatus::TrialExpired]);
     }
 
-    public function onCompanyDetailsUpdated(CompanyDetailsUpdated $event): void
+    public function onCompanyDetailsUpdated(CompanyDetailsUpdated $companyDetailsUpdated): void
     {
-        CompanyReadModel::query()->whereKey($event->aggregateRootUuid())
-            ->update(['name' => $event->name]);
+        CompanyReadModel::query()->whereKey($companyDetailsUpdated->aggregateRootUuid())
+            ->update(['name' => $companyDetailsUpdated->name]);
     }
 
     /**
@@ -60,21 +60,21 @@ class CompanyProjector extends Projector
      * Roles resolved by seeded code (genesis parity); withTrashed for replay
      * fidelity (MembershipProjector parity).
      */
-    public function onCompanyOwnershipTransferred(CompanyOwnershipTransferred $event): void
+    public function onCompanyOwnershipTransferred(CompanyOwnershipTransferred $companyOwnershipTransferred): void
     {
-        $companyId = $event->aggregateRootUuid();
+        $companyId = $companyOwnershipTransferred->aggregateRootUuid();
 
         CompanyReadModel::query()->whereKey($companyId)
-            ->update(['owner_id' => $event->newOwnerUserId]);
+            ->update(['owner_id' => $companyOwnershipTransferred->newOwnerUserId]);
 
         CompanyUser::withTrashed()
             ->where('company_id', $companyId)
-            ->where('user_id', $event->previousOwnerUserId)
+            ->where('user_id', $companyOwnershipTransferred->previousOwnerUserId)
             ->update(['role_id' => Role::query()->where('code', 'admin')->sole()->getKey()]);
 
         CompanyUser::withTrashed()
             ->where('company_id', $companyId)
-            ->where('user_id', $event->newOwnerUserId)
+            ->where('user_id', $companyOwnershipTransferred->newOwnerUserId)
             ->update(['role_id' => Role::query()->where('code', 'owner')->sole()->getKey()]);
     }
 }
