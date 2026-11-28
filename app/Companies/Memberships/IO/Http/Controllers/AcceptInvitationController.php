@@ -25,20 +25,20 @@ use App\Companies\Memberships\UseCases\Repositories\CompanyUserRepositoryInterfa
  */
 class AcceptInvitationController
 {
-    public function __construct(private readonly CompanyUserRepositoryInterface $memberships) {}
+    public function __construct(private readonly CompanyUserRepositoryInterface $companyUserRepository) {}
 
-    public function __invoke(Request $request, string $token, AcceptInvitationInteractor $interactor): JsonResponse
+    public function __invoke(Request $request, string $token, AcceptInvitationInteractor $acceptInvitationInteractor): JsonResponse
     {
         // The token is a route param, not body input (H6), and the device name is
         // UA-derived like register — the accept contract has no deviceName field
         // (H6): both fold into the Command payload so one shape validates it.
-        $command = AcceptInvitationCommand::validateAndCreate([
+        $acceptInvitationCommand = AcceptInvitationCommand::validateAndCreate([
             ...$request->all(),
             'token' => $token,
             'deviceName' => DeviceName::resolve(null, $request),
         ]);
 
-        $outcome = $interactor->execute($command, $request->user('sanctum'), RequestOrigin::fromRequest($request));
+        $outcome = $acceptInvitationInteractor->execute($acceptInvitationCommand, $request->user('sanctum'), RequestOrigin::fromRequest($request));
 
         // New user: 201 auto-login (H5) — their session was just minted.
         if ($outcome instanceof NewUserJoined) {
@@ -50,9 +50,9 @@ class AcceptInvitationController
         // activated roster row — the change-role echo's shape (R-E s112). A row
         // removed between the join and this read answers the standard 404: the
         // membership is gone, the join already stands.
-        $row = $this->memberships->findById($outcome->membership->company_id, $outcome->membership->getKey())
+        $stdClass = $this->companyUserRepository->findById($outcome->membership->company_id, $outcome->membership->getKey())
             ?? throw new ModelNotFoundException;
 
-        return (new MembershipResource($row))->response($request)->setStatusCode(Response::HTTP_OK);
+        return (new MembershipResource($stdClass))->response($request)->setStatusCode(Response::HTTP_OK);
     }
 }

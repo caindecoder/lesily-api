@@ -22,15 +22,15 @@ use App\Foundation\Notifications\Notifications\SystemNotification;
  */
 class TeamWelcomeReactor extends Reactor implements ShouldQueue
 {
-    public function onUserJoinedCompany(UserJoinedCompany $event): void
+    public function onUserJoinedCompany(UserJoinedCompany $userJoinedCompany): void
     {
         $company = Invitation::query()
-            ->findOrFail($event->membershipId)
+            ->findOrFail($userJoinedCompany->membershipId)
             ->company()
             ->firstOrFail();
 
         User::query()
-            ->findOrFail($event->userId)
+            ->findOrFail($userJoinedCompany->userId)
             ->notify(new SystemNotification(NotificationType::TeamWelcome, $company->name, $company->getKey()));
     }
 }

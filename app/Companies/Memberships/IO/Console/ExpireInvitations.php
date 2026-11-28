@@ -12,9 +12,9 @@ use App\Companies\Memberships\UseCases\Interactors\ExpirePendingInvitationsInter
 #[Description('Expire pending invitations whose window has elapsed (runs daily).')]
 class ExpireInvitations extends Command
 {
-    public function handle(ExpirePendingInvitationsInteractor $interactor): int
+    public function handle(ExpirePendingInvitationsInteractor $expirePendingInvitationsInteractor): int
     {
-        $expired = $interactor->execute(CarbonImmutable::now());
+        $expired = $expirePendingInvitationsInteractor->execute(CarbonImmutable::now());
 
         $this->info("{$expired} invitation(s) expired.");
 

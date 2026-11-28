@@ -15,7 +15,7 @@ class EloquentRoleRepository implements RoleRepositoryInterface
     {
         return Role::query()
             ->where('is_assignable', true)
-            ->with(['permissions' => fn (Relation $permissions) => $permissions->orderBy('code')])
+            ->with(['permissions' => fn (Relation $relation) => $relation->orderBy('code')])
             ->withCount('permissions')
             ->addSelect(['members_count' => $this->membersHoldingTheRoleIn($companyId)])
             ->orderBy('sort_order')

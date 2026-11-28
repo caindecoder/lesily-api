@@ -13,8 +13,8 @@ use Throwable;
  */
 class MembershipContentionException extends Exception
 {
-    public function __construct(?Throwable $previous = null)
+    public function __construct(?Throwable $throwable = null)
     {
-        parent::__construct('The change lost to a concurrent membership update. Please retry.', 0, $previous);
+        parent::__construct('The change lost to a concurrent membership update. Please retry.', 0, $throwable);
     }
 }
