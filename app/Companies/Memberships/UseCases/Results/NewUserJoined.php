@@ -15,6 +15,6 @@ class NewUserJoined
 {
     public function __construct(
         public readonly User $user,
-        public readonly IssuedSession $session,
+        public readonly IssuedSession $issuedSession,
     ) {}
 }

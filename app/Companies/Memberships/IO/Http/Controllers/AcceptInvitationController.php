@@ -42,7 +42,7 @@ class AcceptInvitationController
 
         // New user: 201 auto-login (H5) — their session was just minted.
         if ($outcome instanceof NewUserJoined) {
-            return (new LoginResource($outcome->user, $outcome->session->token, $outcome->session->expiresAt))
+            return (new LoginResource($outcome->user, $outcome->issuedSession->token, $outcome->issuedSession->expiresAt))
                 ->response($request)->setStatusCode(Response::HTTP_CREATED);
         }
 
@@ -50,7 +50,7 @@ class AcceptInvitationController
         // activated roster row — the change-role echo's shape (R-E s112). A row
         // removed between the join and this read answers the standard 404: the
         // membership is gone, the join already stands.
-        $stdClass = $this->companyUserRepository->findById($outcome->membership->company_id, $outcome->membership->getKey())
+        $stdClass = $this->companyUserRepository->findById($outcome->companyUser->company_id, $outcome->companyUser->getKey())
             ?? throw new ModelNotFoundException;
 
         return (new MembershipResource($stdClass))->response($request)->setStatusCode(Response::HTTP_OK);

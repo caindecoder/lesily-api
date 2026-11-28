@@ -27,49 +27,49 @@ class RemoveUserFromCompanyInteractor
 {
     public function __construct(
         private TokenRevoker $tokenRevoker,
-        protected readonly MembershipAudit $audit,
+        protected readonly MembershipAudit $membershipAudit,
     ) {}
 
-    public function execute(RemoveUserFromCompanyCommand $command, RequestOrigin $origin): void
+    public function execute(RemoveUserFromCompanyCommand $removeUserFromCompanyCommand, RequestOrigin $requestOrigin): void
     {
         try {
-            $this->executeLocked($command, $origin);
-        } catch (DeadlockException $exception) {
-            throw new MembershipContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new MembershipContentionException($exception)
-                : $exception;
+            $this->executeLocked($removeUserFromCompanyCommand, $requestOrigin);
+        } catch (DeadlockException $deadlockException) {
+            throw new MembershipContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new MembershipContentionException($queryException)
+                : $queryException;
         }
     }
 
-    protected function executeLocked(RemoveUserFromCompanyCommand $command, RequestOrigin $origin): void
+    protected function executeLocked(RemoveUserFromCompanyCommand $removeUserFromCompanyCommand, RequestOrigin $requestOrigin): void
     {
-        DB::transaction(function () use ($command, $origin): void {
-            $membership = CompanyUser::query()
-                ->where('company_id', $command->company->getKey())
-                ->whereKey($command->membershipId)
+        DB::transaction(function () use ($removeUserFromCompanyCommand, $requestOrigin): void {
+            $companyUser = CompanyUser::query()
+                ->where('company_id', $removeUserFromCompanyCommand->company->getKey())
+                ->whereKey($removeUserFromCompanyCommand->membershipId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($membership->user_id === $command->removedBy->getKey()) {
+            if ($companyUser->user_id === $removeUserFromCompanyCommand->removedBy->getKey()) {
                 throw new SelfRemovalBlockedException;
             }
 
-            if ($membership->role()->where('code', 'owner')->exists()) {
+            if ($companyUser->role()->where('code', 'owner')->exists()) {
                 throw new OwnerRemovalBlockedException;
             }
 
-            UserMembership::retrieve($membership->getKey())
-                ->remove($command)
+            UserMembership::retrieve($companyUser->getKey())
+                ->remove($removeUserFromCompanyCommand)
                 ->persist();
 
             // D6 coarse account-level session kill (inline in the tx): revoking
             // ALL the removed member's tokens logs them out everywhere — the
             // company-scoped token refinement is a declared future fix.
-            $this->tokenRevoker->revokeAllForUserExcept($membership->user()->sole(), null);
+            $this->tokenRevoker->revokeAllForUserExcept($companyUser->user()->sole(), null);
 
-            $this->audit->removed($membership, $command->removedBy, $origin);
+            $this->membershipAudit->removed($companyUser, $removeUserFromCompanyCommand->removedBy, $requestOrigin);
         });
     }
 }

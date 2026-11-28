@@ -39,33 +39,33 @@ class AcceptInvitationInteractor
 {
     public function __construct(
         private readonly SessionIssuer $sessionIssuer,
-        private readonly InvitationAudit $audit,
+        private readonly InvitationAudit $invitationAudit,
     ) {}
 
-    public function execute(AcceptInvitationCommand $command, ?User $authUser, RequestOrigin $origin): NewUserJoined|ExistingUserJoined
+    public function execute(AcceptInvitationCommand $acceptInvitationCommand, ?User $actor, RequestOrigin $requestOrigin): NewUserJoined|ExistingUserJoined
     {
-        $invitation = $this->livePendingInvitation($command->token);
+        $invitation = $this->livePendingInvitation($acceptInvitationCommand->token);
         $invitee = User::query()->where('email', $invitation->email)->first();
 
         // A held session must belong to the invited email (UC alt-4b; matched
         // case-insensitively per alt-4c) — whoever else is logged in, 403.
         // The DB email lookups above rely on MySQL's CI collation for the same
         // property; the platform-wide normalization policy is OQ-1-127 (open).
-        if ($authUser instanceof User && Str::lower($authUser->email) !== Str::lower($invitation->email)) {
+        if ($actor instanceof User && Str::lower($actor->email) !== Str::lower($invitation->email)) {
             throw new InviteEmailMismatchException;
         }
 
-        if ($invitee instanceof User && ! $authUser instanceof User) {
+        if ($invitee instanceof User && ! $actor instanceof User) {
             throw new AuthenticationException;
         }
 
         if (! $invitee instanceof User) {
-            $this->ensureRegistrationDetails($command);
+            $this->ensureRegistrationDetails($acceptInvitationCommand);
 
-            return $this->provisionAndJoin($invitation, $command, $origin);
+            return $this->provisionAndJoin($invitation, $acceptInvitationCommand, $requestOrigin);
         }
 
-        return new ExistingUserJoined($this->join($invitation, $invitee, $origin));
+        return new ExistingUserJoined($this->join($invitation, $invitee, $requestOrigin));
     }
 
     /**
@@ -83,12 +83,12 @@ class AcceptInvitationInteractor
     {
         try {
             return $transaction();
-        } catch (DeadlockException $exception) {
-            throw new InvitationAcceptContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new InvitationAcceptContentionException($exception)
-                : $exception;
+        } catch (DeadlockException $deadlockException) {
+            throw new InvitationAcceptContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new InvitationAcceptContentionException($queryException)
+                : $queryException;
         }
     }
 
@@ -99,41 +99,41 @@ class AcceptInvitationInteractor
      * stamp last_logged_at and mint the session OUTSIDE the transaction (a failed
      * mint leaves a provisioned member who can log in).
      */
-    protected function provisionAndJoin(Invitation $invitation, AcceptInvitationCommand $command, RequestOrigin $origin): NewUserJoined
+    protected function provisionAndJoin(Invitation $invitation, AcceptInvitationCommand $acceptInvitationCommand, RequestOrigin $requestOrigin): NewUserJoined
     {
         $userId = Str::uuid7()->toString();
         /** @var string $password ensured by ensureRegistrationDetails */
-        $password = $command->password;
+        $password = $acceptInvitationCommand->password;
         /** @var string $name ensured by ensureRegistrationDetails */
-        $name = $command->name;
+        $name = $acceptInvitationCommand->name;
         // Hashed BEFORE the transaction: bcrypt takes ~300ms at production
         // rounds, and the invitation row lock must not be held through it.
         $passwordHash = Hash::make($password);
 
-        $this->classifyingContention(fn () => DB::transaction(function () use ($invitation, $userId, $passwordHash, $name, $origin): void {
-            $live = $this->lockedLivePendingInvitation($invitation);
+        $this->classifyingContention(fn () => DB::transaction(function () use ($invitation, $userId, $passwordHash, $name, $requestOrigin): void {
+            $lockedInvitation = $this->lockedLivePendingInvitation($invitation);
 
             UserAggregate::retrieve($userId)
                 ->createFromInvitation(CreateUserFromInvitationCommand::from([
-                    'company' => Company::query()->findOrFail($live->company_id),
-                    'email' => $live->email,
+                    'company' => Company::query()->findOrFail($lockedInvitation->company_id),
+                    'email' => $lockedInvitation->email,
                     'passwordHash' => $passwordHash,
                     'name' => $name,
                 ]))
                 ->persist();
 
-            UserMembership::retrieve($live->getKey())
-                ->acceptInvitation($userId, $live->role_id)
+            UserMembership::retrieve($lockedInvitation->getKey())
+                ->acceptInvitation($userId, $lockedInvitation->role_id)
                 ->persist();
 
-            $this->audit->accepted($live, User::query()->findOrFail($userId), $origin);
+            $this->invitationAudit->accepted($lockedInvitation, User::query()->findOrFail($userId), $requestOrigin);
         }));
 
         $user = User::query()->findOrFail($userId);
         $user->last_logged_at = now();
         $user->save();
 
-        return new NewUserJoined($user, $this->sessionIssuer->issue($user, $command->deviceName));
+        return new NewUserJoined($user, $this->sessionIssuer->issue($user, $acceptInvitationCommand->deviceName));
     }
 
     /**
@@ -141,17 +141,17 @@ class AcceptInvitationInteractor
      * aggregate records UserJoinedCompany and its projection stamps
      * invitations.accepted_at + writes the pivot together, or none of it lands.
      */
-    protected function join(Invitation $invitation, User $joiner, RequestOrigin $origin): CompanyUser
+    protected function join(Invitation $invitation, User $invitee, RequestOrigin $requestOrigin): CompanyUser
     {
-        $this->classifyingContention(fn () => DB::transaction(function () use ($invitation, $joiner, $origin): void {
-            $live = $this->lockedLivePendingInvitation($invitation);
-            $this->guardAgainstResurrectingARemovedMember($live, $joiner);
+        $this->classifyingContention(fn () => DB::transaction(function () use ($invitation, $invitee, $requestOrigin): void {
+            $lockedInvitation = $this->lockedLivePendingInvitation($invitation);
+            $this->guardAgainstResurrectingARemovedMember($lockedInvitation, $invitee);
 
-            UserMembership::retrieve($live->getKey())
-                ->acceptInvitation($joiner->getKey(), $live->role_id)
+            UserMembership::retrieve($lockedInvitation->getKey())
+                ->acceptInvitation($invitee->getKey(), $lockedInvitation->role_id)
                 ->persist();
 
-            $this->audit->accepted($live, $joiner, $origin);
+            $this->invitationAudit->accepted($lockedInvitation, $invitee, $requestOrigin);
         }));
 
         // The live pivot for (company, joiner) — normally the invitation's own
@@ -159,7 +159,7 @@ class AcceptInvitationInteractor
         // the projector kept canonical.
         return CompanyUser::query()
             ->where('company_id', $invitation->company_id)
-            ->where('user_id', $joiner->getKey())
+            ->where('user_id', $invitee->getKey())
             ->sole();
     }
 
@@ -173,7 +173,7 @@ class AcceptInvitationInteractor
      */
     protected function lockedLivePendingInvitation(Invitation $invitation): Invitation
     {
-        $live = Invitation::query()
+        $lockedInvitation = Invitation::query()
             ->whereKey($invitation->getKey())
             ->where('token_hash', $invitation->token_hash)
             ->whereNull('accepted_at')
@@ -182,11 +182,11 @@ class AcceptInvitationInteractor
             ->lockForUpdate()
             ->first();
 
-        if (! $live instanceof Invitation) {
+        if (! $lockedInvitation instanceof Invitation) {
             throw new InvalidInvitationException;
         }
 
-        return $live;
+        return $lockedInvitation;
     }
 
     /**
@@ -199,17 +199,17 @@ class AcceptInvitationInteractor
      * against the membership writers that lock the same pivot row (the
      * OQ-1-158 convention); lock order is invitations → company_user.
      */
-    protected function guardAgainstResurrectingARemovedMember(Invitation $lockedInvitation, User $joiner): void
+    protected function guardAgainstResurrectingARemovedMember(Invitation $lockedInvitation, User $invitee): void
     {
-        $sibling = CompanyUser::withTrashed()
+        $companyUser = CompanyUser::withTrashed()
             ->where('company_id', $lockedInvitation->company_id)
-            ->where('user_id', $joiner->getKey())
+            ->where('user_id', $invitee->getKey())
             ->lockForUpdate()
             ->first();
 
-        if ($sibling instanceof CompanyUser
-            && $sibling->deleted_at !== null
-            && $sibling->getKey() !== $lockedInvitation->getKey()) {
+        if ($companyUser instanceof CompanyUser
+            && $companyUser->deleted_at !== null
+            && $companyUser->getKey() !== $lockedInvitation->getKey()) {
             throw new InvalidInvitationException;
         }
     }
@@ -219,17 +219,17 @@ class AcceptInvitationInteractor
      * required HERE (their presence depends on invitee existence, which the
      * shape rules cannot know — AcceptInvitationCommand::rules covers shape).
      */
-    protected function ensureRegistrationDetails(AcceptInvitationCommand $command): void
+    protected function ensureRegistrationDetails(AcceptInvitationCommand $acceptInvitationCommand): void
     {
         $errors = [];
 
-        if (! is_string($command->password) || $command->password === '') {
+        if (! is_string($acceptInvitationCommand->password) || $acceptInvitationCommand->password === '') {
             $errors['password'] = 'A password is required to create your account.';
         }
 
         // A blank or whitespace-only name never arrives as a string: the global
         // TrimStrings + ConvertEmptyStringsToNull pair turns it into null first.
-        if (! is_string($command->name)) {
+        if (! is_string($acceptInvitationCommand->name)) {
             $errors['name'] = 'Your name is required to create your account.';
         }
 

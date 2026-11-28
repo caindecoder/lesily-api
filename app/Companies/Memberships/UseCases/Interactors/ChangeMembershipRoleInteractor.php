@@ -28,50 +28,50 @@ use App\Companies\Memberships\UseCases\Commands\ChangeMembershipRoleCommand;
  */
 class ChangeMembershipRoleInteractor
 {
-    public function __construct(protected readonly MembershipAudit $audit) {}
+    public function __construct(protected readonly MembershipAudit $membershipAudit) {}
 
-    public function execute(ChangeMembershipRoleCommand $command, RequestOrigin $origin): CompanyUser
+    public function execute(ChangeMembershipRoleCommand $changeMembershipRoleCommand, RequestOrigin $requestOrigin): CompanyUser
     {
         try {
-            return $this->executeLocked($command, $origin);
-        } catch (DeadlockException $exception) {
-            throw new MembershipContentionException($exception);
-        } catch (QueryException $exception) {
-            throw LockContention::caused($exception)
-                ? new MembershipContentionException($exception)
-                : $exception;
+            return $this->executeLocked($changeMembershipRoleCommand, $requestOrigin);
+        } catch (DeadlockException $deadlockException) {
+            throw new MembershipContentionException($deadlockException);
+        } catch (QueryException $queryException) {
+            throw LockContention::caused($queryException)
+                ? new MembershipContentionException($queryException)
+                : $queryException;
         }
     }
 
-    protected function executeLocked(ChangeMembershipRoleCommand $command, RequestOrigin $origin): CompanyUser
+    protected function executeLocked(ChangeMembershipRoleCommand $changeMembershipRoleCommand, RequestOrigin $requestOrigin): CompanyUser
     {
-        return DB::transaction(function () use ($command, $origin): CompanyUser {
-            $membership = CompanyUser::query()
-                ->where('company_id', $command->company->getKey())
-                ->whereKey($command->membershipId)
+        return DB::transaction(function () use ($changeMembershipRoleCommand, $requestOrigin): CompanyUser {
+            $companyUser = CompanyUser::query()
+                ->where('company_id', $changeMembershipRoleCommand->company->getKey())
+                ->whereKey($changeMembershipRoleCommand->membershipId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($membership->user_id === $command->changedBy->getKey()) {
+            if ($companyUser->user_id === $changeMembershipRoleCommand->changedBy->getKey()) {
                 throw new SelfRoleChangeBlockedException;
             }
 
-            if ($membership->role()->where('code', 'owner')->exists()) {
+            if ($companyUser->role()->where('code', 'owner')->exists()) {
                 throw new OwnerTransferRequiredException;
             }
 
-            $toRole = Role::query()->where('code', $command->roleCode)->sole();
+            $toRole = Role::query()->where('code', $changeMembershipRoleCommand->roleCode)->sole();
             /** @var string $toRoleId roles are UUID-keyed (HasUuids) */
             $toRoleId = $toRole->getKey();
-            $fromRoleCode = $membership->role()->sole()->code;
+            $fromRoleCode = $companyUser->role()->sole()->code;
 
-            UserMembership::retrieve($membership->getKey())
-                ->changeRole($command, $membership->role_id, $toRoleId)
+            UserMembership::retrieve($companyUser->getKey())
+                ->changeRole($changeMembershipRoleCommand, $companyUser->role_id, $toRoleId)
                 ->persist();
 
-            $this->audit->roleChanged(new RoleChange($membership, $fromRoleCode, $membership->getKey()), $command->changedBy, $origin);
+            $this->membershipAudit->roleChanged(new RoleChange($companyUser, $fromRoleCode, $companyUser->getKey()), $changeMembershipRoleCommand->changedBy, $requestOrigin);
 
-            return $membership;
+            return $companyUser;
         });
     }
 }

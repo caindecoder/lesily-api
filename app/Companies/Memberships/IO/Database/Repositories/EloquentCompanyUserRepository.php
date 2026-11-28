@@ -35,19 +35,19 @@ class EloquentCompanyUserRepository implements CompanyUserRepositoryInterface
     /**
      * @return LengthAwarePaginator<int, stdClass>
      */
-    public function listForCompany(string $companyId, ListMembershipsCommand $command): LengthAwarePaginator
+    public function listForCompany(string $companyId, ListMembershipsCommand $listMembershipsCommand): LengthAwarePaginator
     {
-        $rowsBuilder = match ($command->status) {
-            MembershipStatus::Active => $this->activeMembers($companyId, $command),
-            MembershipStatus::Invited => $this->pendingInvitations($companyId, $command),
-            null => $this->activeMembers($companyId, $command)
-                ->unionAll($this->pendingInvitations($companyId, $command)),
+        $rowsBuilder = match ($listMembershipsCommand->status) {
+            MembershipStatus::Active => $this->activeMembers($companyId, $listMembershipsCommand),
+            MembershipStatus::Invited => $this->pendingInvitations($companyId, $listMembershipsCommand),
+            null => $this->activeMembers($companyId, $listMembershipsCommand)
+                ->unionAll($this->pendingInvitations($companyId, $listMembershipsCommand)),
         };
 
         return $rowsBuilder
             ->when(
                 // Newest membership/invitation first (?sort=-created_at, api-1-users).
-                $command->sort === '-created_at',
+                $listMembershipsCommand->sort === '-created_at',
                 fn (Builder $builder) => $builder->orderByDesc('created_at'),
                 fn (Builder $builder) => $builder->orderBy('sort_name'),
             )
@@ -57,7 +57,7 @@ class EloquentCompanyUserRepository implements CompanyUserRepositoryInterface
             // page defaults HERE, never by falling through to Laravel's resolver:
             // that reads $request->input('page'), which would honour a body-supplied
             // page and bypass the whitelisted, validated query DTO (api-conventions §10.1).
-            ->paginate(perPage: $command->perPage ?? 15, page: $command->page ?? 1);
+            ->paginate(perPage: $listMembershipsCommand->perPage ?? 15, page: $listMembershipsCommand->page ?? 1);
     }
 
     /**

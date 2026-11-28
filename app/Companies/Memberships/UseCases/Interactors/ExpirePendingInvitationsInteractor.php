@@ -16,12 +16,12 @@ use App\Companies\Memberships\UseCases\Repositories\InvitationRepositoryInterfac
 class ExpirePendingInvitationsInteractor
 {
     public function __construct(
-        private InvitationRepositoryInterface $invitations,
+        private InvitationRepositoryInterface $invitationRepository,
     ) {}
 
-    public function execute(CarbonInterface $asOf): int
+    public function execute(CarbonInterface $runAt): int
     {
-        $expirable = $this->invitations->listExpirablePending($asOf);
+        $expirable = $this->invitationRepository->listExpirablePending($runAt);
 
         foreach ($expirable as $membershipId) {
             // One transaction per row so a projector failure rolls back the stored
@@ -29,7 +29,7 @@ class ExpirePendingInvitationsInteractor
             // parity) — otherwise a committed event without the marker would be
             // re-expired on the next scan (the guardless aggregate records again).
             DB::transaction(
-                fn () => UserMembership::retrieve($membershipId)->expireIfPending($asOf)->persist(),
+                fn () => UserMembership::retrieve($membershipId)->expireIfPending($runAt)->persist(),
             );
         }
 

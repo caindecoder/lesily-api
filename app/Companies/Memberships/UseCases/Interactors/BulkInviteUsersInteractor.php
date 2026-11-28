@@ -20,9 +20,9 @@ use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 class BulkInviteUsersInteractor
 {
     public function __construct(
-        private InvitationAllowance $allowance,
-        private InviteUserInteractor $inviteUser,
-        private InvitationAudit $audit,
+        private InvitationAllowance $invitationAllowance,
+        private InviteUserInteractor $inviteUserInteractor,
+        private InvitationAudit $invitationAudit,
     ) {}
 
     /**
@@ -30,33 +30,33 @@ class BulkInviteUsersInteractor
      *
      * @throws InvitationAllowanceExceededException
      */
-    public function execute(BulkInviteUsersCommand $command, User $actor, RequestOrigin $origin): array
+    public function execute(BulkInviteUsersCommand $bulkInviteUsersCommand, User $actor, RequestOrigin $requestOrigin): array
     {
-        $this->allowance->spend($actor, count($command->invitations));
+        $this->invitationAllowance->spend($actor, count($bulkInviteUsersCommand->invitations));
 
         $invites = array_map(
-            fn (array $row): InviteUserCommand => InviteUserCommand::from([...$row, 'company' => $command->company]),
-            $command->invitations,
+            fn (array $row): InviteUserCommand => InviteUserCommand::from([...$row, 'company' => $bulkInviteUsersCommand->company]),
+            $bulkInviteUsersCommand->invitations,
         );
 
-        $results = array_map(fn (InviteUserCommand $invite): BulkInviteRowResult => $this->inviteRow($invite, $actor, $origin), $invites);
+        $results = array_map(fn (InviteUserCommand $inviteUserCommand): BulkInviteRowResult => $this->inviteRow($inviteUserCommand, $actor, $requestOrigin), $invites);
 
-        $sent = count(array_filter($results, fn (BulkInviteRowResult $result): bool => $result->wasSent()));
+        $sent = count(array_filter($results, fn (BulkInviteRowResult $bulkInviteRowResult): bool => $bulkInviteRowResult->wasSent()));
         if ($sent > 0) {
-            $this->audit->bulkInviteSent(new BulkInviteSent($command->company, $sent), $actor, $origin);
+            $this->invitationAudit->bulkInviteSent(new BulkInviteSent($bulkInviteUsersCommand->company, $sent), $actor, $requestOrigin);
         }
 
         return $results;
     }
 
-    protected function inviteRow(InviteUserCommand $invite, User $actor, RequestOrigin $origin): BulkInviteRowResult
+    protected function inviteRow(InviteUserCommand $inviteUserCommand, User $actor, RequestOrigin $requestOrigin): BulkInviteRowResult
     {
         try {
-            $this->inviteUser->invite($invite, $actor, $origin);
-        } catch (AlreadyMemberException $refusal) {
-            return new BulkInviteRowResult($invite->email, $invite->roleCode, $refusal->getMessage());
+            $this->inviteUserInteractor->invite($inviteUserCommand, $actor, $requestOrigin);
+        } catch (AlreadyMemberException $alreadyMemberException) {
+            return new BulkInviteRowResult($inviteUserCommand->email, $inviteUserCommand->roleCode, $alreadyMemberException->getMessage());
         }
 
-        return new BulkInviteRowResult($invite->email, $invite->roleCode);
+        return new BulkInviteRowResult($inviteUserCommand->email, $inviteUserCommand->roleCode);
     }
 }
