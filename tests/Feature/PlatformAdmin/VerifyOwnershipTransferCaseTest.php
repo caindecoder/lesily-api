@@ -52,27 +52,27 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_a_non_allowlisted_caller_attempts_to_verify_a_case_then_the_admin_surface_is_not_acknowledged(): void
     {
         // Given Contoso's owner and an open case for HER OWN company
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When she calls the verify endpoint for her company's case
-        $response = $this->verifyCase($this->owner, $case->getKey());
+        $response = $this->verifyCase($this->owner, $ownershipTransferCase->getKey());
 
         // Then the admin surface is never acknowledged and nothing is written
         $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     #[Test]
     public function when_the_case_id_is_unknown_then_nothing_is_found_and_no_verification_is_recorded(): void
     {
         // Given an allowlisted platform admin and no case at all
-        $stranger = User::factory()->create();
+        $newOwner = User::factory()->create();
 
         // When they verify an id that names no case
         $response = $this->verifyCase(
             $this->platformAdmin,
             (string) Str::uuid7(),
-            $this->aValidVerificationPayload($stranger),
+            $this->aValidVerificationPayload($newOwner),
         );
 
         // Then nothing is found and no verification evidence is written
@@ -84,10 +84,10 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_case_id_is_not_a_uuid_then_verification_is_refused_as_invalid(): void
     {
         // Given an allowlisted platform admin, a case reference that is not a UUID, and an otherwise valid payload
-        $stranger = User::factory()->create();
+        $newOwner = User::factory()->create();
 
         // When they verify it
-        $response = $this->verifyCase($this->platformAdmin, 'not-a-uuid', $this->aValidVerificationPayload($stranger));
+        $response = $this->verifyCase($this->platformAdmin, 'not-a-uuid', $this->aValidVerificationPayload($newOwner));
 
         // Then the reference is refused as invalid and nothing is audited beyond the ready-made company's rows
         $this->assertValidationRejected($response, 'caseId', 'The case id field must be a valid UUID.');
@@ -99,19 +99,19 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_verification_payload_is_invalid_then_the_verification_is_refused(array $overrides, string $field, string $message): void
     {
         // Given an open case and a payload carrying this row's defect
-        $case = $this->anOpenCaseFor($this->company);
-        $stranger = User::factory()->create();
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+        $newOwner = User::factory()->create();
 
         // When the platform admin submits the verification
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
-            $this->aValidVerificationPayload($stranger, $overrides),
+            $ownershipTransferCase->getKey(),
+            $this->aValidVerificationPayload($newOwner, $overrides),
         );
 
         // Then the verification is refused naming the offending field and nothing is written
         $this->assertValidationRejected($response, $field, $message);
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     #[Test]
@@ -119,7 +119,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_case_is_not_open_then_the_verification_is_refused_with_the_current_state_named(string $fixture, string $stateName): void
     {
         // Given a case that is no longer open and a live member of its company
-        $case = match ($fixture) {
+        $ownershipTransferCase = match ($fixture) {
             'verified' => $this->aVerifiedCaseFor($this->company),
             'closedExecuted' => $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Executed),
             'closedRejected' => $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected),
@@ -129,7 +129,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // When the platform admin attempts to verify it
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
+            $ownershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member),
         );
 
@@ -137,7 +137,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $response->assertConflict();
         $response->assertJsonPath('error_code', 'STATE_GUARD_VIOLATION');
         $response->assertJsonPath('message', 'Only an open ownership-transfer case can be verified; this case is '.$stateName.'.');
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     /**
@@ -157,20 +157,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given a VERIFIED case and a target who is no member of its company
         // — both guards would fire; the case state is the real reason
-        $case = $this->aVerifiedCaseFor($this->company);
-        $foreignMember = $this->aCompanyMember(Company::factory()->create(), 'employee');
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company);
+        $newOwner = $this->aCompanyMember(Company::factory()->create(), 'employee');
 
         // When the platform admin attempts to verify it naming the non-member
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
-            $this->aValidVerificationPayload($foreignMember),
+            $ownershipTransferCase->getKey(),
+            $this->aValidVerificationPayload($newOwner),
         );
 
         // Then the refusal is the state guard's, not the target guard's
         $response->assertConflict();
         $response->assertJsonPath('error_code', 'STATE_GUARD_VIOLATION');
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     #[Test]
@@ -178,20 +178,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given an open case and a user whose membership in the case's
         // company was removed — an active member means a live pivot
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         $this->softDeleteMembership($this->company, $this->member);
 
         // When the platform admin verifies naming them as the incoming owner
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
+            $ownershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member),
         );
 
         // Then the verification is refused on the target and nothing is written
         $response->assertUnprocessable();
         $response->assertJsonPath('error_code', 'TARGET_NOT_MEMBER');
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     #[Test]
@@ -199,20 +199,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given an open case for Contoso and a live member of a DIFFERENT
         // company — membership elsewhere must not satisfy the case's company
-        $case = $this->anOpenCaseFor($this->company);
-        $foreignMember = $this->aCompanyMember(Company::factory()->create(), 'employee');
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+        $newOwner = $this->aCompanyMember(Company::factory()->create(), 'employee');
 
         // When the platform admin verifies naming them as the incoming owner
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
-            $this->aValidVerificationPayload($foreignMember),
+            $ownershipTransferCase->getKey(),
+            $this->aValidVerificationPayload($newOwner),
         );
 
         // Then the verification is refused on the target and nothing is written
         $response->assertUnprocessable();
         $response->assertJsonPath('error_code', 'TARGET_NOT_MEMBER');
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     /**
@@ -223,20 +223,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     public function when_the_verification_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given an open case, a live member, and a write inside the locked
         // transaction that dies the way the driver reports it
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw $this->syntheticQueryException($failure));
 
         // When the platform admin verifies the case
-        $response = $this->verifyCase($this->platformAdmin, $case->getKey(), $this->aValidVerificationPayload($this->member));
+        $response = $this->verifyCase($this->platformAdmin, $ownershipTransferCase->getKey(), $this->aValidVerificationPayload($this->member));
 
         // Then contention answers as a conflict; anything else passes
         // through (render only — a synthetic deadlock cannot model MySQL's
         // server-side rollback; the audit-veto row is the atomicity net)
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -245,20 +245,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // Given an open case, a live member, and a lock-wait death inside
         // the locked transaction
         Exceptions::fake();
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw $this->syntheticQueryException(
             ['sqlstate' => 'HY000', 'code' => 1205, 'message' => 'SQLSTATE[HY000]: General error: 1205'],
         ));
 
         // When the platform admin verifies the case
-        $response = $this->verifyCase($this->platformAdmin, $case->getKey(), $this->aValidVerificationPayload($this->member));
+        $response = $this->verifyCase($this->platformAdmin, $ownershipTransferCase->getKey(), $this->aValidVerificationPayload($this->member));
 
         // Then the conflict speaks with THIS family's voice and the driver
         // cause rides the reported exception into the log chain
         $response->assertConflict();
         $response->assertJsonPath('message', 'The transfer lost to a concurrent change. Please retry.');
         Exceptions::assertReported(
-            fn (OwnershipTransferContentionException $e): bool => $e->getPrevious() instanceof QueryException
+            fn (OwnershipTransferContentionException $ownershipTransferContentionException): bool => $ownershipTransferContentionException->getPrevious() instanceof QueryException
         );
     }
 
@@ -267,19 +267,19 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given an open case, a live member, and an audit write that fails
         // AFTER its row is inserted — only the transaction can take it back
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
         // When the platform admin verifies the case
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
+            $ownershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member),
         );
 
         // Then the whole verification rolls back — no event, no stamp, no evidence
         $this->assertFailedClosed($response);
-        $this->assertNothingVerified($case);
+        $this->assertNothingVerified($ownershipTransferCase);
     }
 
     #[Test]
@@ -287,12 +287,12 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given an open case, a live member, and an artefact entry smuggling
         // an extra prose key alongside the closed metadata shape
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the platform admin verifies with notes and the smuggling entry
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
+            $ownershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member, [
                 'artefacts' => [[...$this->artefact, 'note' => 'smuggled prose that must not survive']],
             ]),
@@ -300,7 +300,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         // Then the notes are readable only on the case row
         $response->assertOk();
-        $this->assertNotesStayOnTheRowOnly($case, $response);
+        $this->assertNotesStayOnTheRowOnly($ownershipTransferCase, $response);
     }
 
     #[Test]
@@ -308,26 +308,26 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         // Given Contoso with case A already verified through this very
         // endpoint, and a second open case B for the same company
-        $caseA = $this->anOpenCaseFor($this->company);
-        $caseB = $this->anOpenCaseFor($this->company);
-        $this->verifyCase($this->platformAdmin, $caseA->getKey(), $this->aValidVerificationPayload($this->member))->assertOk();
+        $firstOwnershipTransferCase = $this->anOpenCaseFor($this->company);
+        $secondOwnershipTransferCase = $this->anOpenCaseFor($this->company);
+        $this->verifyCase($this->platformAdmin, $firstOwnershipTransferCase->getKey(), $this->aValidVerificationPayload($this->member))->assertOk();
 
         // When the platform admin verifies case B
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $caseB->getKey(),
+            $secondOwnershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member),
         );
 
         // Then B's stamp and B's audit row cite B's OWN event, never A's
         $response->assertOk();
-        $ownEvent = LesilyStoredEvent::query()
+        $ownEloquentStoredEvent = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $this->company->getKey())
-            ->where('event_properties->caseId', $caseB->getKey())
+            ->where('event_properties->caseId', $secondOwnershipTransferCase->getKey())
             ->sole();
-        $this->assertSame((int) $ownEvent->getKey(), $caseB->fresh()?->verification_event_id);
-        $this->assertSame((int) $ownEvent->getKey(), (int) AuditEntry::query()
-            ->where('subject_id', $caseB->getKey())
+        $this->assertSame((int) $ownEloquentStoredEvent->getKey(), $secondOwnershipTransferCase->fresh()?->verification_event_id);
+        $this->assertSame((int) $ownEloquentStoredEvent->getKey(), (int) AuditEntry::query()
+            ->where('subject_id', $secondOwnershipTransferCase->getKey())
             ->sole()
             ->stored_event_id);
     }
@@ -338,20 +338,20 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // Given an open case with no incoming owner yet (UC-1-140 alt-2a) and
         // Contoso's employee, a live member of the case's company, on a frozen clock
         $this->travelTo(CarbonImmutable::parse('2026-08-10 09:00:00'));
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When the platform admin verifies the case naming the employee
         $response = $this->verifyCase(
             $this->platformAdmin,
-            $case->getKey(),
+            $ownershipTransferCase->getKey(),
             $this->aValidVerificationPayload($this->member),
         );
 
         // Then the event, the stamp and the audit row landed together, and the
         // wire carries the verification facts without the prose
-        $eventId = $this->assertVerificationEventRecorded($case);
-        $this->assertCaseRowStampedVerified($case, $this->member, $eventId);
-        $this->assertVerificationAudited($case, $eventId, $response);
+        $eventId = $this->assertVerificationEventRecorded($ownershipTransferCase);
+        $this->assertCaseRowStampedVerified($ownershipTransferCase, $this->member, $eventId);
+        $this->assertVerificationAudited($ownershipTransferCase, $eventId, $response);
         $this->assertVerifiedCaseOnTheWire($response, $this->member);
     }
 
@@ -416,14 +416,14 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     /**
-     * Call the REAL admin verify endpoint (UC-1-113) as $caller, or as a
+     * Call the REAL admin verify endpoint (UC-1-113) as $actor, or as a
      * guest when null. Deliberately NO X-Company-Context header — the
      * /api/v1/admin/* family is cross-tenant by design (cd-foundation-http §3).
      */
-    protected function verifyCase(?User $caller, string $caseId, array $payload = []): TestResponse
+    protected function verifyCase(?User $actor, string $caseId, array $payload = []): TestResponse
     {
-        if ($caller !== null) {
-            Sanctum::actingAs($caller);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
         }
 
         return $this->patchJson('/api/v1/admin/ownership-transfer-cases/'.$caseId.'/verify', $payload);
@@ -450,21 +450,21 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * platform admin and the projected artefact metadata; returns the stored-event id
      * so the row stamp and the audit row can be pinned to the same record.
      */
-    protected function assertVerificationEventRecorded(OwnershipTransferCase $case): int
+    protected function assertVerificationEventRecorded(OwnershipTransferCase $ownershipTransferCase): int
     {
-        $event = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $case->company_id)
-            ->where('meta_data->company_id', $case->company_id)
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('meta_data->company_id', $ownershipTransferCase->company_id)
             ->where('event_class', CompanyOwnershipVerificationRecorded::class)
             ->sole();
 
-        $properties = $event->event_properties;
-        $this->assertSame($case->getKey(), $properties['caseId']);
+        $properties = $eloquentStoredEvent->event_properties;
+        $this->assertSame($ownershipTransferCase->getKey(), $properties['caseId']);
         $this->assertSame($this->platformAdmin->getKey(), $properties['verifiedBy']);
         $this->assertSame([$this->artefact], $properties['artefacts']);
         $this->assertTrue(CarbonImmutable::parse($properties['verifiedAt'])->equalTo(now()));
 
-        return (int) $event->getKey();
+        return (int) $eloquentStoredEvent->getKey();
     }
 
     /**
@@ -473,19 +473,19 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * the notes verbatim, the projected artefact metadata, and the
      * verification_event_id pinned to the stored event just asserted.
      */
-    protected function assertCaseRowStampedVerified(OwnershipTransferCase $case, User $newOwner, int $verificationEventId): void
+    protected function assertCaseRowStampedVerified(OwnershipTransferCase $ownershipTransferCase, User $newOwner, int $verificationEventId): void
     {
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
-        $this->assertSame(OwnershipTransferCaseStatus::Verified, $fresh->status);
-        $verifiedAt = $fresh->verified_at;
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame(OwnershipTransferCaseStatus::Verified, $freshOwnershipTransferCase->status);
+        $verifiedAt = $freshOwnershipTransferCase->verified_at;
         $this->assertNotNull($verifiedAt);
         $this->assertTrue($verifiedAt->equalTo(now()));
-        $this->assertSame($this->platformAdmin->getKey(), $fresh->verified_by);
-        $this->assertSame($newOwner->getKey(), $fresh->new_owner_user_id);
-        $this->assertSame($this->notes, $fresh->verification_notes);
-        $this->assertSame([$this->artefact], $fresh->verification_artefacts);
-        $this->assertSame($verificationEventId, $fresh->verification_event_id);
+        $this->assertSame($this->platformAdmin->getKey(), $freshOwnershipTransferCase->verified_by);
+        $this->assertSame($newOwner->getKey(), $freshOwnershipTransferCase->new_owner_user_id);
+        $this->assertSame($this->notes, $freshOwnershipTransferCase->verification_notes);
+        $this->assertSame([$this->artefact], $freshOwnershipTransferCase->verification_artefacts);
+        $this->assertSame($verificationEventId, $freshOwnershipTransferCase->verification_event_id);
     }
 
     /**
@@ -495,17 +495,17 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * the notes), request-context columns IDENTITY-pinned per the sibling
      * standard.
      */
-    protected function assertVerificationAudited(OwnershipTransferCase $case, int $storedEventId, TestResponse $response): void
+    protected function assertVerificationAudited(OwnershipTransferCase $ownershipTransferCase, int $storedEventId, TestResponse $response): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
             'event_class' => 'CompanyOwnershipVerificationRecorded',
             'subject_type' => 'ownership_transfer_case',
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => 'case_verified',
             'description' => 'Platform admin recorded identity verification on an ownership-transfer case.',
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
@@ -517,8 +517,8 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
@@ -543,17 +543,17 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * artefact entry projected to {type, reference, capturedAt}, the audit
      * row carries the notes text nowhere, and the row holds them verbatim.
      */
-    protected function assertNotesStayOnTheRowOnly(OwnershipTransferCase $case, TestResponse $response): void
+    protected function assertNotesStayOnTheRowOnly(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
     {
-        $event = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $case->company_id)
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
             ->where('event_class', CompanyOwnershipVerificationRecorded::class)
             ->sole();
         $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS + 1, LesilyStoredEvent::query()
-            ->whereForCompany($case->company_id)
+            ->whereForCompany($ownershipTransferCase->company_id)
             ->where('event_class', '!=', ConsentRecorded::class)
             ->count());
-        $properties = $event->event_properties;
+        $properties = $eloquentStoredEvent->event_properties;
         $this->assertEqualsCanonicalizing(['caseId', 'verifiedBy', 'artefacts', 'verifiedAt'], array_keys($properties));
         foreach ($properties['artefacts'] as $entry) {
             $this->assertEqualsCanonicalizing(['type', 'reference', 'capturedAt'], array_keys($entry));
@@ -561,12 +561,12 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $auditRow = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertStringNotContainsString($this->notes, (string) json_encode($auditRow->getAttributes()));
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertStringNotContainsString($this->notes, (string) json_encode($auditEntry->getAttributes()));
 
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
-        $this->assertSame($this->notes, $fresh->verification_notes);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame($this->notes, $freshOwnershipTransferCase->verification_notes);
     }
 
     /**
@@ -575,17 +575,17 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * ready-made company's, and wrote no audit row beyond the ready-made
      * company's — the UC-1-113 fail-closed invariant.
      */
-    protected function assertNothingVerified(OwnershipTransferCase $case): void
+    protected function assertNothingVerified(OwnershipTransferCase $ownershipTransferCase): void
     {
-        $this->assertCaseUnchanged($case);
+        $this->assertCaseUnchanged($ownershipTransferCase);
 
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
-        $this->assertEquals($case->verified_at, $fresh->verified_at);
-        $this->assertSame($case->verification_event_id, $fresh->verification_event_id);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertEquals($ownershipTransferCase->verified_at, $freshOwnershipTransferCase->verified_at);
+        $this->assertSame($ownershipTransferCase->verification_event_id, $freshOwnershipTransferCase->verification_event_id);
 
         $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS, LesilyStoredEvent::query()
-            ->whereForCompany($case->company_id)
+            ->whereForCompany($ownershipTransferCase->company_id)
             ->where('event_class', '!=', ConsentRecorded::class)
             ->count());
 

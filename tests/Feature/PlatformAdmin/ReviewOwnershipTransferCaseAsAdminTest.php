@@ -27,10 +27,10 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
     public function when_a_non_allowlisted_caller_requests_a_case_then_the_admin_surface_is_not_acknowledged(): void
     {
         // Given Contoso's owner outside the allowlist and her company's own case
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
 
         // When she requests that case by id
-        $response = $this->showCase($this->owner, $case->getKey());
+        $response = $this->showCase($this->owner, $ownershipTransferCase->getKey());
 
         // Then even her own company's case is not acknowledged and nothing is audited beyond the ready-made company's rows
         $this->assertResourceNotFoundNoLeak($response);
@@ -55,11 +55,11 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
     {
         // Given a case and an audit write that fails AFTER its row is
         // inserted — only the read's transaction can take the row back out
-        $case = $this->anOpenCaseFor($this->company);
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
         // When the case detail is requested
-        $response = $this->showCase($this->platformAdmin, $case->getKey());
+        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then the read fails closed — no case data, and the inserted
         // evidence row was rolled back with the read
@@ -72,42 +72,42 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
     {
         // Given a VERIFIED case proposing Alex (the UC scenario's Given —
         // the state whose notes/artefacts/verifier columns exist to leak)
-        $alex = User::factory()->create();
-        $case = $this->aVerifiedCaseFor($this->company, $alex);
+        $newOwner = User::factory()->create();
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $newOwner);
 
         // When the platform admin opens the case by id
-        $response = $this->showCase($this->platformAdmin, $case->getKey());
+        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then EXACTLY the admin contract returns (11-key as of T7) — the
         // verification prose stays off the wire — the read is recorded
         // against the case, and the case itself is untouched
         $response->assertExactJson(['data' => [
-            'id' => $case->getKey(),
+            'id' => $ownershipTransferCase->getKey(),
             'company_id' => $this->company->getKey(),
             'status' => 'verified',
             'closed_outcome' => null,
             'rejection_reason_code' => null,
-            'new_owner_user_id' => $alex->getKey(),
-            'requested_context' => $case->requested_context,
-            'verified_at' => $case->verified_at?->toISOString(),
-            'verified_by' => $case->verified_by,
+            'new_owner_user_id' => $newOwner->getKey(),
+            'requested_context' => $ownershipTransferCase->requested_context,
+            'verified_at' => $ownershipTransferCase->verified_at?->toISOString(),
+            'verified_by' => $ownershipTransferCase->verified_by,
             'executed_at' => null,
             'executed_by' => null,
-            'created_at' => $case->created_at->toISOString(),
+            'created_at' => $ownershipTransferCase->created_at->toISOString(),
         ]]);
-        $this->assertCaseReadAudited($case, $this->platformAdmin, $response);
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-        $this->assertCaseUnchanged($case);
+        $this->assertCaseUnchanged($ownershipTransferCase);
     }
 
     #[Test]
     public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
     {
         // Given a case closed rejected
-        $case = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
+        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
 
         // When the platform admin opens it
-        $response = $this->showCase($this->platformAdmin, $case->getKey());
+        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
 
         // Then the closed state carries its outcome
         $response->assertOk();

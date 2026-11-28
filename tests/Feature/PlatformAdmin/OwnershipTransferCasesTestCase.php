@@ -32,10 +32,10 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
     }
 
-    protected function listCases(?User $caller, array $query = []): TestResponse
+    protected function listCases(?User $actor, array $query = []): TestResponse
     {
-        if ($caller !== null) {
-            Sanctum::actingAs($caller);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
         }
 
         $queryString = $query === [] ? '' : '?'.http_build_query($query);
@@ -43,46 +43,46 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         return $this->getJson('/api/v1/admin/ownership-transfer-cases'.$queryString);
     }
 
-    protected function showCase(?User $caller, string $caseId): TestResponse
+    protected function showCase(?User $actor, string $caseId): TestResponse
     {
-        if ($caller !== null) {
-            Sanctum::actingAs($caller);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
         }
 
         return $this->getJson('/api/v1/admin/ownership-transfer-cases/'.$caseId);
     }
 
-    protected function anOpenCaseFor(Company $company, ?User $proposed = null): OwnershipTransferCase
+    protected function anOpenCaseFor(Company $company, ?User $newOwner = null): OwnershipTransferCase
     {
-        $factory = OwnershipTransferCase::factory()->forCompany($company);
+        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
 
-        if ($proposed !== null) {
-            $factory = $factory->proposedOwner($proposed);
+        if ($newOwner !== null) {
+            $ownershipTransferCaseFactory = $ownershipTransferCaseFactory->proposedOwner($newOwner);
         }
 
-        return $factory->create();
+        return $ownershipTransferCaseFactory->create();
     }
 
-    protected function aVerifiedCaseFor(Company $company, ?User $proposed = null): OwnershipTransferCase
+    protected function aVerifiedCaseFor(Company $company, ?User $newOwner = null): OwnershipTransferCase
     {
-        $factory = OwnershipTransferCase::factory()->forCompany($company);
+        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
 
-        if ($proposed !== null) {
-            $factory = $factory->proposedOwner($proposed);
+        if ($newOwner !== null) {
+            $ownershipTransferCaseFactory = $ownershipTransferCaseFactory->proposedOwner($newOwner);
         }
 
-        return $factory->verified()->create();
+        return $ownershipTransferCaseFactory->verified()->create();
     }
 
-    protected function aClosedCaseFor(Company $company, OwnershipTransferCaseOutcome $outcome): OwnershipTransferCase
+    protected function aClosedCaseFor(Company $company, OwnershipTransferCaseOutcome $ownershipTransferCaseOutcome): OwnershipTransferCase
     {
-        $factory = OwnershipTransferCase::factory()->forCompany($company);
+        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
 
-        $factory = $outcome === OwnershipTransferCaseOutcome::Executed
-            ? $factory->closedExecuted()
-            : $factory->closedRejected();
+        $ownershipTransferCaseFactory = $ownershipTransferCaseOutcome === OwnershipTransferCaseOutcome::Executed
+            ? $ownershipTransferCaseFactory->closedExecuted()
+            : $ownershipTransferCaseFactory->closedRejected();
 
-        return $factory->create();
+        return $ownershipTransferCaseFactory->create();
     }
 
     /**
@@ -90,16 +90,16 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
      * case and company-attributed (the UC-1-122 detail-read shape), with
      * request-context columns IDENTITY-pinned per the sibling standard.
      */
-    protected function assertCaseReadAudited(OwnershipTransferCase $case, User $actor, TestResponse $response): void
+    protected function assertCaseReadAudited(OwnershipTransferCase $ownershipTransferCase, User $actor, TestResponse $response): void
     {
         $this->assertDatabaseHas('audit_trail', [
             'event_class' => 'OwnershipTransferCaseViewed',
             'subject_type' => 'ownership_transfer_case',
-            'subject_id' => $case->getKey(),
+            'subject_id' => $ownershipTransferCase->getKey(),
             'subject_label' => null,
             'action' => 'case_viewed',
             'description' => 'Platform admin viewed an ownership-transfer case.',
-            'company_id' => $case->company_id,
+            'company_id' => $ownershipTransferCase->company_id,
             'actor_user_id' => $actor->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $actor->name,
@@ -111,20 +111,20 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
      * The read mutated nothing: status, outcome and updated_at untouched.
      */
-    protected function assertCaseUnchanged(OwnershipTransferCase $case): void
+    protected function assertCaseUnchanged(OwnershipTransferCase $ownershipTransferCase): void
     {
-        $fresh = $case->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $fresh);
-        $this->assertSame($case->status, $fresh->status);
-        $this->assertSame($case->closed_outcome, $fresh->closed_outcome);
-        $this->assertEquals($case->updated_at, $fresh->updated_at);
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame($ownershipTransferCase->status, $freshOwnershipTransferCase->status);
+        $this->assertSame($ownershipTransferCase->closed_outcome, $freshOwnershipTransferCase->closed_outcome);
+        $this->assertEquals($ownershipTransferCase->updated_at, $freshOwnershipTransferCase->updated_at);
     }
 
     /**
@@ -173,8 +173,8 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertEquals($expectedMetadata, $entry->metadata);
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertEquals($expectedMetadata, $auditEntry->metadata);
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }
