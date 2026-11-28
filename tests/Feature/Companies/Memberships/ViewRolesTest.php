@@ -42,12 +42,12 @@ class ViewRolesTest extends MembershipsTestCase
     public function when_outsider_lists_roles_then_company_access_denied(): void
     {
         // Given an owner of one company and a second company they never joined
-        $outsider = $this->aCompanyMember(Company::factory()->create(), 'owner');
+        $actor = $this->aCompanyMember(Company::factory()->create(), 'owner');
         $otherCompany = Company::factory()->create();
         $this->aCompanyMember($otherCompany, 'owner');
 
         // When they list the second company's roles
-        $response = $this->viewRoles($outsider, $otherCompany);
+        $response = $this->viewRoles($actor, $otherCompany);
 
         // Then the company context is denied
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);

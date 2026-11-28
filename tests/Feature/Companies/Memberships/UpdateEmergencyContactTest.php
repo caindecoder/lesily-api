@@ -47,15 +47,15 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
     public function when_a_member_updates_another_companys_contact_then_company_access_denied(): void
     {
         // Given the owner of company A and company B, which has its own owner and contact
-        $companyB = Company::factory()->create();
-        $this->anOwnerWithContact($companyB);
+        $otherCompany = Company::factory()->create();
+        $this->anOwnerWithContact($otherCompany);
 
         // When owner A submits a new contact for company B
-        $response = $this->updateEmergencyContact($this->owner, $companyB->getKey(), self::UPDATED_CONTACT);
+        $response = $this->updateEmergencyContact($this->owner, $otherCompany->getKey(), self::UPDATED_CONTACT);
 
         // Then company access is denied and company B's contact is unchanged
         $this->assertCompanyAccessDenied($response);
-        $this->assertContactUnchanged($companyB, self::CONTACT, 0);
+        $this->assertContactUnchanged($otherCompany, self::CONTACT, 0);
     }
 
     #[Test]
@@ -142,15 +142,15 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
     public function when_the_owner_of_two_companies_updates_one_then_the_other_keeps_its_contact(): void
     {
         // Given one owner of company A and company B, both naming Kamala
-        $companyB = Company::factory()->create();
-        $this->enrolAsOwner($companyB, $this->owner, self::CONTACT);
+        $otherCompany = Company::factory()->create();
+        $this->enrolAsOwner($otherCompany, $this->owner, self::CONTACT);
 
         // When the owner sets company B's contact to John
-        $response = $this->updateEmergencyContact($this->owner, $companyB->getKey(), self::UPDATED_CONTACT);
+        $response = $this->updateEmergencyContact($this->owner, $otherCompany->getKey(), self::UPDATED_CONTACT);
 
         // Then company B has John, recorded for B, and company A still has Kamala
         $response->assertOk();
-        $this->assertContactRecorded($companyB, self::UPDATED_CONTACT, 0);
+        $this->assertContactRecorded($otherCompany, self::UPDATED_CONTACT, 0);
         $this->assertContactUnchanged($this->company, self::CONTACT, self::READY_MADE_CONTACT_EVENTS);
     }
 
@@ -274,8 +274,8 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->assertStoredEncrypted($this->company, $this->owner, self::UPDATED_CONTACT);
         $requestId = $response->headers->get('Correlation-Id');
         $this->assertIsString($requestId);
-        $entry = AuditEntry::query()->where('action', AuditAction::EmergencyContactUpdated)->where('request_id', $requestId)->sole();
-        $this->assertEncryptedChanges($entry, $this->changesBetween(self::CONTACT, self::UPDATED_CONTACT));
+        $auditEntry = AuditEntry::query()->where('action', AuditAction::EmergencyContactUpdated)->where('request_id', $requestId)->sole();
+        $this->assertEncryptedChanges($auditEntry, $this->changesBetween(self::CONTACT, self::UPDATED_CONTACT));
         $this->assertEventHoldsNoPlainText($this->company, self::UPDATED_CONTACT, self::READY_MADE_CONTACT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
@@ -321,11 +321,11 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
      */
     protected function assertEventHoldsNoPlainText(Company $company, array $plain, int $eventsBefore): void
     {
-        $events = DB::table('stored_events')
+        $builder = DB::table('stored_events')
             ->where('company_id', $company->getKey())
             ->where('event_class', UserMembershipEmergencyContactSet::class);
-        $this->assertSame($eventsBefore + 1, $events->count());
-        $stored = $events->orderByDesc('id')->value('event_properties');
+        $this->assertSame($eventsBefore + 1, $builder->count());
+        $stored = $builder->orderByDesc('id')->value('event_properties');
 
         $this->assertIsString($stored);
         $this->assertCount(4, $plain);
@@ -345,11 +345,11 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
     {
         $owner = $company->owner();
         $this->assertInstanceOf(User::class, $owner);
-        $events = LesilyStoredEvent::query()
+        $eloquentStoredEvents = LesilyStoredEvent::query()
             ->whereForCompany($company->getKey())
             ->where('event_class', UserMembershipEmergencyContactSet::class);
-        $this->assertSame($eventsBefore + 1, $events->count());
-        $payload = $events->latest('id')->firstOrFail()->event_properties;
+        $this->assertSame($eventsBefore + 1, $eloquentStoredEvents->count());
+        $payload = $eloquentStoredEvents->latest('id')->firstOrFail()->event_properties;
 
         $keys = array_keys($payload);
         sort($keys);

@@ -87,10 +87,10 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     public function when_the_target_is_not_a_member_of_the_company_then_the_transfer_is_refused(): void
     {
         // Given
-        $outsider = User::factory()->create();
+        $newOwner = User::factory()->create();
 
         // When
-        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $outsider->getKey()]);
+        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $newOwner->getKey()]);
 
         // Then
         $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::TargetNotMember);
@@ -118,11 +118,11 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     public function when_the_target_membership_was_removed_then_the_transfer_is_refused(): void
     {
         // Given
-        $removed = User::factory()->create();
-        $this->aRemovedMembership($this->company, $removed);
+        $newOwner = User::factory()->create();
+        $this->aRemovedMembership($this->company, $newOwner);
 
         // When
-        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $removed->getKey()]);
+        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $newOwner->getKey()]);
 
         // Then — a soft-deleted pivot is not membership; the locked lookup's
         // live scope decides (the projector's withTrashed is replay-only)
@@ -149,15 +149,15 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         // Given — the split-brain a concurrent transfer commit leaves: the column
         // no longer names the actor while their pivot still reads owner, so the
         // permission gate passes and the request reaches the in-tx guard (P9).
-        $usurper = User::factory()->create();
-        $this->company->update(['owner_id' => $usurper->getKey()]);
+        $otherUser = User::factory()->create();
+        $this->company->update(['owner_id' => $otherUser->getKey()]);
 
         // When
         $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $this->member->getKey()]);
 
         // Then
         $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
-        $this->assertNothingTransferred($this->company, $usurper);
+        $this->assertNothingTransferred($this->company, $otherUser);
     }
 
     #[Test]
@@ -199,7 +199,7 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     public function when_the_transfer_hits_lock_contention_then_it_is_refused_as_a_conflict(
         array $failure,
         int $expectedStatus,
-        ApiErrorCode $expected,
+        ApiErrorCode $apiErrorCode,
     ): void {
         // Given — a write inside the locked transaction that dies the way the
         // driver reports it (a REAL two-connection deadlock stays out per P9)
@@ -212,7 +212,7 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         // through (render only — a detector-matched deadlock skips the
         // client-side rollback a real one gets server-side; the
         // projector-failure row is the atomicity net)
-        $this->assertRefusedWith($response, $expectedStatus, $expected);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -221,15 +221,15 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         // Given — the target user is minted BEFORE the owner: uuid7 ids are
         // time-ordered, so ascending id order is the REVERSE of the interactor's
         // [owner, target] argument order and only a real sort can produce it
-        $target = User::factory()->create();
+        $newOwner = User::factory()->create();
         $owner = User::factory()->create();
         $company = $this->createFreeCompanyFor($owner);
-        $this->attachMember($company, $target, $this->seededRole('employee'));
-        $expectedOrder = collect([$owner->getKey(), $target->getKey()])->sort()->values()->all();
+        $this->attachMember($company, $newOwner, $this->seededRole('employee'));
+        $expectedOrder = collect([$owner->getKey(), $newOwner->getKey()])->sort()->values()->all();
 
         // When
-        $capture = $this->recordedQueriesDuring(function () use ($owner, $company, $target): void {
-            $this->transferOwnership($owner, $company, ['newOwnerUserId' => $target->getKey()])->assertOk();
+        $capture = $this->recordedQueriesDuring(function () use ($owner, $company, $newOwner): void {
+            $this->transferOwnership($owner, $company, ['newOwnerUserId' => $newOwner->getKey()])->assertOk();
         });
 
         // Then
@@ -261,17 +261,17 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     public function when_the_owner_transfers_ownership_then_both_role_changes_are_audited(): void
     {
         // Given Olive, the owner, an HR officer to hand over to, and a known device
-        [$target] = $this->aMembership($this->company, 'hr_officer');
+        [$newOwner] = $this->aMembership($this->company, 'hr_officer');
         Queue::fake();
         $this->fromADevice();
 
         // When Olive transfers ownership to the HR officer
-        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $target->getKey()]);
+        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $newOwner->getKey()]);
 
         // Then both role moves are audited — Olive owner to admin, the HR officer to owner — by Olive as owner
         $response->assertOk();
         $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $this->owner), 'owner');
-        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $target), 'hr_officer');
+        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $newOwner), 'hr_officer');
         $this->assertSame(2, AuditEntry::query()->where('action', AuditAction::RoleChanged)->count());
         $this->assertEveryRowActedBy(AuditAction::RoleChanged, $this->owner, 'owner');
     }
@@ -280,8 +280,8 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     public function when_the_outgoing_owner_owns_other_companies_then_those_are_untouched(): void
     {
         // Given Contoso's owner also owns Acme
-        $acme = Company::factory()->ownedBy($this->owner)->create();
-        $this->attachMember($acme, $this->owner, $this->seededRole('owner'));
+        $otherCompany = Company::factory()->ownedBy($this->owner)->create();
+        $this->attachMember($otherCompany, $this->owner, $this->seededRole('owner'));
 
         // When
         $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $this->member->getKey()]);
@@ -289,8 +289,8 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         // Then
         $response->assertOk();
         $this->assertOwnershipMoved($this->company, $this->owner, $this->member);
-        $this->assertNothingTransferred($acme, $this->owner);
-        $this->assertSame($this->seededRole('owner')->getKey(), $this->pivotOf($acme, $this->owner)->role_id);
+        $this->assertNothingTransferred($otherCompany, $this->owner);
+        $this->assertSame($this->seededRole('owner')->getKey(), $this->pivotOf($otherCompany, $this->owner)->role_id);
     }
 
     #[Test]
@@ -308,8 +308,8 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->runQueuedHandlersFor(CompanyOwnershipTransferred::class);
         Mail::assertQueued(
             SystemNotificationMail::class,
-            fn (SystemNotificationMail $mail): bool => $mail->type === NotificationType::OwnershipReceived
-                && $mail->hasTo($this->member->email),
+            fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->type === NotificationType::OwnershipReceived
+                && $systemNotificationMail->hasTo($this->member->email),
         );
     }
 
@@ -346,11 +346,11 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
 
     /**
      * A refused transfer changed nothing: companies.owner_id still names
-     * $expectedOwner and this company's aggregate recorded no transfer event.
+     * $owner and this company's aggregate recorded no transfer event.
      */
-    protected function assertNothingTransferred(Company $company, User $expectedOwner): void
+    protected function assertNothingTransferred(Company $company, User $owner): void
     {
-        $this->assertSame($expectedOwner->getKey(), $company->fresh()?->owner_id);
+        $this->assertSame($owner->getKey(), $company->fresh()?->owner_id);
         $this->assertSame(0, LesilyStoredEvent::query()
             ->where('event_class', CompanyOwnershipTransferred::class)
             ->where('aggregate_uuid', $company->getKey())
@@ -422,18 +422,18 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     }
 
     /**
-     * The dual representation moved together: companies.owner_id names $to,
-     * $to's pivot role is owner, and $from remains a LIVE admin — demoted,
+     * The dual representation moved together: companies.owner_id names $newOwner,
+     * $newOwner's pivot role is owner, and $owner remains a LIVE admin — demoted,
      * never roleless, never removed (UC-1-028 postconditions).
      */
-    protected function assertOwnershipMoved(Company $company, User $from, User $to): void
+    protected function assertOwnershipMoved(Company $company, User $owner, User $newOwner): void
     {
-        $this->assertSame($to->getKey(), $company->fresh()?->owner_id);
-        $this->assertSame($this->seededRole('owner')->getKey(), $this->pivotOf($company, $to)->role_id);
+        $this->assertSame($newOwner->getKey(), $company->fresh()?->owner_id);
+        $this->assertSame($this->seededRole('owner')->getKey(), $this->pivotOf($company, $newOwner)->role_id);
 
-        $outgoing = $this->pivotOf($company, $from);
-        $this->assertSame($this->seededRole('admin')->getKey(), $outgoing->role_id);
-        $this->assertNull($outgoing->deleted_at);
+        $companyUser = $this->pivotOf($company, $owner);
+        $this->assertSame($this->seededRole('admin')->getKey(), $companyUser->role_id);
+        $this->assertNull($companyUser->deleted_at);
     }
 
     /**
@@ -441,14 +441,14 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
      * stream with the payload verbatim — source self_service, no case (amendment
      * R: a direct read-model write must fail this assertion).
      */
-    protected function assertTransferRecorded(Company $company, User $from, User $to): void
+    protected function assertTransferRecorded(Company $company, User $owner, User $newOwner): void
     {
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', CompanyOwnershipTransferred::class)
             ->where('aggregate_uuid', $company->getKey())
-            ->where('event_properties->previousOwnerUserId', $from->getKey())
-            ->where('event_properties->newOwnerUserId', $to->getKey())
-            ->where('event_properties->transferredBy', $from->getKey())
+            ->where('event_properties->previousOwnerUserId', $owner->getKey())
+            ->where('event_properties->newOwnerUserId', $newOwner->getKey())
+            ->where('event_properties->transferredBy', $owner->getKey())
             ->where('event_properties->source', 'self_service')
             ->whereNull('event_properties->caseId')
             ->where('meta_data->company_id', $company->getKey())
@@ -457,19 +457,19 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
 
     /**
      * Exactly the new owner learned about the transfer (D4 absence-as-behavior,
-     * per recipient): one ownership_received in-app row for $to carrying the
-     * company name, the queued mail leg addressed to $to, and NOTHING for $from
+     * per recipient): one ownership_received in-app row for $newOwner carrying the
+     * company name, the queued mail leg addressed to $newOwner, and NOTHING for $owner
      * — they performed the action.
      */
-    protected function assertOnlyNewOwnerNotified(Company $company, User $to, User $from): void
+    protected function assertOnlyNewOwnerNotified(Company $company, User $newOwner, User $owner): void
     {
         $this->assertDatabaseHas('notifications', [
-            'notifiable_id' => $to->getKey(),
+            'notifiable_id' => $newOwner->getKey(),
             'company_id' => $company->getKey(),
             'data->notification_type' => 'ownership_received',
             'data->company_name' => $company->name,
         ]);
-        $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $from->getKey())->count());
-        Mail::assertQueued(SystemNotificationMail::class, fn (SystemNotificationMail $mail): bool => $mail->hasTo($to->email));
+        $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $owner->getKey())->count());
+        Mail::assertQueued(SystemNotificationMail::class, fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->hasTo($newOwner->email));
     }
 }

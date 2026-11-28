@@ -76,17 +76,17 @@ class RevokeInvitationTest extends MembershipsTestCase
     public function when_invitation_belongs_to_another_company_then_revoke_hidden(): void
     {
         // Given
-        $companyB = Company::factory()->create();
-        $adminB = $this->aCompanyMember($companyB, 'admin');
-        $this->aPendingInvitation($companyB, $adminB, 'invitee@contoso.lk');
-        $invitationB = $this->theInvitation($companyB, 'invitee@contoso.lk');
+        $otherCompany = Company::factory()->create();
+        $inviter = $this->aCompanyMember($otherCompany, 'admin');
+        $this->aPendingInvitation($otherCompany, $inviter, 'invitee@contoso.lk');
+        $invitation = $this->theInvitation($otherCompany, 'invitee@contoso.lk');
 
         // When
-        $response = $this->revokeInvitation($this->admin, $this->company, $invitationB->getKey());
+        $response = $this->revokeInvitation($this->admin, $this->company, $invitation->getKey());
 
         // Then
         $this->assertRefusedWith($response, Response::HTTP_NOT_FOUND, ApiErrorCode::ResourceNotFound);
-        $this->assertInvitationNotRevoked($companyB, 'invitee@contoso.lk');
+        $this->assertInvitationNotRevoked($otherCompany, 'invitee@contoso.lk');
     }
 
     #[Test]

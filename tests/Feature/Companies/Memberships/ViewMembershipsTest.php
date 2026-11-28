@@ -49,11 +49,11 @@ class ViewMembershipsTest extends MembershipsTestCase
     public function when_actor_has_no_membership_in_context_company_then_company_access_is_denied(): void
     {
         // Given a member of one company and a second company they never joined
-        $companyB = Company::factory()->create();
-        $this->attachMember($companyB, User::factory()->create(), $this->seededRole('owner'));
+        $otherCompany = Company::factory()->create();
+        $this->attachMember($otherCompany, User::factory()->create(), $this->seededRole('owner'));
 
         // When they request the second company's roster
-        $response = $this->viewMemberships($this->owner, $companyB);
+        $response = $this->viewMemberships($this->owner, $otherCompany);
 
         // Then the company context is denied (AuthorizeCompany membership check —
         // an unknown company id 404s via the resolver instead; built #03 contract)
@@ -153,8 +153,8 @@ class ViewMembershipsTest extends MembershipsTestCase
     public function when_member_is_soft_deleted_then_absent_from_roster(): void
     {
         // Given a company whose fourth member was removed (soft-deleted pivot, D5)
-        $removed = User::factory()->create();
-        $this->aRemovedMembership($this->company, $removed);
+        $otherUser = User::factory()->create();
+        $this->aRemovedMembership($this->company, $otherUser);
 
         // When the owner requests the roster
         $response = $this->viewMemberships($this->owner, $this->company);
@@ -168,11 +168,11 @@ class ViewMembershipsTest extends MembershipsTestCase
     {
         // Given a user in companies A and B — staged in B's context so a
         // first-company resolution bug is observable — with an A-only member
-        $companyB = Company::factory()->onPlan(BillingPlan::Pro)->create();
-        $this->attachMember($companyB, $this->owner, $this->seededRole('admin'));
+        $otherCompany = Company::factory()->onPlan(BillingPlan::Pro)->create();
+        $this->attachMember($otherCompany, $this->owner, $this->seededRole('admin'));
 
         // When they request company B's roster
-        $response = $this->viewMemberships($this->owner, $companyB);
+        $response = $this->viewMemberships($this->owner, $otherCompany);
 
         // Then only company B's membership is listed — nothing leaks from A
         $this->assertRosterUserIds($response, [$this->owner->getKey()]);
@@ -202,7 +202,7 @@ class ViewMembershipsTest extends MembershipsTestCase
 
         // When the filter is built at the DTO seam (the roster echo path builds
         // exactly this shape in production — EloquentCompanyUserRepository::findById)
-        $filters = ListMembershipsCommand::validateAndCreate([]);
+        $listMembershipsCommand = ListMembershipsCommand::validateAndCreate([]);
 
         // Then it constructs with every property at its null default — the
         // filled guard must never fire on an absent key
@@ -213,24 +213,23 @@ class ViewMembershipsTest extends MembershipsTestCase
             'sort' => null,
             'page' => null,
             'perPage' => null,
-        ], $filters->toArray());
+        ], $listMembershipsCommand->toArray());
     }
 
     #[Test]
     public function when_search_term_contains_a_like_wildcard_then_it_matches_literally(): void
     {
-        // Given two members whose emails differ exactly where the term has a
-        // literal underscore (an unescaped LIKE `_` would match both)
-        $underscored = User::factory()->named('Sam One')->withEmail('sam_one@octane.lk')->create();
-        $lookalike = User::factory()->named('Samsone Perera')->withEmail('samsone@octane.lk')->create();
-        $this->attachMember($this->company, $underscored, $this->seededRole('employee'));
-        $this->attachMember($this->company, $lookalike, $this->seededRole('employee'));
+        // Given the member named Sam One (sam_one@octane.lk) and the admin named
+        // Samsone Perera (samsone@octane.lk), whose emails differ exactly where the
+        // term has a literal underscore (an unescaped LIKE `_` would match both)
+        $this->member->update(['name' => 'Sam One', 'email' => 'sam_one@octane.lk']);
+        $this->admin->update(['name' => 'Samsone Perera', 'email' => 'samsone@octane.lk']);
 
         // When the owner searches with the literal-underscore term
         $response = $this->viewMemberships($this->owner, $this->company, ['search' => 'sam_one']);
 
         // Then only the literal match is listed — wildcards in user input are inert
-        $this->assertRosterUserIds($response, [$underscored->getKey()]);
+        $this->assertRosterUserIds($response, [$this->member->getKey()]);
     }
 
     #[Test]
@@ -249,10 +248,10 @@ class ViewMembershipsTest extends MembershipsTestCase
     public function when_other_company_has_pending_invitations_then_not_in_roster(): void
     {
         // Given company A's owner and a pending invitation in company B only
-        $companyB = Company::factory()->create();
-        $ownerB = User::factory()->create();
-        $this->attachMember($companyB, $ownerB, $this->seededRole('owner'));
-        $this->aPendingInvitation($companyB, $ownerB, 'kasun@contoso.lk');
+        $otherCompany = Company::factory()->create();
+        $inviter = User::factory()->create();
+        $this->attachMember($otherCompany, $inviter, $this->seededRole('owner'));
+        $this->aPendingInvitation($otherCompany, $inviter, 'kasun@contoso.lk');
 
         // When A's owner requests A's roster
         $response = $this->viewMemberships($this->owner, $this->company);
@@ -304,19 +303,17 @@ class ViewMembershipsTest extends MembershipsTestCase
     #[Test]
     public function when_filtered_by_role_then_only_matching_members_listed(): void
     {
-        // Given Contoso's three members plus two HR officers and another employee
-        $saman = User::factory()->named('Saman Perera')->create();
-        $ravi = User::factory()->named('Ravi Silva')->create();
-        $employee = User::factory()->create();
-        $this->attachMember($this->company, $saman, $this->seededRole('hr_officer'));
-        $this->attachMember($this->company, $ravi, $this->seededRole('hr_officer'));
-        $this->attachMember($this->company, $employee, $this->seededRole('employee'));
+        // Given Contoso's member made an HR officer, and one more HR officer
+        // beside the owner and the admin
+        $this->company->users()->updateExistingPivot($this->member->getKey(), ['role_id' => $this->seededRole('hr_officer')->getKey()]);
+        $otherUser = User::factory()->create();
+        $this->attachMember($this->company, $otherUser, $this->seededRole('hr_officer'));
 
         // When the owner filters the roster by the hr_officer role
         $response = $this->viewMemberships($this->owner, $this->company, ['role' => 'hr_officer']);
 
-        // Then only the HR officer memberships are listed
-        $this->assertRosterUserIds($response, [$saman->getKey(), $ravi->getKey()]);
+        // Then only the two HR officer memberships are listed
+        $this->assertRosterUserIds($response, [$this->member->getKey(), $otherUser->getKey()]);
     }
 
     #[Test]
@@ -392,17 +389,16 @@ class ViewMembershipsTest extends MembershipsTestCase
     #[DataProvider('provideSearchTerms')]
     public function when_searched_then_matching_members_listed(string $term): void
     {
-        // Given a roster of deterministic identities with one distinct member
-        $alice = User::factory()->named('Alice Gunawardena')->withEmail('alice@octane.lk')->create();
-        $nuwan = User::factory()->named('Nuwan Jayasuriya')->withEmail('nuwan@octane.lk')->create();
-        $this->attachMember($this->company, $alice, $this->seededRole('employee'));
-        $this->attachMember($this->company, $nuwan, $this->seededRole('employee'));
+        // Given the member named Alice Gunawardena (alice@octane.lk) and the admin
+        // named Nuwan Jayasuriya (nuwan@octane.lk), so that one member is distinct
+        $this->member->update(['name' => 'Alice Gunawardena', 'email' => 'alice@octane.lk']);
+        $this->admin->update(['name' => 'Nuwan Jayasuriya', 'email' => 'nuwan@octane.lk']);
 
         // When the owner searches the roster
         $response = $this->viewMemberships($this->owner, $this->company, ['search' => $term]);
 
         // Then only the matching membership is listed
-        $this->assertRosterUserIds($response, [$alice->getKey()]);
+        $this->assertRosterUserIds($response, [$this->member->getKey()]);
     }
 
     /**
@@ -530,8 +526,8 @@ class ViewMembershipsTest extends MembershipsTestCase
     public function when_filtered_by_role_then_invited_rows_with_that_role_listed(): void
     {
         // Given an owner, an hr_officer member, and a pending AUDITOR invitation
-        $hr = User::factory()->create();
-        $this->attachMember($this->company, $hr, $this->seededRole('hr_officer'));
+        $member = User::factory()->create();
+        $this->attachMember($this->company, $member, $this->seededRole('hr_officer'));
         $this->invite($this->owner, $this->company, ['email' => 'kasun@contoso.lk', 'roleCode' => 'auditor'])->assertCreated();
 
         // When the owner filters the roster by the AUDITOR role
