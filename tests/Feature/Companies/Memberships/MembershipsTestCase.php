@@ -965,7 +965,8 @@ abstract class MembershipsTestCase extends CompaniesTestCase
     protected function assertAutoLoggedIn(TestResponse $response, Company $company): void
     {
         $token = $response->json('data.token');
-        $this->assertIsString($token, 'The accept response must carry a session token.');
+        $this->assertIsString($token);
+        $this->assertNotSame('', $token, 'The accept response must carry a session token.');
 
         Auth::forgetGuards();
 

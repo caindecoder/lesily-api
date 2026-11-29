@@ -409,7 +409,9 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
     {
         $replayResponse->assertCreated();
         $replayResponse->assertHeader('Idempotency-Replayed', 'true');
-        $replayResponse->assertHeader('Content-Type', $firstResponse->headers->get('Content-Type'));
+        $contentType = $firstResponse->headers->get('Content-Type');
+        $this->assertIsString($contentType);
+        $replayResponse->assertHeader('Content-Type', $contentType);
         $firstId = $firstResponse->json('id');
         $this->assertIsString($firstId);
         $this->assertSame($firstId, $replayResponse->json('id'));

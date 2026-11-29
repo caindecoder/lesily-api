@@ -283,7 +283,8 @@ class VerifyTwoFactorTest extends AuthTestCase
     {
         $response->assertOk();
         $token = $response->json('data.token');
-        $this->assertIsString($token, 'A completed 2FA verify must issue a session token.');
+        $this->assertIsString($token);
+        $this->assertNotSame('', $token, 'A completed 2FA verify must issue a session token.');
         $this->assertNull(app(LoginChallengeStore::class)->find($challengeId), 'A verified challenge must be consumed.');
 
         // forgetGuards so the probe re-resolves the new token from scratch — the

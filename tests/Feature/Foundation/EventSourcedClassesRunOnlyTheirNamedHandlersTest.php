@@ -12,7 +12,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Spatie\EventSourcing\StoredEvents\ShouldBeStored;
 use Spatie\EventSourcing\AggregateRoots\AggregateRoot;
 use Spatie\EventSourcing\EventHandlers\Reactors\Reactor;
+use Spatie\EventSourcing\AggregateRoots\AggregatePartial;
 use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
+use Spatie\EventSourcing\EventHandlers\Projectors\EventQuery;
 
 /**
  * The event library hands a stored event to every public or protected method that
@@ -77,6 +79,20 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
         $this->assertGreaterThanOrEqual(self::EVENTS_AT_LEAST, count($events));
         $this->assertGreaterThanOrEqual(self::HANDLERS_AT_LEAST, count(array_filter($methods)));
         $this->assertSame([], array_keys(array_filter($methods, fn (bool $isNamedHandler): bool => ! $isNamedHandler)));
+        $this->assertSame([], $this->eventReceiversOutsideTheWalk(), 'An aggregate partial or an event query receives events too: widen this walk before adding one.');
+    }
+
+    /**
+     * The library's two other event receivers, which this walk does not read; none exists yet.
+     *
+     * @return list<class-string>
+     */
+    protected function eventReceiversOutsideTheWalk(): array
+    {
+        return array_values(array_filter(
+            $this->appClasses(),
+            fn (string $class): bool => is_subclass_of($class, AggregatePartial::class) || is_subclass_of($class, EventQuery::class),
+        ));
     }
 
     /**
