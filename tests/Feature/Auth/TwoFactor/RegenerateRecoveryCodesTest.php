@@ -134,13 +134,13 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
         Sanctum::actingAs($user);
 
         // When they regenerate their recovery codes
-        /** @var list<string> $newCodes */
-        $newCodes = $this->postJson('/api/v1/auth/2fa/recovery-codes', ['password' => self::LOGIN_PASSWORD])
-            ->assertOk()
-            ->json('data.recovery_codes');
+        $response = $this->postJson('/api/v1/auth/2fa/recovery-codes', ['password' => self::LOGIN_PASSWORD]);
 
         // Then the old code no longer authenticates at verify, but a new one does (rotation end-to-end)
-        $this->assertOldCodeRejectedAndNewAccepted('OLD-CODE', $newCodes[0], $user);
+        $response->assertOk();
+        $newCode = $response->json('data.recovery_codes.0');
+        $this->assertIsString($newCode);
+        $this->assertOldCodeRejectedAndNewAccepted('OLD-CODE', $newCode, $user);
     }
 
     #[Test]
@@ -182,8 +182,8 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
     protected function assertCodesRotated(TestResponse $response, User $user, string $secretBefore): void
     {
         $response->assertOk();
-        /** @var list<string> $returned */
         $returned = $response->json('data.recovery_codes');
+        $this->assertIsArray($returned);
         $user = User::query()->whereKey($user->getKey())->firstOrFail();
         $stored = $user->two_factor_recovery_codes ?? [];
 

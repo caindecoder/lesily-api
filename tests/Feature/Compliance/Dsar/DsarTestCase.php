@@ -398,8 +398,8 @@ abstract class DsarTestCase extends TestCase
     protected function assertListedRowShows(TestResponse $response, DsarRequestRecord $dsarRequest, bool $downloadAvailable): void
     {
         $response->assertOk();
-        /** @var list<array<string, mixed>> $rows */
         $rows = $response->json('data');
+        $this->assertIsArray($rows);
         $this->assertSame($this->expectedRow($dsarRequest, $downloadAvailable), collect($rows)->firstWhere('id', $dsarRequest->getKey()));
     }
 
@@ -831,7 +831,7 @@ abstract class DsarTestCase extends TestCase
      */
     protected function assertWithdrawalAudited(TestResponse $response, User $subject, User $actor): void
     {
-        $dsarRequest = $this->dsarRequestIn($response);
+        $dsarRequest = $this->requestFrom($response);
         $storedEventId = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $dsarRequest->getKey())
             ->where('event_class', DsarRequestCancelled::class)
@@ -893,7 +893,7 @@ abstract class DsarTestCase extends TestCase
     protected function assertDsarRequestRecorded(TestResponse $response, User $subject, User $requester): void
     {
         $response->assertCreated();
-        $dsarRequest = $this->dsarRequestIn($response);
+        $dsarRequest = $this->requestFrom($response);
         $response->assertJsonPath('data', [
             'id' => $dsarRequest->getKey(),
             'status' => 'in_progress',
@@ -927,7 +927,7 @@ abstract class DsarTestCase extends TestCase
      */
     protected function assertDsarRequestAudited(TestResponse $response, User $subject, User $requester): void
     {
-        $dsarRequest = $this->dsarRequestIn($response);
+        $dsarRequest = $this->requestFrom($response);
         $storedEventId = LesilyStoredEvent::query()->where('aggregate_uuid', $dsarRequest->getKey())->sole()->getKey();
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
@@ -948,14 +948,6 @@ abstract class DsarTestCase extends TestCase
             'ip_address' => '127.0.0.1',
             'user_agent' => 'Symfony',
         ]);
-    }
-
-    protected function dsarRequestIn(TestResponse $response): DsarRequestRecord
-    {
-        $requestId = $response->json('data.id');
-        $this->assertIsString($requestId);
-
-        return DsarRequestRecord::query()->findOrFail($requestId);
     }
 
     protected function roleCodeOf(User $member, string $companyId): string
@@ -1795,7 +1787,10 @@ abstract class DsarTestCase extends TestCase
      */
     protected function requestFrom(TestResponse $response): DsarRequestRecord
     {
-        return DsarRequestRecord::query()->findOrFail((string) $response->json('data.id'));
+        $requestId = $response->json('data.id');
+        $this->assertIsString($requestId);
+
+        return DsarRequestRecord::query()->findOrFail($requestId);
     }
 
     protected function exportPathOf(DsarRequestRecord $dsarRequest): string

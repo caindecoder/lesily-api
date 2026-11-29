@@ -133,8 +133,8 @@ class ViewProfileTest extends AuthTestCase
     {
         $response->assertOk();
 
-        /** @var array<string, mixed> $data */
         $data = $response->json('data');
+        $this->assertIsArray($data);
         $this->assertArrayHasKey($field, $data);
         $this->assertSame($expected, $data[$field]);
     }

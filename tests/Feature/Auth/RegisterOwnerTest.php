@@ -485,8 +485,8 @@ class RegisterOwnerTest extends AuthTestCase
     {
         // Given a freshly registered owner and the token + company from the response
         $registrationResponse = $this->postJson('/api/v1/auth/register', $this->validRegistrationPayload());
-        $token = $registrationResponse->json('data.token');
-        $companyId = $registrationResponse->json('data.company.id');
+        $token = $this->issuedTokenFrom($registrationResponse);
+        $companyId = $this->companyIdFrom($registrationResponse);
 
         // When the token is used against a company-scoped route
         $response = $this->withHeader('Authorization', "Bearer {$token}")

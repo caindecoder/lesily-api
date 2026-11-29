@@ -296,6 +296,7 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
         // Then the admin sees the same one notice the owner sees
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
+        $this->assertIsArray($ownersList);
         $this->assertSame($ownersList, $response->json('data'));
     }
 

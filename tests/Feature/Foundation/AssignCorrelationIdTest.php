@@ -112,6 +112,7 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $response->assertOk();
 
         $mintedId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($mintedId);
         $this->assertTrue(Str::isUuid($mintedId), 'Correlation-Id is not a valid UUID.');
         $this->assertSame('7', $mintedId[14], 'Correlation-Id is not a UUIDv7.');
         $response->assertJsonPath('downstream_correlation_id', $mintedId);

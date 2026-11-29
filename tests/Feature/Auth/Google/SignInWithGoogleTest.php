@@ -543,7 +543,10 @@ class SignInWithGoogleTest extends AuthTestCase
 
     protected function aGoogleChallenge(): string
     {
-        return (string) $this->signInWithGoogle()->json('data.challenge_id');
+        $challengeId = $this->signInWithGoogle()->json('data.challenge_id');
+        $this->assertIsString($challengeId);
+
+        return $challengeId;
     }
 
     protected function aTwoFactorUnlinkedStarterUser(): User

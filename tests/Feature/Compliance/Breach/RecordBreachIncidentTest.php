@@ -186,7 +186,9 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
             $this->contosoCompany->getKey() => [['pii'], 40],
             $this->otherCompany->getKey() => [['payroll', 'banking'], 7],
         ]);
-        $shown = array_column($response->json('data.companies'), null, 'company_id');
+        $companies = $response->json('data.companies');
+        $this->assertIsArray($companies);
+        $shown = array_column($companies, null, 'company_id');
         $this->assertSame(
             [[['pii'], 40], [['payroll', 'banking'], 7]],
             [

@@ -122,7 +122,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         // Then the case is open with no incoming owner and the audit row is present
         $this->assertCaseOpened($response, ['new_owner_user_id' => null]);
-        $this->assertCaseOpenAudited($this->platformAdmin, (string) $response->json('data.id'), $response);
+        $this->assertCaseOpenAudited($this->platformAdmin, $response);
     }
 
     #[Test]
@@ -134,7 +134,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         // Then the case is open with no incoming owner and the audit row is present
         $this->assertCaseOpened($response, ['new_owner_user_id' => null]);
-        $this->assertCaseOpenAudited($this->platformAdmin, (string) $response->json('data.id'), $response);
+        $this->assertCaseOpenAudited($this->platformAdmin, $response);
     }
 
     #[Test]
@@ -149,7 +149,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         // Then the case is on the record, exactly one audit row names the
         // platform admin, and nothing about the company changed
         $this->assertCaseOpened($response, ['new_owner_user_id' => $this->member->getKey()]);
-        $this->assertCaseOpenAudited($this->platformAdmin, (string) $response->json('data.id'), $response);
+        $this->assertCaseOpenAudited($this->platformAdmin, $response);
         $this->assertCompanyUntouched($this->company, $this->member);
     }
 
@@ -242,8 +242,10 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * loopback, request_id = the very Correlation-Id the response carries) —
      * presence-only asserts could not catch the interactor threading nulls.
      */
-    protected function assertCaseOpenAudited(User $actor, string $caseId, TestResponse $response): void
+    protected function assertCaseOpenAudited(User $actor, TestResponse $response): void
     {
+        $caseId = $response->json('data.id');
+        $this->assertIsString($caseId);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
             'event_class' => 'OwnershipTransferCaseOpened',
@@ -276,8 +278,10 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     protected function assertExpectedOwnerRecorded(TestResponse $response, Company $company): void
     {
         $response->assertCreated();
+        $caseId = $response->json('data.id');
+        $this->assertIsString($caseId);
         $this->assertDatabaseHas('ownership_transfer_cases', [
-            'id' => $response->json('data.id'),
+            'id' => $caseId,
             'expected_owner_user_id' => $company->owner_id,
         ]);
     }

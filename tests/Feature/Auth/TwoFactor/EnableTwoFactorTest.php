@@ -185,13 +185,14 @@ class EnableTwoFactorTest extends AuthTestCase
         // Given (a Pro member who started enrollment and returns just inside the window)
         $this->putOnPlan($this->company, BillingPlan::Pro);
         $this->fakeTotpVerifier(verifies: true);
-        $stagedSecret = (string) $this->enable($this->member, $this->company)->json('data.secret');
+        $stagedSecret = $this->enable($this->member, $this->company)->json('data.secret');
         $this->travel(9 * 60 + 30)->seconds();
 
         // When they confirm with a valid code
         $response = $this->confirm($this->member, $this->company, '123456');
 
         // Then 2FA is enabled from the still-staged secret
+        $this->assertIsString($stagedSecret);
         $this->assertTwoFactorEnabled($response, $this->member, $stagedSecret);
     }
 
@@ -205,9 +206,11 @@ class EnableTwoFactorTest extends AuthTestCase
         $expectedCodes = $this->recoveryCodeDrawsRepeatingTheFirst();
 
         // When they confirm with a valid code
-        $codes = $this->confirm($this->member, $this->company, '123456')->json('data.recovery_codes');
+        $response = $this->confirm($this->member, $this->company, '123456');
 
         // Then the repeat is replaced by the next draw and ten distinct codes come back, in the order drawn
+        $codes = $response->json('data.recovery_codes');
+        $this->assertIsArray($codes);
         $this->assertSame($expectedCodes, $codes);
     }
 
@@ -234,10 +237,11 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->enable($this->member, $this->company);
 
         // When they confirm with a valid code
-        /** @var list<string> $codes */
-        $codes = $this->confirm($this->member, $this->company, '123456')->json('data.recovery_codes');
+        $response = $this->confirm($this->member, $this->company, '123456');
 
         // Then exactly 10 distinct codes are returned, stored hashed (never plaintext)
+        $codes = $response->json('data.recovery_codes');
+        $this->assertIsList($codes);
         $this->assertRecoveryCodesHashed($this->member, $codes);
     }
 
@@ -247,12 +251,13 @@ class EnableTwoFactorTest extends AuthTestCase
         // Given (a Pro member completing enrollment)
         $this->putOnPlan($this->company, BillingPlan::Pro);
         $this->fakeTotpVerifier(verifies: true);
-        $stagedSecret = (string) $this->enable($this->member, $this->company)->json('data.secret');
+        $stagedSecret = $this->enable($this->member, $this->company)->json('data.secret');
 
         // When they confirm
         $this->confirm($this->member, $this->company, '123456');
 
         // Then the recorded User2FAEnabled marker holds only non-secret metadata (Design-Y)
+        $this->assertIsString($stagedSecret);
         $this->assertEnableMarkerCarriesNoSecret($stagedSecret);
     }
 
@@ -262,12 +267,13 @@ class EnableTwoFactorTest extends AuthTestCase
         // Given (a Pro member mid-enrollment whose authenticator code verifies)
         $this->putOnPlan($this->company, BillingPlan::Pro);
         $this->fakeTotpVerifier(verifies: true);
-        $stagedSecret = (string) $this->enable($this->member, $this->company)->json('data.secret');
+        $stagedSecret = $this->enable($this->member, $this->company)->json('data.secret');
 
         // When they confirm with a valid code
         $response = $this->confirm($this->member, $this->company, '123456');
 
         // Then 2FA is enabled and the secret is stored encrypted
+        $this->assertIsString($stagedSecret);
         $this->assertTwoFactorEnabled($response, $this->member, $stagedSecret);
     }
 
@@ -348,9 +354,11 @@ class EnableTwoFactorTest extends AuthTestCase
     protected function assertProvisioningReturnedWithoutPersisting(TestResponse $response, User $user): void
     {
         $response->assertOk();
-        $secret = (string) $response->json('data.secret');
-        $uri = (string) $response->json('data.otpauth_uri');
-        $this->assertNotEmpty($secret, 'Enrollment must return a TOTP secret to provision the authenticator.');
+        $secret = $response->json('data.secret');
+        $this->assertIsString($secret);
+        $uri = $response->json('data.otpauth_uri');
+        $this->assertIsString($uri);
+        $this->assertNotSame('', $secret, 'Enrollment must return a TOTP secret to provision the authenticator.');
         $this->assertStringStartsWith('otpauth://', $uri);
         $this->assertStringContainsString($secret, $uri);
         $this->assertNoTwoFactorPersisted($user);

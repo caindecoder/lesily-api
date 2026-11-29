@@ -353,8 +353,8 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
     {
         $response->assertOk();
         $response->assertJsonPath('data.stage', 'companies_notified');
-        /** @var list<array<string, mixed>> $companies */
         $companies = $response->json('data.companies');
+        $this->assertIsArray($companies);
         $initech = collect($companies)->firstWhere('company_id', $this->initechCompany->getKey());
         $this->assertIsArray($initech);
         $this->assertSame([['payroll', 'banking'], 15, self::ADDED_AT_JSON], [$initech['data_types'], $initech['estimated_count'], $initech['notified_at']]);
