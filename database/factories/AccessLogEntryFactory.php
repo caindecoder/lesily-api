@@ -59,9 +59,9 @@ class AccessLogEntryFactory extends Factory
         return $this->state(['user_id' => $userId]);
     }
 
-    public function ofEvent(AccessEvent $event, ?AccessEventReason $reason = null): static
+    public function ofEvent(AccessEvent $accessEvent, ?AccessEventReason $accessEventReason = null): static
     {
-        return $this->state(['event' => $event, 'reason' => $reason]);
+        return $this->state(['event' => $accessEvent, 'reason' => $accessEventReason]);
     }
 
     public function seenAt(DateTimeInterface $seenAt): static

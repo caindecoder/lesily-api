@@ -103,14 +103,14 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * The request was refused with the §S21 envelope for $code — the caller
+     * The request was refused with the §S21 envelope for $apiErrorCode — the caller
      * states the status (a Response::HTTP_* constant), never the enum the
      * code under test renders from (§2.2 Rule 11). Shared by every module base.
      */
-    protected function assertRefusedWith(TestResponse $response, int $expectedStatus, ApiErrorCode $code): void
+    protected function assertRefusedWith(TestResponse $response, int $expectedStatus, ApiErrorCode $apiErrorCode): void
     {
         $response->assertStatus($expectedStatus);
-        $response->assertJsonPath('error_code', $code->value);
+        $response->assertJsonPath('error_code', $apiErrorCode->value);
     }
 
     /**

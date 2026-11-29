@@ -62,10 +62,10 @@ class CompanyFactory extends Factory
         ]);
     }
 
-    public function onPlan(BillingPlan $plan): static
+    public function onPlan(BillingPlan $billingPlan): static
     {
         return $this->state(fn (array $attributes): array => [
-            'current_billing_plan' => $plan,
+            'current_billing_plan' => $billingPlan,
         ]);
     }
 

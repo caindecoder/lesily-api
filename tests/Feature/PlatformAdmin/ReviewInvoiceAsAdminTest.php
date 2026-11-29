@@ -225,9 +225,9 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         // Then the read succeeds and the audit row stores bounded values
         $response->assertOk();
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-        $entry = AuditEntry::query()->where('subject_id', $invoice->getKey())->sole();
-        $this->assertSame(str_repeat('a', 255), $entry->user_agent);
-        $this->assertSame(str_repeat('b', 255), $entry->request_id);
+        $auditEntry = AuditEntry::query()->where('subject_id', $invoice->getKey())->sole();
+        $this->assertSame(str_repeat('a', 255), $auditEntry->user_agent);
+        $this->assertSame(str_repeat('b', 255), $auditEntry->request_id);
     }
 
     // Happy — the full admin contract, locked byte-for-byte (exact-envelope

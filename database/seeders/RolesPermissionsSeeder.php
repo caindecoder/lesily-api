@@ -104,8 +104,8 @@ class RolesPermissionsSeeder extends Seeder
 
         try {
             return Yaml::parseFile($path) ?? [];
-        } catch (ParseException $e) {
-            throw SeederSourceException::parseFailure($path, $e);
+        } catch (ParseException $parseException) {
+            throw SeederSourceException::parseFailure($path, $parseException);
         }
     }
 }

@@ -90,9 +90,9 @@ class AuditEntryFactory extends Factory
         return $this->state(['actor_role_code' => null]);
     }
 
-    public function ofAction(AuditAction $action, AuditSubjectType $subjectType): static
+    public function ofAction(AuditAction $auditAction, AuditSubjectType $auditSubjectType): static
     {
-        return $this->state(['action' => $action, 'subject_type' => $subjectType]);
+        return $this->state(['action' => $auditAction, 'subject_type' => $auditSubjectType]);
     }
 
     public function concerning(string $subjectId): static

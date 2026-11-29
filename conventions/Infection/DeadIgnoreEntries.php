@@ -85,9 +85,9 @@ final class DeadIgnoreEntries
             return null;
         }
 
-        $reflection = new ReflectionClass($class);
+        $reflectionClass = new ReflectionClass($class);
 
-        if (! $reflection->hasMethod($method) || $reflection->getMethod($method)->class !== $class) {
+        if (! $reflectionClass->hasMethod($method) || $reflectionClass->getMethod($method)->class !== $class) {
             return 'method not found';
         }
 
@@ -99,26 +99,26 @@ final class DeadIgnoreEntries
             return 'no line check for this mutator';
         }
 
-        return $this->constructStartsOn($reflection, $method, self::LINE_CONSTRUCTS[$mutator], (int) $line)
+        return $this->constructStartsOn($reflectionClass, $method, self::LINE_CONSTRUCTS[$mutator], (int) $line)
             ? null
             : "no {$mutator} construct starts on that line";
     }
 
     /**
-     * @param  ReflectionClass<object>  $reflection
+     * @param  ReflectionClass<object>  $reflectionClass
      * @param  class-string<Node>  $construct
      */
-    protected function constructStartsOn(ReflectionClass $reflection, string $method, string $construct, int $line): bool
+    protected function constructStartsOn(ReflectionClass $reflectionClass, string $method, string $construct, int $line): bool
     {
-        $nodes = (new ParserFactory)->createForHostVersion()->parse((string) file_get_contents((string) $reflection->getFileName())) ?? [];
-        $finder = new NodeFinder;
+        $nodes = (new ParserFactory)->createForHostVersion()->parse((string) file_get_contents((string) $reflectionClass->getFileName())) ?? [];
+        $nodeFinder = new NodeFinder;
 
-        $methodNode = $finder->findFirst(
+        $methodNode = $nodeFinder->findFirst(
             $nodes,
             fn (Node $node): bool => $node instanceof Node\Stmt\ClassMethod && $node->name->toString() === $method,
         );
 
-        return $finder->findFirst(
+        return $nodeFinder->findFirst(
             $methodNode instanceof Node\Stmt\ClassMethod ? [$methodNode] : [],
             fn (Node $node): bool => $node instanceof $construct
                 && $node->getStartLine() === $line
@@ -126,10 +126,10 @@ final class DeadIgnoreEntries
         ) !== null;
     }
 
-    protected function isCallStatement(Node\Stmt\Expression $statement): bool
+    protected function isCallStatement(Node\Stmt\Expression $expression): bool
     {
-        return $statement->expr instanceof Node\Expr\MethodCall
-            || $statement->expr instanceof Node\Expr\NullsafeMethodCall
-            || $statement->expr instanceof Node\Expr\StaticCall;
+        return $expression->expr instanceof Node\Expr\MethodCall
+            || $expression->expr instanceof Node\Expr\NullsafeMethodCall
+            || $expression->expr instanceof Node\Expr\StaticCall;
     }
 }

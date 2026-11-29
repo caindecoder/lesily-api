@@ -37,13 +37,13 @@ class BreachIncidentCompanyFactory extends Factory
         ];
     }
 
-    public function forIncident(BreachIncidentRecord $incident, Company $company): static
+    public function forIncident(BreachIncidentRecord $breachIncident, Company $company): static
     {
         return $this->state([
-            'breach_incident_id' => $incident->getKey(),
+            'breach_incident_id' => $breachIncident->getKey(),
             'company_id' => $company->getKey(),
-            'added_at' => $incident->recorded_at,
-            'added_by' => $incident->recorded_by,
+            'added_at' => $breachIncident->recorded_at,
+            'added_by' => $breachIncident->recorded_by,
         ]);
     }
 
@@ -62,9 +62,9 @@ class BreachIncidentCompanyFactory extends Factory
         ]);
     }
 
-    public function notifiedAt(CarbonImmutable $at): static
+    public function notifiedAt(CarbonImmutable $notifiedAt): static
     {
-        return $this->state(['notified_at' => $at]);
+        return $this->state(['notified_at' => $notifiedAt]);
     }
 
     public function filed(string $ownerId, string $platformAdminId): static

@@ -42,17 +42,17 @@ final class ModelKeyReadRule implements Rule
         ];
     }
 
-    protected function isIdRead(PropertyFetch $node, Scope $scope): bool
+    protected function isIdRead(PropertyFetch $propertyFetch, Scope $scope): bool
     {
-        return $node->name instanceof Identifier
-            && $node->name->toString() === 'id'
-            && ! $scope->isInExpressionAssign($node);
+        return $propertyFetch->name instanceof Identifier
+            && $propertyFetch->name->toString() === 'id'
+            && ! $scope->isInExpressionAssign($propertyFetch);
     }
 
-    protected function isKeyed(Type $receiver): bool
+    protected function isKeyed(Type $type): bool
     {
         foreach (self::KEYED_TYPES as $keyedClass) {
-            if ((new ObjectType($keyedClass))->isSuperTypeOf($receiver)->yes()) {
+            if ((new ObjectType($keyedClass))->isSuperTypeOf($type)->yes()) {
                 return true;
             }
         }

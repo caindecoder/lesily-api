@@ -22,11 +22,11 @@ class DsarRequestRecordFactory extends Factory
     public function definition(): array
     {
         $requestedAt = CarbonImmutable::now();
-        $subject = User::factory();
+        $userFactory = User::factory();
 
         return [
             'company_id' => Company::factory(),
-            'subject_user_id' => $subject,
+            'subject_user_id' => $userFactory,
             'requested_by' => fn (array $attributes) => $attributes['subject_user_id'],
             'requested_by_role' => 'employee',
             'request_type' => 'access',
