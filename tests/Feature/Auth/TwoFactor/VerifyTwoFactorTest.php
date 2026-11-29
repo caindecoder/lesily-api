@@ -150,6 +150,35 @@ class VerifyTwoFactorTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_no_recovery_codes_remain_then_a_recovery_attempt_is_refused(): void
+    {
+        // Given a 2FA user who has exhausted every recovery code (none remain)
+        $user = $this->aTwoFactorUser([]);
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: false);
+
+        // When they submit a recovery code (the lost-authenticator / support path)
+        $response = $this->verify($challengeId, 'ANY-CODE');
+
+        // Then it is refused — there is nothing left to match
+        $this->assertRefusedWith($response, Response::HTTP_UNAUTHORIZED, ApiErrorCode::TwoFactorVerificationFailed);
+        $response->assertJsonMissingPath('data.token');
+    }
+
+    #[Test]
+    public function when_verification_is_attempted_past_the_rate_limit_then_it_is_throttled(): void
+    {
+        // Given the shared per-IP auth-tier allowance is exhausted against the verify endpoint
+        $this->exhaustAuthLimit(10, '/api/v1/auth/2fa/verify');
+
+        // When one more verify is attempted
+        $response = $this->postJson('/api/v1/auth/2fa/verify', []);
+
+        // Then it is throttled — the brute-force surface is rate-limited
+        $this->assertThrottled($response);
+    }
+
+    #[Test]
     public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
     {
         // Given a 2FA user with an open challenge and an authenticator that accepts the code
@@ -230,35 +259,6 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertSessionTokenIssued($response, $user, $challengeId);
         $this->assertRecoveryCodeConsumed($user, 'HAPY-CODE', expectedRemaining: 1);
         $this->assertRecoveryCodeUsedRecorded($user, remaining: 1);
-    }
-
-    #[Test]
-    public function when_no_recovery_codes_remain_then_a_recovery_attempt_is_refused(): void
-    {
-        // Given a 2FA user who has exhausted every recovery code (none remain)
-        $user = $this->aTwoFactorUser([]);
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: false);
-
-        // When they submit a recovery code (the lost-authenticator / support path)
-        $response = $this->verify($challengeId, 'ANY-CODE');
-
-        // Then it is refused — there is nothing left to match
-        $this->assertRefusedWith($response, Response::HTTP_UNAUTHORIZED, ApiErrorCode::TwoFactorVerificationFailed);
-        $response->assertJsonMissingPath('data.token');
-    }
-
-    #[Test]
-    public function when_verification_is_attempted_past_the_rate_limit_then_it_is_throttled(): void
-    {
-        // Given the shared per-IP auth-tier allowance is exhausted against the verify endpoint
-        $this->exhaustAuthLimit(10, '/api/v1/auth/2fa/verify');
-
-        // When one more verify is attempted
-        $response = $this->postJson('/api/v1/auth/2fa/verify', []);
-
-        // Then it is throttled — the brute-force surface is rate-limited
-        $this->assertThrottled($response);
     }
 
     /**
