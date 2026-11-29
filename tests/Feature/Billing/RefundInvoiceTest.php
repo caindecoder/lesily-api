@@ -47,9 +47,9 @@ class RefundInvoiceTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceNotRefundableException was not thrown.');
-        } catch (InvoiceNotRefundableException $exception) {
+        } catch (InvoiceNotRefundableException $invoiceNotRefundableException) {
             // Then the refund is rejected naming the blocking state and no new event is stored
-            $this->assertStringContainsString("while {$state}", $exception->getMessage());
+            $this->assertStringContainsString("while {$state}", $invoiceNotRefundableException->getMessage());
             $this->assertNoNewInvoiceEvents($invoice->getKey(), $storedEventCount);
         }
     }

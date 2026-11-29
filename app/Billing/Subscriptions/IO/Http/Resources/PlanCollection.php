@@ -23,12 +23,12 @@ class PlanCollection extends ResourceCollection
     public function toArray(Request $request): array
     {
         return $this->collection
-            ->map(fn (BillingPlan $plan): array => [
-                'code' => $plan->value,
-                'label' => $plan->label(),
-                'features' => $plan->features(),
-                'monthly_price_cents' => $plan->monthlyPriceCents(),
-                'annual_price_cents' => $plan->annualPriceCents(),
+            ->map(fn (BillingPlan $billingPlan): array => [
+                'code' => $billingPlan->value,
+                'label' => $billingPlan->label(),
+                'features' => $billingPlan->features(),
+                'monthly_price_cents' => $billingPlan->monthlyPriceCents(),
+                'annual_price_cents' => $billingPlan->annualPriceCents(),
                 'currency' => 'LKR',
             ])
             ->all();

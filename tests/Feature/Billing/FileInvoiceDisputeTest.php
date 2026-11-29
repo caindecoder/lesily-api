@@ -67,9 +67,9 @@ class FileInvoiceDisputeTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceDisputeNotAllowedException was not thrown.');
-        } catch (InvoiceDisputeNotAllowedException $exception) {
+        } catch (InvoiceDisputeNotAllowedException $invoiceDisputeNotAllowedException) {
             // Then the filing is rejected naming the blocking state and no new event is stored
-            $this->assertStringContainsString("while {$state}", $exception->getMessage());
+            $this->assertStringContainsString("while {$state}", $invoiceDisputeNotAllowedException->getMessage());
             $this->assertNoNewInvoiceEvents($invoice->getKey(), $storedEventCount);
         }
     }

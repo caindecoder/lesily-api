@@ -233,7 +233,7 @@ abstract class BillingTestCase extends TestCase
         $response->assertHeader('Content-Type', 'application/json');
         $this->assertStringStartsNotWith('%PDF', (string) $response->getContent());
         Exceptions::assertReported(
-            fn (CorruptReceiptSnapshotException $e): bool => str_contains($e->getMessage(), $invoiceId)
+            fn (CorruptReceiptSnapshotException $corruptReceiptSnapshotException): bool => str_contains($corruptReceiptSnapshotException->getMessage(), $invoiceId)
         );
     }
 
@@ -299,15 +299,15 @@ abstract class BillingTestCase extends TestCase
      */
     protected function assertInvoiceEventRecorded(string $eventClass, string $invoiceId, array $propertyPins = []): void
     {
-        $query = LesilyStoredEvent::query()
+        $eloquentStoredEvents = LesilyStoredEvent::query()
             ->where('event_class', $eventClass)
             ->where('aggregate_uuid', $invoiceId);
 
         foreach ($propertyPins as $property => $value) {
-            $query->where("event_properties->{$property}", $value);
+            $eloquentStoredEvents->where("event_properties->{$property}", $value);
         }
 
-        $this->assertSame(1, $query->count());
+        $this->assertSame(1, $eloquentStoredEvents->count());
     }
 
     /**

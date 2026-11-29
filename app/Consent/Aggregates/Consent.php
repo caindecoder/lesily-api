@@ -13,17 +13,17 @@ use App\Consent\UseCases\Commands\RecordConsentCommand;
  */
 class Consent extends AggregateRoot
 {
-    public function record(RecordConsentCommand $command): static
+    public function record(RecordConsentCommand $recordConsentCommand): static
     {
-        $this->forCompany($command->company->getKey());
+        $this->forCompany($recordConsentCommand->company->getKey());
 
-        foreach ($command->policyVersions as $policyType => $version) {
+        foreach ($recordConsentCommand->policyVersions as $policyType => $version) {
             $this->recordThat(new ConsentRecorded(
-                userId: $command->user->getKey(),
-                companyId: $command->company->getKey(),
+                userId: $recordConsentCommand->user->getKey(),
+                companyId: $recordConsentCommand->company->getKey(),
                 policyType: $policyType,
                 version: $version,
-                ip: $command->ip,
+                ip: $recordConsentCommand->ip,
             ));
         }
 

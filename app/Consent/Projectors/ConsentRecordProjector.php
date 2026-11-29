@@ -13,15 +13,15 @@ use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
  */
 class ConsentRecordProjector extends Projector
 {
-    public function onConsentRecorded(ConsentRecorded $event): void
+    public function onConsentRecorded(ConsentRecorded $consentRecorded): void
     {
-        ConsentRecord::query()->createOrFirst(['stored_event_id' => $event->storedEventId()], [
-            'user_id' => $event->userId,
-            'company_id' => $event->companyId,
-            'policy_type' => $event->policyType,
-            'version' => $event->version,
-            'ip_address' => $event->ip,
-            'consented_at' => $event->createdAt(),
+        ConsentRecord::query()->createOrFirst(['stored_event_id' => $consentRecorded->storedEventId()], [
+            'user_id' => $consentRecorded->userId,
+            'company_id' => $consentRecorded->companyId,
+            'policy_type' => $consentRecorded->policyType,
+            'version' => $consentRecorded->version,
+            'ip_address' => $consentRecorded->ip,
+            'consented_at' => $consentRecorded->createdAt(),
         ]);
     }
 }

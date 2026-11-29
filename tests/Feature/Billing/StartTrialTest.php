@@ -68,21 +68,21 @@ class StartTrialTest extends BillingTestCase
         $this->startTrial();
 
         // Then exactly one event is stored in the owning company scope, and the row is projected
-        $event = LesilyStoredEvent::query()->whereForCompany($this->companyId)->sole();
-        $row = SubscriptionReadModel::findOrFail($this->subscriptionId);
+        $eloquentStoredEvent = LesilyStoredEvent::query()->whereForCompany($this->companyId)->sole();
+        $subscription = SubscriptionReadModel::findOrFail($this->subscriptionId);
 
-        $this->assertTrialStartedEventRecorded($event);
-        $this->assertTrialSubscriptionProjected($row);
+        $this->assertTrialStartedEventRecorded($eloquentStoredEvent);
+        $this->assertTrialSubscriptionProjected($subscription);
     }
 
     protected function startTrial(): void
     {
-        $command = StartTrialCommand::from([
+        $startTrialCommand = StartTrialCommand::from([
             'company' => $this->company,
             'trialEndsAt' => CarbonImmutable::now()->addDays(30),
         ]);
 
-        Subscription::retrieve($this->subscriptionId)->startTrial($command)->persist();
+        Subscription::retrieve($this->subscriptionId)->startTrial($startTrialCommand)->persist();
     }
 
     protected function assertTrialGenesisUnchanged(): void
@@ -91,17 +91,17 @@ class StartTrialTest extends BillingTestCase
         $this->assertSame(SubscriptionStatus::Trial, SubscriptionReadModel::findOrFail($this->subscriptionId)->status);
     }
 
-    protected function assertTrialStartedEventRecorded(EloquentStoredEvent $event): void
+    protected function assertTrialStartedEventRecorded(EloquentStoredEvent $eloquentStoredEvent): void
     {
-        $this->assertSame(SubscriptionTrialStarted::class, $event->event_class);
-        $this->assertSame($this->companyId, $event->event_properties['companyId']);
-        $this->assertSame('2026-07-01T00:00:00+00:00', $event->event_properties['trialEndsAt']);
+        $this->assertSame(SubscriptionTrialStarted::class, $eloquentStoredEvent->event_class);
+        $this->assertSame($this->companyId, $eloquentStoredEvent->event_properties['companyId']);
+        $this->assertSame('2026-07-01T00:00:00+00:00', $eloquentStoredEvent->event_properties['trialEndsAt']);
     }
 
-    protected function assertTrialSubscriptionProjected(SubscriptionReadModel $row): void
+    protected function assertTrialSubscriptionProjected(SubscriptionReadModel $subscription): void
     {
-        $this->assertSame($this->companyId, $row->company_id);
-        $this->assertSame(SubscriptionStatus::Trial, $row->status);
-        $this->assertSame('2026-07-01 00:00:00', $row->trial_ends_at?->toDateTimeString());
+        $this->assertSame($this->companyId, $subscription->company_id);
+        $this->assertSame(SubscriptionStatus::Trial, $subscription->status);
+        $this->assertSame('2026-07-01 00:00:00', $subscription->trial_ends_at?->toDateTimeString());
     }
 }

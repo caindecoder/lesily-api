@@ -20,13 +20,13 @@ use App\Billing\Invoices\UseCases\Repositories\InvoiceRepositoryInterface;
 class DownloadInvoiceReceiptInteractor
 {
     public function __construct(
-        private readonly InvoiceRepositoryInterface $invoices,
-        private readonly ReceiptPdfRendererInterface $receiptRenderer,
+        private readonly InvoiceRepositoryInterface $invoiceRepository,
+        private readonly ReceiptPdfRendererInterface $receiptPdfRenderer,
     ) {}
 
-    public function execute(DownloadInvoiceReceiptCommand $command): InvoiceReceiptPdf
+    public function execute(DownloadInvoiceReceiptCommand $downloadInvoiceReceiptCommand): InvoiceReceiptPdf
     {
-        $invoice = $this->invoices->findForCompany($command->company->getKey(), $command->invoice->getKey());
+        $invoice = $this->invoiceRepository->findForCompany($downloadInvoiceReceiptCommand->company->getKey(), $downloadInvoiceReceiptCommand->invoice->getKey());
 
         // Unknown id and cross-tenant id surface identically (UC-1-121 4a
         // no-existence-leak) - an unknown id is refused by the command's cast,
@@ -51,7 +51,7 @@ class DownloadInvoiceReceiptInteractor
         }
 
         return new InvoiceReceiptPdf(
-            bytes: $this->receiptRenderer->render($invoice),
+            bytes: $this->receiptPdfRenderer->render($invoice),
             invoiceNumber: $invoice->invoice_number,
         );
     }

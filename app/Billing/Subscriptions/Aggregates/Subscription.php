@@ -12,37 +12,37 @@ use App\Billing\Subscriptions\Exceptions\SubscriptionAlreadyStartedException;
 
 class Subscription extends AggregateRoot
 {
-    protected ?SubscriptionStatus $status = null;
+    protected ?SubscriptionStatus $subscriptionStatus = null;
 
-    public function startTrial(StartTrialCommand $command): static
+    public function startTrial(StartTrialCommand $startTrialCommand): static
     {
-        if ($this->status !== null) {
+        if ($this->subscriptionStatus !== null) {
             throw SubscriptionAlreadyStartedException::withId($this->uuid());
         }
 
-        return $this->forCompany($command->company->getKey())
+        return $this->forCompany($startTrialCommand->company->getKey())
             ->recordThat(new SubscriptionTrialStarted(
-                companyId: $command->company->getKey(),
-                trialEndsAt: $command->trialEndsAt,
+                companyId: $startTrialCommand->company->getKey(),
+                trialEndsAt: $startTrialCommand->trialEndsAt,
             ));
     }
 
     public function endTrial(string $source): static
     {
-        if ($this->status !== SubscriptionStatus::Trial) {
+        if ($this->subscriptionStatus !== SubscriptionStatus::Trial) {
             return $this;
         }
 
         return $this->recordThat(new SubscriptionTrialEnded(source: $source, endedAt: CarbonImmutable::now()));
     }
 
-    protected function applySubscriptionTrialStarted(SubscriptionTrialStarted $event): void
+    protected function applySubscriptionTrialStarted(SubscriptionTrialStarted $subscriptionTrialStarted): void
     {
-        $this->status = SubscriptionStatus::Trial;
+        $this->subscriptionStatus = SubscriptionStatus::Trial;
     }
 
-    protected function applySubscriptionTrialEnded(SubscriptionTrialEnded $event): void
+    protected function applySubscriptionTrialEnded(SubscriptionTrialEnded $subscriptionTrialEnded): void
     {
-        $this->status = SubscriptionStatus::Cancelled;
+        $this->subscriptionStatus = SubscriptionStatus::Cancelled;
     }
 }

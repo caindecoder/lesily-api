@@ -17,13 +17,13 @@ use App\Billing\Invoices\UseCases\Interactors\ReviewInvoiceAsAdminInteractor;
  */
 class PlatformAdminInvoicesController
 {
-    public function show(string $invoiceId, Request $request, ReviewInvoiceAsAdminInteractor $interactor): InvoiceAdminResource
+    public function show(string $invoiceId, Request $request, ReviewInvoiceAsAdminInteractor $reviewInvoiceAsAdminInteractor): InvoiceAdminResource
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
         return new InvoiceAdminResource(
-            $interactor->execute($invoiceId, $platformAdmin, RequestOrigin::fromRequest($request))
+            $reviewInvoiceAsAdminInteractor->execute($invoiceId, $platformAdmin, RequestOrigin::fromRequest($request))
         );
     }
 }

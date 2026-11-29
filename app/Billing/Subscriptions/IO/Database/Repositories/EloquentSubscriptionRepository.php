@@ -13,12 +13,12 @@ class EloquentSubscriptionRepository implements SubscriptionRepositoryInterface
     /**
      * @return array<int, array{company: Company, subscription: SubscriptionReadModel}>
      */
-    public function listExpiringTrials(CarbonInterface $asOf): array
+    public function listExpiringTrials(CarbonInterface $runAt): array
     {
         return SubscriptionReadModel::query()
             ->with('company')
             ->where('status', SubscriptionStatus::Trial)
-            ->where('trial_ends_at', '<', $asOf)
+            ->where('trial_ends_at', '<', $runAt)
             ->get()
             ->map(fn (SubscriptionReadModel $subscription): array => [
                 'company' => $subscription->company,

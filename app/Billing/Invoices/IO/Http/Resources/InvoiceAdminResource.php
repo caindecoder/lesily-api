@@ -73,19 +73,19 @@ class InvoiceAdminResource extends JsonResource
     protected function lineItems(): array
     {
         return $this->resource->lineItems
-            ->map(fn (InvoiceLineItem $line): array => [
-                'id' => $line->getKey(),
-                'description' => $line->description,
-                'quantity' => $line->quantity,
-                'unit_price_cents' => $line->unit_price_cents,
-                'amount_cents' => $line->amount_cents,
-                'currency' => $line->currency,
-                'line_type' => $line->line_type,
-                'reference_id' => $line->reference_id,
-                'reference_type' => $line->reference_type,
-                'period_start' => $line->period_start?->toJSON(),
-                'period_end' => $line->period_end?->toJSON(),
-                'sort_order' => $line->sort_order,
+            ->map(fn (InvoiceLineItem $invoiceLineItem): array => [
+                'id' => $invoiceLineItem->getKey(),
+                'description' => $invoiceLineItem->description,
+                'quantity' => $invoiceLineItem->quantity,
+                'unit_price_cents' => $invoiceLineItem->unit_price_cents,
+                'amount_cents' => $invoiceLineItem->amount_cents,
+                'currency' => $invoiceLineItem->currency,
+                'line_type' => $invoiceLineItem->line_type,
+                'reference_id' => $invoiceLineItem->reference_id,
+                'reference_type' => $invoiceLineItem->reference_type,
+                'period_start' => $invoiceLineItem->period_start?->toJSON(),
+                'period_end' => $invoiceLineItem->period_end?->toJSON(),
+                'sort_order' => $invoiceLineItem->sort_order,
             ])
             ->all();
     }

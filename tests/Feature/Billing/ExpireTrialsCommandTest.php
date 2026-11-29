@@ -116,8 +116,8 @@ class ExpireTrialsCommandTest extends BillingTestCase
             // When the daily scan runs
             $this->runExpireTrials()->run();
             $this->fail('The scan should surface the audit failure.');
-        } catch (AssertionFailedError $guard) {
-            throw $guard;
+        } catch (AssertionFailedError $assertionFailedError) {
+            throw $assertionFailedError;
         } catch (RuntimeException) {
             // Then the company and its subscription are still in trial, with no expiry recorded
             $this->assertSame(CompanyStatus::Trial, CompanyReadModel::findOrFail($companyId)->status);
@@ -142,11 +142,11 @@ class ExpireTrialsCommandTest extends BillingTestCase
         try {
             $this->runQueuedHandlersFor(CompanyTrialExpired::class);
             $this->fail('Draining the queued reactor should surface the induced failure.');
-        } catch (AssertionFailedError $guard) {
-            throw $guard;
-        } catch (RuntimeException $failure) {
+        } catch (AssertionFailedError $assertionFailedError) {
+            throw $assertionFailedError;
+        } catch (RuntimeException $runtimeException) {
             // Then the committed expiry survived the delivery failure
-            $this->assertExpirySurvivedReactorFailure($companyId, $subscriptionId, $failure);
+            $this->assertExpirySurvivedReactorFailure($companyId, $subscriptionId, $runtimeException);
         }
     }
 
@@ -158,7 +158,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
     public function when_the_command_runs_then_a_company_is_expired_only_if_its_trial_has_elapsed(
         string $trialEndsAt,
         string $asOf,
-        CompanyStatus $expectedStatus,
+        CompanyStatus $companyStatus,
     ): void {
         // Given a company whose trial ends at a known instant
         [$companyId] = $this->givenTrialEndingAt(CarbonImmutable::parse($trialEndsAt));
@@ -167,7 +167,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
         $this->runExpireTrials($asOf)->assertSuccessful();
 
         // Then the company is expired only if its trial elapsed before the cutoff
-        $this->assertSame($expectedStatus, CompanyReadModel::findOrFail($companyId)->status);
+        $this->assertSame($companyStatus, CompanyReadModel::findOrFail($companyId)->status);
     }
 
     // The exact-cutoff row sits at midnight = the parsed --date, so trial_ends_at < asOf is
@@ -233,11 +233,11 @@ class ExpireTrialsCommandTest extends BillingTestCase
      */
     protected function givenTrialEndingAt(CarbonInterface $trialEndsAt): array
     {
-        $now = CarbonImmutable::now();
+        $calledAt = CarbonImmutable::now();
         $this->travelTo(CarbonImmutable::instance($trialEndsAt)->subDays(CompanyAggregate::TRIAL_DAYS));
         $this->seedRbacCatalog();
         $company = $this->createCompanyOnTrialFor(User::factory()->create());
-        $this->travelTo($now);
+        $this->travelTo($calledAt);
 
         return [$company->getKey(), $this->subscriptionOf($company)->getKey()];
     }
@@ -285,28 +285,28 @@ class ExpireTrialsCommandTest extends BillingTestCase
 
     protected function assertTrialExpiryAudited(string $companyId): void
     {
-        $expiredEvent = LesilyStoredEvent::query()
+        $eloquentStoredEvent = LesilyStoredEvent::query()
             ->where('aggregate_uuid', $companyId)
             ->where('event_class', CompanyTrialExpired::class)
             ->sole();
-        $entry = AuditEntry::query()->where('action', AuditAction::TrialExpired)->sole();
+        $auditEntry = AuditEntry::query()->where('action', AuditAction::TrialExpired)->sole();
 
         $this->assertSame([
             'company_id' => $companyId,
-            'stored_event_id' => $expiredEvent->getKey(),
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
             'event_class' => 'CompanyTrialExpired',
             'subject' => ['company', $companyId, 'Contoso'],
             'description' => 'Trial expired',
             'actor_and_origin' => [null, null, null, null, null, null],
             'severity' => 'info',
         ], [
-            'company_id' => $entry->company_id,
-            'stored_event_id' => $entry->stored_event_id,
-            'event_class' => $entry->event_class,
-            'subject' => [$entry->subject_type->value, $entry->subject_id, $entry->subject_label],
-            'description' => $entry->description,
-            'actor_and_origin' => [$entry->actor_user_id, $entry->actor_role_code, $entry->actor_label, $entry->ip_address, $entry->user_agent, $entry->request_id],
-            'severity' => $entry->severity,
+            'company_id' => $auditEntry->company_id,
+            'stored_event_id' => $auditEntry->stored_event_id,
+            'event_class' => $auditEntry->event_class,
+            'subject' => [$auditEntry->subject_type->value, $auditEntry->subject_id, $auditEntry->subject_label],
+            'description' => $auditEntry->description,
+            'actor_and_origin' => [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label, $auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id],
+            'severity' => $auditEntry->severity,
         ]);
     }
 
@@ -327,9 +327,9 @@ class ExpireTrialsCommandTest extends BillingTestCase
         });
     }
 
-    protected function assertExpirySurvivedReactorFailure(string $companyId, string $subscriptionId, RuntimeException $failure): void
+    protected function assertExpirySurvivedReactorFailure(string $companyId, string $subscriptionId, RuntimeException $runtimeException): void
     {
-        $this->assertSame('Induced delivery-time reactor failure.', $failure->getMessage());
+        $this->assertSame('Induced delivery-time reactor failure.', $runtimeException->getMessage());
         $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($companyId)->status);
         $this->assertSubscriptionCancelledAsTrialExpired($subscriptionId);
     }

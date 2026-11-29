@@ -23,7 +23,7 @@ class BreachIncidentRecordFactory extends Factory
      */
     public function definition(): array
     {
-        $discovered = CarbonImmutable::parse('2026-05-04 14:00:00');
+        $discoveredAt = CarbonImmutable::parse('2026-05-04 14:00:00');
 
         return [
             'stage' => BreachStage::Recorded,
@@ -31,9 +31,9 @@ class BreachIncidentRecordFactory extends Factory
             'description' => 'A payroll export was emailed to the wrong recipient.',
             'likely_consequences' => 'Salary and bank details may be read by one outside person.',
             'measures' => 'The recipient was asked to delete the file.',
-            'date_discovered' => $discovered,
-            'deadline' => $discovered->addHours(72),
-            'recorded_at' => $discovered,
+            'date_discovered' => $discoveredAt,
+            'deadline' => $discoveredAt->addHours(72),
+            'recorded_at' => $discoveredAt,
             'recorded_by' => User::factory(),
             'deadline_missed_at' => null,
             'companies_notified_at' => null,
@@ -56,12 +56,12 @@ class BreachIncidentRecordFactory extends Factory
 
     public function dueAt(string $deadline): static
     {
-        $due = CarbonImmutable::parse($deadline);
+        $notificationDeadline = CarbonImmutable::parse($deadline);
 
         return $this->state([
-            'date_discovered' => $due->subHours(72),
-            'deadline' => $due,
-            'recorded_at' => $due->subHours(72),
+            'date_discovered' => $notificationDeadline->subHours(72),
+            'deadline' => $notificationDeadline,
+            'recorded_at' => $notificationDeadline->subHours(72),
         ]);
     }
 
@@ -113,8 +113,8 @@ class BreachIncidentRecordFactory extends Factory
      */
     public function withCompany(Company $company, array $dataTypes, ?int $estimatedCount): static
     {
-        return $this->afterCreating(fn (BreachIncidentRecord $incident) => BreachIncidentCompany::factory()
-            ->forIncident($incident, $company)
+        return $this->afterCreating(fn (BreachIncidentRecord $breachIncident) => BreachIncidentCompany::factory()
+            ->forIncident($breachIncident, $company)
             ->withFigures($dataTypes, $estimatedCount)
             ->create());
     }

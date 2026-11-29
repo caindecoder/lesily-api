@@ -19,13 +19,13 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
 
         $isLocal = $this->app->environment('local');
 
-        Telescope::filter(function (IncomingEntry $entry) use ($isLocal) {
+        Telescope::filter(function (IncomingEntry $incomingEntry) use ($isLocal) {
             return $isLocal ||
-                   $entry->isReportableException() ||
-                   $entry->isFailedRequest() ||
-                   $entry->isFailedJob() ||
-                   $entry->isScheduledTask() ||
-                   $entry->hasMonitoredTag();
+                   $incomingEntry->isReportableException() ||
+                   $incomingEntry->isFailedRequest() ||
+                   $incomingEntry->isFailedJob() ||
+                   $incomingEntry->isScheduledTask() ||
+                   $incomingEntry->hasMonitoredTag();
         });
     }
 

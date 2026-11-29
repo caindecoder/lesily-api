@@ -19,29 +19,29 @@ use App\Billing\Invoices\UseCases\Interactors\DownloadInvoiceReceiptInteractor;
  */
 class InvoicesController
 {
-    public function __construct(private readonly InvoiceRepositoryInterface $invoices) {}
+    public function __construct(private readonly InvoiceRepositoryInterface $invoiceRepository) {}
 
     public function index(Request $request): InvoiceCollection
     {
-        $command = ListInvoicesCommand::fromQuery($request);
+        $listInvoicesCommand = ListInvoicesCommand::fromQuery($request);
 
         return new InvoiceCollection(
-            $this->invoices->listForCompany($request->company()->getKey(), $command)
+            $this->invoiceRepository->listForCompany($request->company()->getKey(), $listInvoicesCommand)
         );
     }
 
-    public function receipt(Request $request, string $invoiceId, DownloadInvoiceReceiptInteractor $interactor): Response
+    public function receipt(Request $request, string $invoiceId, DownloadInvoiceReceiptInteractor $downloadInvoiceReceiptInteractor): Response
     {
-        $receipt = $interactor->execute(DownloadInvoiceReceiptCommand::validateAndCreate([
+        $invoiceReceiptPdf = $downloadInvoiceReceiptInteractor->execute(DownloadInvoiceReceiptCommand::validateAndCreate([
             'company' => $request->company(),
             'invoice' => $invoiceId,
         ]));
 
         // Manual binary headers per the LD ICS-feed idiom — regenerated on
         // demand, nothing persisted (R3; api-1-invoices §4.5).
-        return response($receipt->bytes, Response::HTTP_OK, [
+        return response($invoiceReceiptPdf->bytes, Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$receipt->fileName().'"',
+            'Content-Disposition' => 'attachment; filename="'.$invoiceReceiptPdf->fileName().'"',
         ]);
     }
 }

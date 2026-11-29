@@ -55,8 +55,8 @@ class CountriesSeeder extends Seeder
 
         try {
             return Yaml::parseFile($path) ?? [];
-        } catch (ParseException $e) {
-            throw CountrySourceException::parseFailure($path, $e);
+        } catch (ParseException $parseException) {
+            throw CountrySourceException::parseFailure($path, $parseException);
         }
     }
 }

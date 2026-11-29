@@ -26,15 +26,15 @@ if ($xml === false || ! isset($xml->methods->method)) {
 }
 
 $offenders = [];
-foreach ($xml->methods->method as $method) {
-    if ((float) $method->crap >= $threshold) {
+foreach ($xml->methods->method as $simpleXMLElement) {
+    if ((float) $simpleXMLElement->crap >= $threshold) {
         $offenders[] = sprintf(
             '%s::%s crap=%s complexity=%s coverage=%s%%',
-            $method->className,
-            $method->methodName,
-            $method->crap,
-            $method->complexity,
-            $method->coverage
+            $simpleXMLElement->className,
+            $simpleXMLElement->methodName,
+            $simpleXMLElement->crap,
+            $simpleXMLElement->complexity,
+            $simpleXMLElement->coverage
         );
     }
 }

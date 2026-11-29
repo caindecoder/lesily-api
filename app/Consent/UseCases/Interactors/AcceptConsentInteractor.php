@@ -14,28 +14,28 @@ use App\Consent\UseCases\Commands\RecordConsentCommand;
 
 class AcceptConsentInteractor
 {
-    public function __construct(protected readonly ConsentAudit $audit) {}
+    public function __construct(protected readonly ConsentAudit $consentAudit) {}
 
-    public function execute(Company $company, User $user, RequestOrigin $origin): void
+    public function execute(Company $company, User $user, RequestOrigin $requestOrigin): void
     {
         // A consent record is evidence and is never minted without the client IP
         // it was given from (UC-1-069).
-        if (blank($origin->ip)) {
+        if (blank($requestOrigin->ip)) {
             throw ValidationException::withMessages(['ip' => 'The ip field is required.']);
         }
 
-        DB::transaction(function () use ($company, $user, $origin): void {
+        DB::transaction(function () use ($company, $user, $requestOrigin): void {
             $consentId = Str::uuid7()->toString();
             Consent::retrieve($consentId)
                 ->record(RecordConsentCommand::from([
                     'user' => $user,
                     'company' => $company,
                     'policyVersions' => config('lesily.policies'),
-                    'ip' => $origin->ip,
+                    'ip' => $requestOrigin->ip,
                 ]))
                 ->persist();
 
-            $this->audit->recorded($consentId, $user, $origin);
+            $this->consentAudit->recorded($consentId, $user, $requestOrigin);
         });
     }
 }

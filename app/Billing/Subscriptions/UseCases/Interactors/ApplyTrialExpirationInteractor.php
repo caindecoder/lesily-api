@@ -16,18 +16,18 @@ use App\Billing\Subscriptions\UseCases\Commands\ApplyTrialExpirationCommand;
  */
 class ApplyTrialExpirationInteractor
 {
-    public function __construct(protected readonly CompanyAudit $audit) {}
+    public function __construct(protected readonly CompanyAudit $companyAudit) {}
 
-    public function execute(ApplyTrialExpirationCommand $command): void
+    public function execute(ApplyTrialExpirationCommand $applyTrialExpirationCommand): void
     {
-        DB::transaction(function () use ($command): void {
-            $company = Company::retrieve($command->company->getKey())->trialExpire();
+        DB::transaction(function () use ($applyTrialExpirationCommand): void {
+            $company = Company::retrieve($applyTrialExpirationCommand->company->getKey())->trialExpire();
             $expired = $company->getRecordedEvents() !== [];
             $company->persist();
-            Subscription::retrieve($command->subscription->getKey())->endTrial('trial-expired')->persist();
+            Subscription::retrieve($applyTrialExpirationCommand->subscription->getKey())->endTrial('trial-expired')->persist();
 
             if ($expired) {
-                $this->audit->trialExpired($command->company);
+                $this->companyAudit->trialExpired($applyTrialExpirationCommand->company);
             }
         });
     }

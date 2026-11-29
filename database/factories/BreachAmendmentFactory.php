@@ -33,9 +33,9 @@ class BreachAmendmentFactory extends Factory
         ];
     }
 
-    public function forIncident(BreachIncidentRecord $incident): static
+    public function forIncident(BreachIncidentRecord $breachIncident): static
     {
-        return $this->state(['breach_incident_id' => $incident->getKey(), 'amended_by' => $incident->recorded_by]);
+        return $this->state(['breach_incident_id' => $breachIncident->getKey(), 'amended_by' => $breachIncident->recorded_by]);
     }
 
     public function amendedAt(string $at): static
@@ -43,9 +43,9 @@ class BreachAmendmentFactory extends Factory
         return $this->state(['amended_at' => $at]);
     }
 
-    public function changing(BreachAmendmentField $field, mixed $old, mixed $new): static
+    public function changing(BreachAmendmentField $breachAmendmentField, mixed $old, mixed $new): static
     {
-        return $this->state(['field' => $field, 'old_value' => $old, 'new_value' => $new]);
+        return $this->state(['field' => $breachAmendmentField, 'old_value' => $old, 'new_value' => $new]);
     }
 
     public function forCompany(Company $company): static

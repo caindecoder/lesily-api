@@ -195,17 +195,17 @@ class ViewSubscriptionTest extends BillingTestCase
     {
         // Given a user owning trial Company A and the ready-made Company B (B's subscription projected first)
         $this->travelTo('2026-06-01 00:00:00');
-        $companyA = Company::factory()->withoutPlan()->create();
-        $companyA->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
-        $this->aConsentRecordedBy($this->owner, $companyA);
-        $subscriptionA = $this->aTrialSubscriptionFor($companyA, CarbonImmutable::now()->addDays(10));
+        $otherCompany = Company::factory()->withoutPlan()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $this->aConsentRecordedBy($this->owner, $otherCompany);
+        $otherSubscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(10));
 
         // When they request the subscription state under Company A's context
-        $response = $this->viewSubscriptionAs($this->owner, $companyA);
+        $response = $this->viewSubscriptionAs($this->owner, $otherCompany);
 
         // Then only Company A's subscription state is reported
         $this->assertExactSubscriptionContract($response, [
-            'id' => $subscriptionA->getKey(),
+            'id' => $otherSubscription->getKey(),
             'status' => 'trial',
             'plan' => null,
             'trial_ends_at' => '2026-06-11T00:00:00.000000Z',

@@ -18,13 +18,13 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
 {
     private const string TARGETS = IgnoreTargets::class;
 
-    private DeadIgnoreEntries $deadEntries;
+    private DeadIgnoreEntries $deadIgnoreEntries;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->deadEntries = new DeadIgnoreEntries;
+        $this->deadIgnoreEntries = new DeadIgnoreEntries;
     }
 
     #[Test]
@@ -133,7 +133,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Given infection.json5
         // When its ignore entries are checked
         // Then none is dead
-        $this->assertSame([], $this->deadEntries->in(dirname(__DIR__, 3).'/infection.json5'));
+        $this->assertSame([], $this->deadIgnoreEntries->in(dirname(__DIR__, 3).'/infection.json5'));
     }
 
     /**
@@ -141,6 +141,6 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
      */
     protected function assertReported(array $ignoresByMutator, string ...$expected): void
     {
-        $this->assertSame(array_values($expected), $this->deadEntries->among($ignoresByMutator));
+        $this->assertSame(array_values($expected), $this->deadIgnoreEntries->among($ignoresByMutator));
     }
 }

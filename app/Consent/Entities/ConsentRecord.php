@@ -55,9 +55,9 @@ class ConsentRecord extends Model
         $acceptedPolicies = static::query()
             ->where('user_id', $user->getKey())
             ->where('company_id', $company->getKey())
-            ->where(function (Builder $query) use ($livePolicies): void {
+            ->where(function (Builder $builder) use ($livePolicies): void {
                 foreach ($livePolicies as $policy => $version) {
-                    $query->orWhere(fn (Builder $query) => $query->where('policy_type', $policy)->where('version', $version));
+                    $builder->orWhere(fn (Builder $builder) => $builder->where('policy_type', $policy)->where('version', $version));
                 }
             })
             ->distinct()

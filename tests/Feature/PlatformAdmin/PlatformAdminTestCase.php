@@ -34,15 +34,15 @@ abstract class PlatformAdminTestCase extends TestCase
     }
 
     /**
-     * Call the REAL admin invoice-review endpoint (UC-1-122) as $caller, or as
+     * Call the REAL admin invoice-review endpoint (UC-1-122) as $actor, or as
      * a guest when null. Deliberately NO X-Company-Context header — the
      * /api/v1/admin/* family is cross-tenant by design, with no auth.company
      * in its chain (cd-foundation-http §3).
      */
-    protected function reviewInvoiceAsAdmin(?User $caller, string $invoiceId, array $headers = []): TestResponse
+    protected function reviewInvoiceAsAdmin(?User $actor, string $invoiceId, array $headers = []): TestResponse
     {
-        if ($caller !== null) {
-            Sanctum::actingAs($caller);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
         }
 
         return $this->getJson("/api/v1/admin/invoices/{$invoiceId}", $headers);
@@ -79,8 +79,8 @@ abstract class PlatformAdminTestCase extends TestCase
         // matched above could not exist without it.
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
-        $entry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $entry->user_agent);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
@@ -114,12 +114,12 @@ abstract class PlatformAdminTestCase extends TestCase
      * for a violation on any other column (review finding CR-M-1). A missing
      * table (42S02) cannot satisfy the assertion either.
      */
-    protected function assertNotNullViolationOn(QueryException $e, string $column): void
+    protected function assertNotNullViolationOn(QueryException $queryException, string $column): void
     {
-        $this->assertSame('23000', (string) $e->getCode());
+        $this->assertSame('23000', (string) $queryException->getCode());
         $this->assertStringContainsString(
             "Column '{$column}' cannot be null",
-            (string) ($e->errorInfo[2] ?? ''),
+            (string) ($queryException->errorInfo[2] ?? ''),
         );
     }
 }

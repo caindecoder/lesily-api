@@ -51,9 +51,9 @@ class RecordInvoicePaymentTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceNotPayableException was not thrown.');
-        } catch (InvoiceNotPayableException $exception) {
+        } catch (InvoiceNotPayableException $invoiceNotPayableException) {
             // Then the payment is rejected naming the blocking state and no new event is stored
-            $this->assertStringContainsString("while {$state}", $exception->getMessage());
+            $this->assertStringContainsString("while {$state}", $invoiceNotPayableException->getMessage());
             $this->assertNoNewInvoiceEvents($invoice->getKey(), $storedEventCount);
         }
     }
@@ -75,9 +75,9 @@ class RecordInvoicePaymentTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceNotPayableException was not thrown.');
-        } catch (InvoiceNotPayableException $exception) {
+        } catch (InvoiceNotPayableException $invoiceNotPayableException) {
             // Then the payment is rejected as unissued and no orphan stream is genesised
-            $this->assertStringContainsString('while unissued', $exception->getMessage());
+            $this->assertStringContainsString('while unissued', $invoiceNotPayableException->getMessage());
             $this->assertNoNewInvoiceEvents($orphanInvoiceId, 0);
         }
     }

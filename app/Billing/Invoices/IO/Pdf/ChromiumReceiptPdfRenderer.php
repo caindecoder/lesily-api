@@ -32,11 +32,11 @@ class ChromiumReceiptPdfRenderer implements ReceiptPdfRendererInterface
                     $browsershot->noSandbox()->addChromiumArguments(['disable-dev-shm-usage']);
                 })
                 ->base64();
-        } catch (Throwable $e) {
+        } catch (Throwable $throwable) {
             // Throwable (not Exception) is deliberate: even a programming
             // \Error inside the engine must surface as the JSON 503, never a
             // truncated stream; the cause stays chained + reported for ops.
-            throw new ReceiptRenderingFailedException('Receipt PDF rendering failed.', previous: $e);
+            throw new ReceiptRenderingFailedException('Receipt PDF rendering failed.', previous: $throwable);
         }
 
         $bytes = base64_decode($base64);
