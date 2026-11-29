@@ -557,6 +557,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
 
         // Then the file holds the rows the list showed, in the list's order
         $this->assertExportServed($response, 'json');
+        $this->assertIsArray($listed);
         $this->assertCount(2, $listed);
         $this->assertSame($listed, $this->exportedRowsOf($response, 'json'));
     }
@@ -897,7 +898,9 @@ class ExportAuditLogsTest extends AuditTrailTestCase
      */
     protected function csvRowsOf(TestResponse $response): array
     {
-        $lines = array_map(str_getcsv(...), explode("\n", rtrim((string) $response->streamedContent(), "\n")));
+        $content = $response->streamedContent();
+        $this->assertNotEmpty($content);
+        $lines = array_map(str_getcsv(...), explode("\n", rtrim($content, "\n")));
         $header = array_shift($lines);
 
         $this->assertSame(self::CSV_HEADER, $header);

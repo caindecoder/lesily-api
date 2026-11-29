@@ -181,6 +181,7 @@ abstract class BillingTestCase extends TestCase
         $response->assertOk();
 
         $returned = $response->json('data.*.id');
+        $this->assertIsArray($returned);
         sort($invoiceIds);
         sort($returned);
 
@@ -258,7 +259,8 @@ abstract class BillingTestCase extends TestCase
         $response->assertHeader('Content-Type', 'application/pdf');
         $response->assertHeader('Content-Disposition', 'attachment; filename="receipt-'.$invoiceNumber.'.pdf"');
 
-        $content = (string) $response->getContent();
+        $content = $response->getContent();
+        $this->assertIsString($content);
         $this->assertStringStartsWith('%PDF', $content);
         $this->assertGreaterThan(4, strlen($content));
     }

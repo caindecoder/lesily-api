@@ -218,8 +218,8 @@ class ViewRolesTest extends MembershipsTestCase
     protected function assertRoleSummaries(TestResponse $response, array $expected): void
     {
         $response->assertOk();
-        /** @var list<array<string, mixed>> $roles */
         $roles = $response->json('data');
+        $this->assertIsArray($roles);
         $this->assertSame($expected, collect($roles)
             ->mapWithKeys(fn (array $role): array => [$role['code'] => [$role['permissions_count'], $role['members_count']]])
             ->all());
@@ -230,8 +230,8 @@ class ViewRolesTest extends MembershipsTestCase
      */
     protected function assertRoleDescribed(TestResponse $response, Role $role, array $permissionCodes): void
     {
-        /** @var list<array<string, mixed>> $roles */
         $roles = $response->json('data');
+        $this->assertIsArray($roles);
         $described = collect($roles)->firstWhere('code', $role->code);
         $this->assertIsArray($described);
         $this->assertSame([

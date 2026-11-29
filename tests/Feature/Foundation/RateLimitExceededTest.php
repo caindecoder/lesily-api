@@ -72,7 +72,8 @@ class RateLimitExceededTest extends FoundationTestCase
         $response->assertTooManyRequests();
         $response->assertJsonPath('error_code', 'RATE_LIMIT_EXCEEDED');
 
-        $retryAfter = (int) $response->json('retry_after');
+        $retryAfter = $response->json('retry_after');
+        $this->assertIsInt($retryAfter);
         $this->assertGreaterThan(
             0,
             $retryAfter,

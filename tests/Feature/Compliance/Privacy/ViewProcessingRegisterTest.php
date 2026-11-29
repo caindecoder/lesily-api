@@ -129,6 +129,7 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
     {
         $response->assertOk();
         $entries = $response->json('data');
+        $this->assertIsArray($entries);
         $this->assertSame([
             'accounts.sign_in',
             'accounts.security_records',
