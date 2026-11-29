@@ -48,9 +48,9 @@ class RecordInvoicePaymentFailureTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceNotPayableException was not thrown.');
-        } catch (InvoiceNotPayableException $exception) {
+        } catch (InvoiceNotPayableException $invoiceNotPayableException) {
             // Then the failure is rejected naming the blocking state and no new event is stored
-            $this->assertStringContainsString("while {$state}", $exception->getMessage());
+            $this->assertStringContainsString("while {$state}", $invoiceNotPayableException->getMessage());
             $this->assertNoNewInvoiceEvents($invoice->getKey(), $storedEventCount);
         }
     }

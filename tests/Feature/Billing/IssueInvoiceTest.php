@@ -109,9 +109,9 @@ class IssueInvoiceTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceAmountNotPositiveException was not thrown.');
-        } catch (InvoiceAmountNotPositiveException $exception) {
+        } catch (InvoiceAmountNotPositiveException $invoiceAmountNotPositiveException) {
             // Then the issue is rejected naming the non-positive amount and no event is stored
-            $this->assertStringContainsString('for 0 cents', $exception->getMessage());
+            $this->assertStringContainsString('for 0 cents', $invoiceAmountNotPositiveException->getMessage());
             $this->assertNoNewInvoiceEvents($invoiceId, 0);
         }
     }
@@ -149,9 +149,9 @@ class IssueInvoiceTest extends BillingTestCase
                 ->persist();
 
             $this->fail('Expected InvoiceLineItemsMismatchException was not thrown.');
-        } catch (InvoiceLineItemsMismatchException $exception) {
+        } catch (InvoiceLineItemsMismatchException $invoiceLineItemsMismatchException) {
             // Then the issue is refused naming the fractional total and no event is stored
-            $this->assertStringContainsString('60000.0', $exception->getMessage());
+            $this->assertStringContainsString('60000.0', $invoiceLineItemsMismatchException->getMessage());
             $this->assertNoNewInvoiceEvents($invoiceId, 0);
         }
     }

@@ -134,13 +134,13 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
     public function when_company_context_is_foreign_then_company_access_denied(): void
     {
         // Given a member of one company and a second company they never joined
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'owner');
-        $subscription = $this->aTrialSubscriptionFor($companyB, CarbonImmutable::now()->addDays(30));
-        $invoice = $this->aPaidInvoiceFor($companyB, $subscription);
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'owner');
+        $subscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(30));
+        $invoice = $this->aPaidInvoiceFor($otherCompany, $subscription);
 
         // When they request that company's receipt under its context
-        $response = $this->downloadReceiptAs($this->owner, $companyB, $invoice->getKey());
+        $response = $this->downloadReceiptAs($this->owner, $otherCompany, $invoice->getKey());
 
         // Then the company context is denied (AuthorizeCompany membership check —
         // UC-1-121 tenant isolation, first gate)
@@ -164,10 +164,10 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
     {
         // Given another company's PAID invoice seeded FIRST (deterministic scope
         // proof — s131 precedent), and an owner of a different company
-        $companyB = Company::factory()->create();
-        $this->aCompanyMember($companyB, 'owner');
-        $subscriptionB = $this->aTrialSubscriptionFor($companyB, CarbonImmutable::now()->addDays(30));
-        $foreignInvoice = $this->aPaidInvoiceFor($companyB, $subscriptionB);
+        $otherCompany = Company::factory()->create();
+        $this->aCompanyMember($otherCompany, 'owner');
+        $otherSubscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(30));
+        $foreignInvoice = $this->aPaidInvoiceFor($otherCompany, $otherSubscription);
 
         // When they probe the foreign invoice id under their OWN company context
         $response = $this->downloadReceiptAs($this->owner, $this->company, $foreignInvoice->getKey());
@@ -212,7 +212,7 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
         // (code-reviewer C1 — pins the firewall's translation contract)
         $this->assertReceiptGenerationUnavailable($response);
         Exceptions::assertReported(
-            fn (ReceiptRenderingFailedException $e): bool => $e->getPrevious() instanceof RuntimeException
+            fn (ReceiptRenderingFailedException $receiptRenderingFailedException): bool => $receiptRenderingFailedException->getPrevious() instanceof RuntimeException
         );
     }
 

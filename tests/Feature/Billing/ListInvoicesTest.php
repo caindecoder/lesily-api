@@ -98,10 +98,10 @@ class ListInvoicesTest extends BillingTestCase
     public function when_company_context_is_foreign_then_company_access_denied(): void
     {
         // Given a member of one company and a second company they never joined
-        $companyB = Company::factory()->create();
+        $otherCompany = Company::factory()->create();
 
         // When they request the second company's invoice list
-        $response = $this->listInvoicesAs($this->owner, $companyB);
+        $response = $this->listInvoicesAs($this->owner, $otherCompany);
 
         // Then the company context is denied (AuthorizeCompany membership check —
         // cross-tenant invoice ids are unreachable, UC-1-120 tenant isolation)
@@ -196,7 +196,7 @@ class ListInvoicesTest extends BillingTestCase
         // Given no query values at all
 
         // When the filter is built at the DTO seam
-        $filters = ListInvoicesCommand::validateAndCreate([]);
+        $listInvoicesCommand = ListInvoicesCommand::validateAndCreate([]);
 
         // Then it constructs with every property at its null default — the
         // filled guard must never fire on an absent key
@@ -208,7 +208,7 @@ class ListInvoicesTest extends BillingTestCase
             'sort' => null,
             'page' => null,
             'perPage' => null,
-        ], $filters->toArray());
+        ], $listInvoicesCommand->toArray());
     }
 
     #[Test]
@@ -254,22 +254,22 @@ class ListInvoicesTest extends BillingTestCase
     {
         // Given one owner of companies A and B — B's invoice seeded FIRST so an
         // unscoped fetch would surface it (s131 isolation idiom)
-        $companyB = Company::factory()->create();
-        $companyB->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
-        $this->aConsentRecordedBy($this->owner, $companyB);
-        $subscriptionB = $this->aTrialSubscriptionFor($companyB, CarbonImmutable::now()->addDays(30));
-        $this->anIssuedInvoiceFor($companyB, $subscriptionB, ['invoiceNumber' => 'INV-2026-000201']);
+        $otherCompany = Company::factory()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $this->aConsentRecordedBy($this->owner, $otherCompany);
+        $otherSubscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(30));
+        $this->anIssuedInvoiceFor($otherCompany, $otherSubscription, ['invoiceNumber' => 'INV-2026-000201']);
 
-        $subscriptionA = $this->subscriptionOf($this->company);
-        $first = $this->anIssuedInvoiceFor($this->company, $subscriptionA, ['invoiceNumber' => 'INV-2026-000202']);
-        $second = $this->aPaidInvoiceFor($this->company, $subscriptionA, ['invoiceNumber' => 'INV-2026-000203']);
+        $subscription = $this->subscriptionOf($this->company);
+        $firstInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000202']);
+        $secondInvoice = $this->aPaidInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000203']);
 
         // When they request company A's invoice list
         $response = $this->listInvoicesAs($this->owner, $this->company);
 
         // Then exactly A's two invoices come back — row identity proves B's
         // invoice is never enumerated (UC-1-120 minimal guarantee)
-        $this->assertInvoiceIdsExactly($response, [$first->getKey(), $second->getKey()]);
+        $this->assertInvoiceIdsExactly($response, [$firstInvoice->getKey(), $secondInvoice->getKey()]);
     }
 
     #[Test]
@@ -278,8 +278,8 @@ class ListInvoicesTest extends BillingTestCase
         // Given the same paid state arranged both ways — through the event seam
         // (the production path) and through the bulk factory
         $subscription = $this->subscriptionOf($this->company);
-        $seamPaid = $this->aPaidInvoiceFor($this->company, $subscription);
-        $factoryPaid = InvoiceReadModel::factory()->paid()->forCompany($this->company)->create();
+        $seamPaidInvoice = $this->aPaidInvoiceFor($this->company, $subscription);
+        $factoryPaidInvoice = InvoiceReadModel::factory()->paid()->forCompany($this->company)->create();
 
         // When the drift-sensitive shape of each row is read back
         // Then the factory's shape matches the projector's output for the
@@ -287,8 +287,8 @@ class ListInvoicesTest extends BillingTestCase
         // (the InvoiceFactory docblock contract: each state stamps exactly the
         // columns its projector arm writes)
         $this->assertSame(
-            $this->projectedRowShape($seamPaid),
-            $this->projectedRowShape($factoryPaid),
+            $this->projectedRowShape($seamPaidInvoice),
+            $this->projectedRowShape($factoryPaidInvoice),
         );
     }
 
@@ -330,7 +330,7 @@ class ListInvoicesTest extends BillingTestCase
         // Given a pending invoice past its due date, a pending one not yet due,
         // and a paid one past its due date
         $subscription = $this->subscriptionOf($this->company);
-        $overdue = $this->anIssuedInvoiceFor($this->company, $subscription, [
+        $invoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
             'invoiceNumber' => 'INV-2026-000001',
             'dueDate' => CarbonImmutable::now()->subDays(5),
         ]);
@@ -353,7 +353,7 @@ class ListInvoicesTest extends BillingTestCase
 
         // Then only the pending-past-due invoice comes back — overdue is derived
         // (pending past due date), never a stored status (s129 R4)
-        $this->assertInvoiceIdsInOrder($response, [$overdue->getKey()]);
+        $this->assertInvoiceIdsInOrder($response, [$invoice->getKey()]);
     }
 
     #[Test]
@@ -362,7 +362,7 @@ class ListInvoicesTest extends BillingTestCase
         // Given a pending invoice under an open dispute beside an undisputed
         // pending one and an undisputed paid one
         $subscription = $this->subscriptionOf($this->company);
-        $disputed = $this->aDisputedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000001']);
+        $invoice = $this->aDisputedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000001']);
         $this->anIssuedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000002']);
         $this->aPaidInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000003']);
 
@@ -371,7 +371,7 @@ class ListInvoicesTest extends BillingTestCase
 
         // Then only the open-dispute invoice comes back — disputed is the
         // has_dispute modifier, not a stored status (SM-1-04 §4; s129 R4 / F8)
-        $this->assertInvoiceIdsInOrder($response, [$disputed->getKey()]);
+        $this->assertInvoiceIdsInOrder($response, [$invoice->getKey()]);
     }
 
     #[Test]
@@ -384,12 +384,12 @@ class ListInvoicesTest extends BillingTestCase
             'amountCents' => 40000,
             'lineItems' => [self::planLineItem(40000)],
         ]);
-        $atFloor = $this->anIssuedInvoiceFor($this->company, $subscription, [
+        $atFloorInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
             'invoiceNumber' => 'INV-2026-000001',
             'amountCents' => 50000,
             'lineItems' => [self::planLineItem(50000)],
         ]);
-        $atCeiling = $this->anIssuedInvoiceFor($this->company, $subscription, [
+        $atCeilingInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
             'invoiceNumber' => 'INV-2026-000002',
             'amountCents' => 60000,
             'lineItems' => [self::planLineItem(60000)],
@@ -404,7 +404,7 @@ class ListInvoicesTest extends BillingTestCase
         $response = $this->listInvoicesAs($this->owner, $this->company, ['min_amount' => 50000, 'max_amount' => 60000]);
 
         // Then both boundary invoices come back — the bounds are inclusive
-        $this->assertInvoiceIdsExactly($response, [$atFloor->getKey(), $atCeiling->getKey()]);
+        $this->assertInvoiceIdsExactly($response, [$atFloorInvoice->getKey(), $atCeilingInvoice->getKey()]);
     }
 
     #[Test]
@@ -415,13 +415,13 @@ class ListInvoicesTest extends BillingTestCase
         $subscription = $this->subscriptionOf($this->company);
 
         $this->travelTo(CarbonImmutable::parse('2026-01-01 10:00:00'));
-        $fromEdge = $this->aPaidInvoiceFor($this->company, $subscription, [
+        $fromEdgeInvoice = $this->aPaidInvoiceFor($this->company, $subscription, [
             'invoiceNumber' => 'INV-2026-000001',
             'amountCents' => 50000,
             'lineItems' => [self::planLineItem(50000)],
         ]);
         $this->travelTo(CarbonImmutable::parse('2026-06-30 10:00:00'));
-        $toEdge = $this->aPaidInvoiceFor($this->company, $subscription, [
+        $toEdgeInvoice = $this->aPaidInvoiceFor($this->company, $subscription, [
             'invoiceNumber' => 'INV-2026-000002',
             'amountCents' => 70000,
             'lineItems' => [self::planLineItem(70000)],
@@ -451,7 +451,7 @@ class ListInvoicesTest extends BillingTestCase
 
         // Then only paid invoices issued inside the period come back, cheapest
         // first — both period edges included (Gherkin: filter by status + range)
-        $this->assertInvoiceIdsInOrder($response, [$fromEdge->getKey(), $toEdge->getKey()]);
+        $this->assertInvoiceIdsInOrder($response, [$fromEdgeInvoice->getKey(), $toEdgeInvoice->getKey()]);
     }
 
     /**
@@ -557,9 +557,9 @@ class ListInvoicesTest extends BillingTestCase
         $subscription = $this->subscriptionOf($this->company);
 
         $this->travelTo(CarbonImmutable::parse('2026-05-05 09:30:00'));
-        $paid = $this->aPaidInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000101']);
+        $paidInvoice = $this->aPaidInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000101']);
         $this->travelTo(CarbonImmutable::parse('2026-06-06 10:15:00'));
-        $disputed = $this->aDisputedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000102']);
+        $disputedInvoice = $this->aDisputedInvoiceFor($this->company, $subscription, ['invoiceNumber' => 'INV-2026-000102']);
         $this->travelBack();
 
         // When the owner requests the invoice list
@@ -570,7 +570,7 @@ class ListInvoicesTest extends BillingTestCase
         $this->assertExactInvoiceListContract($response, [
             'data' => [
                 [
-                    'id' => $disputed->getKey(),
+                    'id' => $disputedInvoice->getKey(),
                     'number' => 'INV-2026-000102',
                     'issued_at' => '2026-06-06T10:15:00.000000Z',
                     'due_at' => '2026-06-20',
@@ -580,7 +580,7 @@ class ListInvoicesTest extends BillingTestCase
                     'has_dispute' => true,
                 ],
                 [
-                    'id' => $paid->getKey(),
+                    'id' => $paidInvoice->getKey(),
                     'number' => 'INV-2026-000101',
                     'issued_at' => '2026-05-05T09:30:00.000000Z',
                     'due_at' => '2026-05-19',
