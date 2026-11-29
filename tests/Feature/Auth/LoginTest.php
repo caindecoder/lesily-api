@@ -181,10 +181,10 @@ class LoginTest extends AuthTestCase
     {
         // Given a registered user who logs in and receives a token
         $user = $this->aRegisteredUser();
-        $token = $this->postJson('/api/v1/auth/login', [
+        $token = $this->issuedTokenFrom($this->postJson('/api/v1/auth/login', [
             'email' => self::LOGIN_EMAIL,
             'password' => self::LOGIN_PASSWORD,
-        ])->json('data.token');
+        ]));
 
         // When the token is presented to a Sanctum-guarded route
         $response = $this->withHeader('Authorization', "Bearer {$token}")
@@ -537,7 +537,8 @@ class LoginTest extends AuthTestCase
         $response->assertAccepted();
         $response->assertJsonMissingPath('data.token');
         $this->assertSame(0, $user->tokens()->count(), 'No Sanctum token may be minted until 2FA verification.');
-        $challengeId = (string) $response->json('data.challenge_id');
+        $challengeId = $response->json('data.challenge_id');
+        $this->assertIsString($challengeId);
         $this->assertTrue(
             now()->addMinutes(LoginChallengeStore::TTL_MINUTES)->equalTo($response->json('data.expires_at')),
             'The challenge must advertise its real 5-minute expiry.',
@@ -573,8 +574,10 @@ class LoginTest extends AuthTestCase
         // The per-request correlation_id legitimately differs and reveals nothing;
         // every other field must match so the two failures are indistinguishable.
         $this->assertSame($unknownEmailResponse->status(), $wrongPasswordResponse->status());
+        $unknownEmailBody = $unknownEmailResponse->json();
+        $this->assertIsArray($unknownEmailBody);
         $this->assertSame(
-            Arr::except($unknownEmailResponse->json(), 'correlation_id'),
+            Arr::except($unknownEmailBody, 'correlation_id'),
             Arr::except($wrongPasswordResponse->json(), 'correlation_id'),
         );
     }

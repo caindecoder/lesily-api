@@ -149,6 +149,7 @@ class ViewSessionsTest extends AuthTestCase
     {
         $response->assertOk();
         $tokenIds = $response->collect('data')->pluck('token_id')->all();
+        $this->assertNotEmpty($tokenIds);
         $this->assertEqualsCanonicalizing($viewer->tokens()->pluck('id')->all(), $tokenIds);
         $this->assertNotContains($foreignTokenId, $tokenIds);
     }
@@ -160,6 +161,7 @@ class ViewSessionsTest extends AuthTestCase
     {
         $response->assertOk();
         $tokenIds = $response->collect('data')->pluck('token_id')->all();
+        $this->assertNotEmpty($tokenIds);
         $this->assertNotContains($excludedTokenId, $tokenIds);
         $this->assertCount(1, $tokenIds);
     }
@@ -171,6 +173,7 @@ class ViewSessionsTest extends AuthTestCase
     {
         $response->assertOk();
         $currentTokenIds = $response->collect('data')->where('current_session', true)->pluck('token_id')->all();
+        $this->assertNotEmpty($currentTokenIds);
         $this->assertSame([$currentTokenId], $currentTokenIds);
     }
 

@@ -457,12 +457,34 @@ abstract class AuthTestCase extends TestCase
      */
     protected function assertListFlagsDefault(User $user, ?string $companyId): void
     {
-        /** @var list<array{id: string, is_default: bool}> $rows */
         $rows = $this->listCompanies($user)->assertOk()->json('data');
+        $this->assertIsArray($rows);
 
         $flagged = collect($rows)->where('is_default', true)->pluck('id')->all();
 
         $this->assertSame($companyId === null ? [] : [$companyId], $flagged);
+    }
+
+    /**
+     * The session token a login or registration answered with.
+     */
+    protected function issuedTokenFrom(TestResponse $response): string
+    {
+        $token = $response->json('data.token');
+        $this->assertIsString($token);
+
+        return $token;
+    }
+
+    /**
+     * The id of the company a registration answered with.
+     */
+    protected function companyIdFrom(TestResponse $response): string
+    {
+        $companyId = $response->json('data.company.id');
+        $this->assertIsString($companyId);
+
+        return $companyId;
     }
 
     /**
