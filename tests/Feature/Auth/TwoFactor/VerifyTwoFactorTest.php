@@ -101,6 +101,83 @@ class VerifyTwoFactorTest extends AuthTestCase
         $response->assertJsonMissingPath('data.token');
     }
 
+    // Sad — the device cap is enforced at the 2FA-verify mint site too: a Pro member
+    // already at three active devices is refused a fourth even with a valid second factor
+    // (UC-1-002 alt-5a). The guard runs before the factor is consumed.
+    #[Test]
+    public function when_a_capped_account_completes_2fa_on_a_4th_device_then_it_is_rejected(): void
+    {
+        // Given a Pro 2FA member at three active devices, with an open challenge and an
+        // accepting authenticator
+        $user = $this->aTwoFactorUser();
+        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
+        $this->aSessionFor($user, 'web');
+        $this->aSessionFor($user, 'mobile');
+        $this->aSessionFor($user, 'tablet');
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: true);
+
+        // When they complete 2FA from a fourth device
+        $response = $this->verify($challengeId, '123456');
+
+        // Then it is rejected, no fourth session is minted, and the challenge survives — the
+        // guard fires before the factor is consumed, so it stays re-verifiable once a device is freed
+        $this->assertDeviceLimitRejected($response, $user, 3);
+        $this->assertNotNull(app(LoginChallengeStore::class)->find($challengeId), 'A capped rejection must not consume the challenge.');
+    }
+
+    // Sad — a capped rejection at verify must not BURN the second factor: a Pro member at the
+    // device limit who submits a VALID recovery code is rejected with both codes intact — the
+    // guard fires before consumption, so the one-time code is not spent (UC-1-002 alt-5a).
+    #[Test]
+    public function when_a_capped_account_submits_a_recovery_code_then_it_is_rejected_without_burning_the_code(): void
+    {
+        // Given a capped Pro 2FA member, a non-matching TOTP, and a valid recovery code
+        $user = $this->aTwoFactorUser(['HAPY-CODE', 'KEEP-CODE']);
+        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
+        $this->aSessionFor($user, 'web');
+        $this->aSessionFor($user, 'mobile');
+        $this->aSessionFor($user, 'tablet');
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: false); // force the recovery branch
+
+        // When they verify with a valid recovery code while at the device cap
+        $response = $this->verify($challengeId, 'HAPY-CODE');
+
+        // Then it is rejected AND both recovery codes survive (the cap fires before consumption)
+        $this->assertDeviceLimitRejected($response, $user, 3);
+        $this->assertCount(2, $user->refresh()->two_factor_recovery_codes ?? [], 'A capped rejection must not burn a recovery code.');
+    }
+
+    #[Test]
+    public function when_no_recovery_codes_remain_then_a_recovery_attempt_is_refused(): void
+    {
+        // Given a 2FA user who has exhausted every recovery code (none remain)
+        $user = $this->aTwoFactorUser([]);
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: false);
+
+        // When they submit a recovery code (the lost-authenticator / support path)
+        $response = $this->verify($challengeId, 'ANY-CODE');
+
+        // Then it is refused — there is nothing left to match
+        $this->assertRefusedWith($response, Response::HTTP_UNAUTHORIZED, ApiErrorCode::TwoFactorVerificationFailed);
+        $response->assertJsonMissingPath('data.token');
+    }
+
+    #[Test]
+    public function when_verification_is_attempted_past_the_rate_limit_then_it_is_throttled(): void
+    {
+        // Given the shared per-IP auth-tier allowance is exhausted against the verify endpoint
+        $this->exhaustAuthLimit(10, '/api/v1/auth/2fa/verify');
+
+        // When one more verify is attempted
+        $response = $this->postJson('/api/v1/auth/2fa/verify', []);
+
+        // Then it is throttled — the brute-force surface is rate-limited
+        $this->assertThrottled($response);
+    }
+
     #[Test]
     public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
     {
@@ -182,83 +259,6 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertSessionTokenIssued($response, $user, $challengeId);
         $this->assertRecoveryCodeConsumed($user, 'HAPY-CODE', expectedRemaining: 1);
         $this->assertRecoveryCodeUsedRecorded($user, remaining: 1);
-    }
-
-    #[Test]
-    public function when_no_recovery_codes_remain_then_a_recovery_attempt_is_refused(): void
-    {
-        // Given a 2FA user who has exhausted every recovery code (none remain)
-        $user = $this->aTwoFactorUser([]);
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: false);
-
-        // When they submit a recovery code (the lost-authenticator / support path)
-        $response = $this->verify($challengeId, 'ANY-CODE');
-
-        // Then it is refused — there is nothing left to match
-        $this->assertRefusedWith($response, Response::HTTP_UNAUTHORIZED, ApiErrorCode::TwoFactorVerificationFailed);
-        $response->assertJsonMissingPath('data.token');
-    }
-
-    #[Test]
-    public function when_verification_is_attempted_past_the_rate_limit_then_it_is_throttled(): void
-    {
-        // Given the shared per-IP auth-tier allowance is exhausted against the verify endpoint
-        $this->exhaustAuthLimit(10, '/api/v1/auth/2fa/verify');
-
-        // When one more verify is attempted
-        $response = $this->postJson('/api/v1/auth/2fa/verify', []);
-
-        // Then it is throttled — the brute-force surface is rate-limited
-        $this->assertThrottled($response);
-    }
-
-    // Edge — the device cap is enforced at the 2FA-verify mint site too: a Pro member
-    // already at three active devices is refused a fourth even with a valid second factor
-    // (UC-1-002 alt-5a). The guard runs before the factor is consumed.
-    #[Test]
-    public function when_a_capped_account_completes_2fa_on_a_4th_device_then_it_is_rejected(): void
-    {
-        // Given a Pro 2FA member at three active devices, with an open challenge and an
-        // accepting authenticator
-        $user = $this->aTwoFactorUser();
-        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
-        $this->aSessionFor($user, 'web');
-        $this->aSessionFor($user, 'mobile');
-        $this->aSessionFor($user, 'tablet');
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: true);
-
-        // When they complete 2FA from a fourth device
-        $response = $this->verify($challengeId, '123456');
-
-        // Then it is rejected, no fourth session is minted, and the challenge survives — the
-        // guard fires before the factor is consumed, so it stays re-verifiable once a device is freed
-        $this->assertDeviceLimitRejected($response, $user, 3);
-        $this->assertNotNull(app(LoginChallengeStore::class)->find($challengeId), 'A capped rejection must not consume the challenge.');
-    }
-
-    // Edge — a capped rejection at verify must not BURN the second factor: a Pro member at the
-    // device limit who submits a VALID recovery code is rejected with both codes intact — the
-    // guard fires before consumption, so the one-time code is not spent (UC-1-002 alt-5a).
-    #[Test]
-    public function when_a_capped_account_submits_a_recovery_code_then_it_is_rejected_without_burning_the_code(): void
-    {
-        // Given a capped Pro 2FA member, a non-matching TOTP, and a valid recovery code
-        $user = $this->aTwoFactorUser(['HAPY-CODE', 'KEEP-CODE']);
-        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
-        $this->aSessionFor($user, 'web');
-        $this->aSessionFor($user, 'mobile');
-        $this->aSessionFor($user, 'tablet');
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: false); // force the recovery branch
-
-        // When they verify with a valid recovery code while at the device cap
-        $response = $this->verify($challengeId, 'HAPY-CODE');
-
-        // Then it is rejected AND both recovery codes survive (the cap fires before consumption)
-        $this->assertDeviceLimitRejected($response, $user, 3);
-        $this->assertCount(2, $user->refresh()->two_factor_recovery_codes ?? [], 'A capped rejection must not burn a recovery code.');
     }
 
     /**

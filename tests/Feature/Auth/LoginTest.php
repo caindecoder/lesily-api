@@ -160,6 +160,29 @@ class LoginTest extends AuthTestCase
         $this->assertNull($user->refresh()->last_logged_at, 'A capped login must not stamp last_logged_at.');
     }
 
+    // Sad — the cap is per-account across memberships: a user in BOTH an uncapped (Free) and
+    // a capped (Pro) company is capped — one capped membership is enough (UC-1-002 alt-5a).
+    #[Test]
+    public function when_a_member_of_a_capped_and_an_uncapped_company_is_at_the_limit_then_login_is_rejected(): void
+    {
+        // Given a user on three active devices, a member of a Free company AND a Pro company
+        $user = $this->aRegisteredUser();
+        $this->memberOfCompanyOnPlan($user, BillingPlan::Free);
+        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
+        $this->aSessionFor($user, 'web');
+        $this->aSessionFor($user, 'mobile');
+        $this->aSessionFor($user, 'tablet');
+
+        // When they log in from a fourth device
+        $response = $this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+
+        // Then the Pro membership caps them — one capped membership is sufficient
+        $this->assertDeviceLimitRejected($response, $user, 3);
+    }
+
     /**
      * The two device-capped tiers — Pro and Enterprise both enforce the 3-device
      * concurrent limit (S14); Free and Starter are uncapped.
@@ -399,29 +422,6 @@ class LoginTest extends AuthTestCase
 
         // Then login still succeeds — no plan and no trial carries no device cap
         $this->assertSessionIssued($response, $user, 4);
-    }
-
-    // Edge — the cap is per-account across memberships: a user in BOTH an uncapped (Free) and
-    // a capped (Pro) company is capped — one capped membership is enough (UC-1-002 alt-5a).
-    #[Test]
-    public function when_a_member_of_a_capped_and_an_uncapped_company_is_at_the_limit_then_login_is_rejected(): void
-    {
-        // Given a user on three active devices, a member of a Free company AND a Pro company
-        $user = $this->aRegisteredUser();
-        $this->memberOfCompanyOnPlan($user, BillingPlan::Free);
-        $this->memberOfCompanyOnPlan($user, BillingPlan::Pro);
-        $this->aSessionFor($user, 'web');
-        $this->aSessionFor($user, 'mobile');
-        $this->aSessionFor($user, 'tablet');
-
-        // When they log in from a fourth device
-        $response = $this->postJson('/api/v1/auth/login', [
-            'email' => self::LOGIN_EMAIL,
-            'password' => self::LOGIN_PASSWORD,
-        ]);
-
-        // Then the Pro membership caps them — one capped membership is sufficient
-        $this->assertDeviceLimitRejected($response, $user, 3);
     }
 
     // Edge — a 2FA-enrolled capped user is NOT rejected at login: the cap is deferred to the

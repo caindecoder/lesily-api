@@ -212,7 +212,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingPersisted();
     }
 
-    // Edge (race backstop) — two concurrent signups can both pass the pre-tx
+    // Sad (race backstop) — two concurrent signups can both pass the pre-tx
     // check-then-act guard; the second to persist hits the DB UNIQUE constraint.
     // That backstop must surface the same field-specific 409, never a 500.
     #[Test]
@@ -234,7 +234,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNoNewAccounts($usersBefore, $companiesBefore);
     }
 
-    // Edge (re-raise) — a unique violation the translator cannot map (an index
+    // Sad (re-raise) — a unique violation the translator cannot map (an index
     // outside email/BR/EPF) must surface as the original 500, never be masked as a
     // registration 409. Bypassing the guard AND nulling the translation forces the
     // backstop down the unmapped path while a real duplicate still trips the index.
@@ -265,7 +265,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNoNewAccounts($usersBefore, $companiesBefore);
     }
 
-    // Edge (atomic rollback) — an unsupported country passes shape validation but
+    // Sad (atomic rollback) — an unsupported country passes shape validation but
     // throws mid-transaction (after the owner is written), proving the whole
     // registration rolls back as one unit.
     #[Test]
@@ -299,6 +299,21 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingPersisted();
     }
 
+    // Sad (rate limit) — the public register endpoint runs under the auth-tier
+    // per-IP limit (10/min) so credential-stuffing and signup abuse are throttled.
+    #[Test]
+    public function when_registration_attempts_exceed_the_auth_rate_limit_then_they_are_throttled(): void
+    {
+        // Given the per-IP auth quota for the minute is exhausted
+        $this->exhaustAuthLimit(10, '/api/v1/auth/register');
+
+        // When another registration is attempted
+        $response = $this->postJson('/api/v1/auth/register', []);
+
+        // Then it is throttled with retry guidance
+        $this->assertThrottled($response);
+    }
+
     #[Test]
     public function when_a_country_with_a_stored_row_is_submitted_then_the_company_is_registered(): void
     {
@@ -312,21 +327,6 @@ class RegisterOwnerTest extends AuthTestCase
         // Then the owner is registered with a company in that country
         $this->assertRegistrationSucceeded($response);
         $this->assertSame($country->code, Company::query()->sole()->country);
-    }
-
-    // Edge (rate limit) — the public register endpoint runs under the auth-tier
-    // per-IP limit (10/min) so credential-stuffing and signup abuse are throttled.
-    #[Test]
-    public function when_registration_attempts_exceed_the_auth_rate_limit_then_they_are_throttled(): void
-    {
-        // Given the per-IP auth quota for the minute is exhausted
-        $this->exhaustAuthLimit(10, '/api/v1/auth/register');
-
-        // When another registration is attempted
-        $response = $this->postJson('/api/v1/auth/register', []);
-
-        // Then it is throttled with retry guidance
-        $this->assertThrottled($response);
     }
 
     // Edge (rate limit) — the limit is keyed per-IP, so one abusive client can't
