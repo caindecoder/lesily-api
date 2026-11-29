@@ -1,6 +1,5 @@
 includes:
     - ./vendor/larastan/larastan/extension.neon
-    - ./conventions/PHPStan/variable-names-offenders.neon  # §2.26: the misnamed variables still to rename; a rename deletes its entries
 
 rules:
     - Conventions\PHPStan\ModelKeyReadRule
