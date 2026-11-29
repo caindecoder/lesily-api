@@ -92,10 +92,10 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
 
         foreach ($classes as $class) {
             foreach ($events as $event) {
-                foreach ($this->methodsTheLibraryHands($class, $event) as $name) {
+                foreach (array_keys($this->methodsTheLibraryHands($class, $event)) as $name) {
                     $handlerNames = array_map(fn (string $prefix): string => $prefix.class_basename($event), self::HANDLER_PREFIXES);
-                    $described = $this->describe($class, $name);
-                    $methods[$described] = ($methods[$described] ?? true) && in_array($name, $handlerNames, true);
+                    $signature = $this->signatureOf($class, $name);
+                    $methods[$signature] = ($methods[$signature] ?? true) && in_array($name, $handlerNames, true);
                 }
             }
         }
@@ -118,8 +118,8 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
 
         foreach ($aggregates as $aggregate) {
             foreach ($commands as $command) {
-                foreach ($this->methodsTheLibraryHands($aggregate, $command) as $name) {
-                    $methods[$this->describe($aggregate, $name)] = (new ReflectionMethod($aggregate, $name))->isPublic();
+                foreach ($this->methodsTheLibraryHands($aggregate, $command) as $name => $isPublic) {
+                    $methods[$this->signatureOf($aggregate, $name)] = $isPublic;
                 }
             }
         }
@@ -130,11 +130,12 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
     }
 
     /**
-     * The names of the methods the library's matcher picks for this input: public or protected, exactly one
-     * parameter that is not nullable and accepts it; on an aggregate, minus the names the library skips.
+     * The methods the library's matcher picks for this input, as name => whether it is public: public or
+     * protected, exactly one parameter that is not nullable and accepts it; on an aggregate, minus the names
+     * the library skips.
      *
      * @param  class-string  $class
-     * @return list<string>
+     * @return array<string, bool>
      */
     protected function methodsTheLibraryHands(string $class, object $input): array
     {
@@ -144,19 +145,19 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
             $handlers = $handlers->reject(fn (Method $method): bool => in_array($method->getName(), self::SKIPPED_ON_AGGREGATES, true));
         }
 
-        $names = [];
+        $methods = [];
 
         foreach ($handlers->accepts($input)->all() as $method) {
-            $names[] = $method->getName();
+            $methods[$method->getName()] = $method->isPublic();
         }
 
-        return $names;
+        return $methods;
     }
 
     /**
      * @param  class-string  $class
      */
-    protected function describe(string $class, string $name): string
+    protected function signatureOf(string $class, string $name): string
     {
         $reflectionType = ((new ReflectionMethod($class, $name))->getParameters()[0] ?? null)?->getType();
         $type = $reflectionType instanceof ReflectionNamedType ? class_basename($reflectionType->getName()) : (string) $reflectionType;
