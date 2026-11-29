@@ -15,23 +15,23 @@ use App\Billing\Subscriptions\Entities\Subscription as SubscriptionReadModel;
  */
 class SubscriptionProjector extends Projector
 {
-    public function onSubscriptionTrialStarted(SubscriptionTrialStarted $event): void
+    public function onSubscriptionTrialStarted(SubscriptionTrialStarted $subscriptionTrialStarted): void
     {
         SubscriptionReadModel::query()->create([
-            'id' => $event->aggregateRootUuid(),
-            'company_id' => $event->companyId,
+            'id' => $subscriptionTrialStarted->aggregateRootUuid(),
+            'company_id' => $subscriptionTrialStarted->companyId,
             'status' => SubscriptionStatus::Trial,
-            'trial_ends_at' => $event->trialEndsAt,
+            'trial_ends_at' => $subscriptionTrialStarted->trialEndsAt,
         ]);
     }
 
-    public function onSubscriptionTrialEnded(SubscriptionTrialEnded $event): void
+    public function onSubscriptionTrialEnded(SubscriptionTrialEnded $subscriptionTrialEnded): void
     {
-        SubscriptionReadModel::query()->findOrFail($event->aggregateRootUuid())
+        SubscriptionReadModel::query()->findOrFail($subscriptionTrialEnded->aggregateRootUuid())
             ->update([
                 'status' => SubscriptionStatus::Cancelled,
-                'ended_source' => $event->source,
-                'cancelled_at' => $event->endedAt,
+                'ended_source' => $subscriptionTrialEnded->source,
+                'cancelled_at' => $subscriptionTrialEnded->endedAt,
             ]);
     }
 }

@@ -14,16 +14,16 @@ use App\Billing\Subscriptions\UseCases\Repositories\SubscriptionRepositoryInterf
 class ExpireElapsedTrialsInteractor
 {
     public function __construct(
-        private SubscriptionRepositoryInterface $subscriptions,
-        private ApplyTrialExpirationInteractor $applyExpiry,
+        private SubscriptionRepositoryInterface $subscriptionRepository,
+        private ApplyTrialExpirationInteractor $applyTrialExpirationInteractor,
     ) {}
 
-    public function execute(CarbonInterface $asOf): int
+    public function execute(CarbonInterface $runAt): int
     {
-        $expiringTrials = $this->subscriptions->listExpiringTrials($asOf);
+        $expiringTrials = $this->subscriptionRepository->listExpiringTrials($runAt);
 
         foreach ($expiringTrials as $expiringTrial) {
-            $this->applyExpiry->execute(ApplyTrialExpirationCommand::from($expiringTrial));
+            $this->applyTrialExpirationInteractor->execute(ApplyTrialExpirationCommand::from($expiringTrial));
         }
 
         return count($expiringTrials);

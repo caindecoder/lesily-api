@@ -12,9 +12,9 @@ use App\Billing\Subscriptions\UseCases\Interactors\ExpireElapsedTrialsInteractor
 #[Description('Expire trials whose 30-day window has elapsed (defaults to now; --date overrides for replay).')]
 class ExpireTrials extends Command
 {
-    public function handle(ExpireElapsedTrialsInteractor $interactor): int
+    public function handle(ExpireElapsedTrialsInteractor $expireElapsedTrialsInteractor): int
     {
-        $expired = $interactor->execute(CarbonImmutable::parse($this->option('date')));
+        $expired = $expireElapsedTrialsInteractor->execute(CarbonImmutable::parse($this->option('date')));
 
         $this->info("{$expired} trial(s) expired.");
 

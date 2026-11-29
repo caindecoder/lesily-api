@@ -11,12 +11,12 @@ use App\Consent\UseCases\Interactors\AcceptConsentInteractor;
 
 class AcceptConsentController extends Controller
 {
-    public function __invoke(Request $request, AcceptConsentInteractor $interactor): Response
+    public function __invoke(Request $request, AcceptConsentInteractor $acceptConsentInteractor): Response
     {
         /** @var User $user */
         $user = $request->user();
 
-        $interactor->execute($request->company(), $user, RequestOrigin::fromRequest($request));
+        $acceptConsentInteractor->execute($request->company(), $user, RequestOrigin::fromRequest($request));
 
         return response()->noContent();
     }

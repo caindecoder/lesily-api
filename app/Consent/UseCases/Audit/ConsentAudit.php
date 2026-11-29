@@ -19,25 +19,25 @@ class ConsentAudit
 {
     public function __construct(
         protected readonly MemberRoleCode $memberRoleCode,
-        protected readonly AuditTrailWriter $writer,
+        protected readonly AuditTrailWriter $auditTrailWriter,
     ) {}
 
-    public function recorded(string $consentId, User $user, RequestOrigin $origin): void
+    public function recorded(string $consentId, User $user, RequestOrigin $requestOrigin): void
     {
-        $records = ConsentRecord::query()
+        $consents = ConsentRecord::query()
             ->whereIn('stored_event_id', LesilyStoredEvent::query()->where('aggregate_uuid', $consentId)->select('id'))
             ->get();
 
-        foreach ($records as $record) {
-            $this->writer->write([
-                'company_id' => $record->company_id,
-                'stored_event_id' => $record->stored_event_id,
+        foreach ($consents as $consent) {
+            $this->auditTrailWriter->write([
+                'company_id' => $consent->company_id,
+                'stored_event_id' => $consent->stored_event_id,
                 'event_class' => class_basename(ConsentRecorded::class),
                 'subject_type' => AuditSubjectType::Consent,
-                'subject_id' => $record->getKey(),
+                'subject_id' => $consent->getKey(),
                 'subject_label' => null,
-                ...$this->writer->actorAndOrigin($user, $this->memberRoleCode->of($user, $record->company_id), $origin),
-                'metadata' => ['policy' => $record->policy_type, 'version' => $record->version],
+                ...$this->auditTrailWriter->actorAndOrigin($user, $this->memberRoleCode->of($user, $consent->company_id), $requestOrigin),
+                'metadata' => ['policy' => $consent->policy_type, 'version' => $consent->version],
             ], AuditAction::ConsentRecorded, 'info');
         }
     }
