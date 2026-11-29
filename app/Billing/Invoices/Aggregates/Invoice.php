@@ -30,7 +30,7 @@ use App\Billing\Invoices\Exceptions\InvoicePaymentAmountMismatchException;
 
 class Invoice extends AggregateRoot
 {
-    protected ?InvoiceStatus $status = null;
+    protected ?InvoiceStatus $invoiceStatus = null;
 
     /** @var array<int, string> */
     protected array $seenPayHereEventIds = [];
@@ -39,177 +39,177 @@ class Invoice extends AggregateRoot
 
     protected bool $hasOpenDispute = false;
 
-    public function issue(IssueInvoiceCommand $command): static
+    public function issue(IssueInvoiceCommand $issueInvoiceCommand): static
     {
-        if ($this->status !== null) {
+        if ($this->invoiceStatus !== null) {
             throw InvoiceAlreadyIssuedException::withId($this->uuid());
         }
 
         // SM-1-04 T1: an invoice is only ever issued for a positive amount.
-        if ($command->amountCents < 1) {
-            throw InvoiceAmountNotPositiveException::forInvoice($this->uuid(), $command->amountCents);
+        if ($issueInvoiceCommand->amountCents < 1) {
+            throw InvoiceAmountNotPositiveException::forInvoice($this->uuid(), $issueInvoiceCommand->amountCents);
         }
 
-        $lineItemsTotalCents = collect($command->lineItems)->sum('amountCents');
-        if ($lineItemsTotalCents !== $command->amountCents) {
-            throw InvoiceLineItemsMismatchException::forInvoice($this->uuid(), $command->amountCents, $lineItemsTotalCents);
+        $lineItemsTotalCents = collect($issueInvoiceCommand->lineItems)->sum('amountCents');
+        if ($lineItemsTotalCents !== $issueInvoiceCommand->amountCents) {
+            throw InvoiceLineItemsMismatchException::forInvoice($this->uuid(), $issueInvoiceCommand->amountCents, $lineItemsTotalCents);
         }
 
-        return $this->forCompany($command->company->getKey())
+        return $this->forCompany($issueInvoiceCommand->company->getKey())
             ->recordThat(new InvoiceCreated(
                 invoiceId: $this->uuid(),
-                subscriptionId: $command->subscription->getKey(),
-                companyId: $command->company->getKey(),
-                invoiceNumber: $command->invoiceNumber,
-                amountCents: $command->amountCents,
-                currency: $command->currency->value,
-                lineItems: $command->lineItems,
-                dueDate: $command->dueDate,
+                subscriptionId: $issueInvoiceCommand->subscription->getKey(),
+                companyId: $issueInvoiceCommand->company->getKey(),
+                invoiceNumber: $issueInvoiceCommand->invoiceNumber,
+                amountCents: $issueInvoiceCommand->amountCents,
+                currency: $issueInvoiceCommand->currency->value,
+                lineItems: $issueInvoiceCommand->lineItems,
+                dueDate: $issueInvoiceCommand->dueDate,
                 issuedAt: CarbonImmutable::now(),
-                source: $command->source->value,
-                recipientName: $command->recipientName,
-                recipientEmail: $command->recipientEmail,
-                recipientBillingAddress: $command->recipientBillingAddress,
-                createdBy: $command->createdBy?->getKey(),
+                source: $issueInvoiceCommand->source->value,
+                recipientName: $issueInvoiceCommand->recipientName,
+                recipientEmail: $issueInvoiceCommand->recipientEmail,
+                recipientBillingAddress: $issueInvoiceCommand->recipientBillingAddress,
+                createdBy: $issueInvoiceCommand->createdBy?->getKey(),
             ));
     }
 
-    public function recordPaymentSucceeded(RecordPaymentSucceededCommand $command): static
+    public function recordPaymentSucceeded(RecordPaymentSucceededCommand $recordPaymentSucceededCommand): static
     {
         // Webhook replay (tier-1 idempotency): a seen PayHere event id is
         // absorbed without recording — replays produce no state changes (SM-1-04 §6).
-        if (in_array($command->payHereEventId, $this->seenPayHereEventIds, true)) {
+        if (in_array($recordPaymentSucceededCommand->payHereEventId, $this->seenPayHereEventIds, true)) {
             return $this;
         }
 
-        if (! in_array($this->status, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
-            throw InvoiceNotPayableException::forInvoice($this->uuid(), $this->status->value ?? 'unissued');
+        if (! in_array($this->invoiceStatus, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
+            throw InvoiceNotPayableException::forInvoice($this->uuid(), $this->invoiceStatus->value ?? 'unissued');
         }
 
-        if ($command->amountCents !== $this->amountCents) {
-            throw InvoicePaymentAmountMismatchException::forInvoice($this->uuid(), $this->amountCents, $command->amountCents);
+        if ($recordPaymentSucceededCommand->amountCents !== $this->amountCents) {
+            throw InvoicePaymentAmountMismatchException::forInvoice($this->uuid(), $this->amountCents, $recordPaymentSucceededCommand->amountCents);
         }
 
         return $this->recordThat(new InvoicePaid(
             invoiceId: $this->uuid(),
             paidAt: CarbonImmutable::now(),
-            amountCents: $command->amountCents,
-            payHereTransactionId: $command->payHereTransactionId,
-            payHereEventId: $command->payHereEventId,
-            source: $this->status === InvoiceStatus::Failed ? 'retry-recovery' : 'first-attempt',
+            amountCents: $recordPaymentSucceededCommand->amountCents,
+            payHereTransactionId: $recordPaymentSucceededCommand->payHereTransactionId,
+            payHereEventId: $recordPaymentSucceededCommand->payHereEventId,
+            source: $this->invoiceStatus === InvoiceStatus::Failed ? 'retry-recovery' : 'first-attempt',
         ));
     }
 
-    public function recordPaymentFailed(RecordPaymentFailedCommand $command): static
+    public function recordPaymentFailed(RecordPaymentFailedCommand $recordPaymentFailedCommand): static
     {
         // Webhook replay (tier-1 idempotency): a seen PayHere event id is
         // absorbed without recording — replays produce no state changes (SM-1-04 §6).
         // Order matters: absorption precedes the status guard so a redelivered
         // failure on a since-recovered (paid) invoice stays a silent no-op.
-        if (in_array($command->payHereEventId, $this->seenPayHereEventIds, true)) {
+        if (in_array($recordPaymentFailedCommand->payHereEventId, $this->seenPayHereEventIds, true)) {
             return $this;
         }
 
-        if (! in_array($this->status, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
-            throw InvoiceNotPayableException::forInvoice($this->uuid(), $this->status->value ?? 'unissued');
+        if (! in_array($this->invoiceStatus, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
+            throw InvoiceNotPayableException::forInvoice($this->uuid(), $this->invoiceStatus->value ?? 'unissued');
         }
 
         return $this->recordThat(new InvoicePaymentFailed(
             invoiceId: $this->uuid(),
             failedAt: CarbonImmutable::now(),
             amountCents: $this->amountCents,
-            payHereEventId: $command->payHereEventId,
-            failureCode: $command->failureCode,
-            failureMessage: $command->failureMessage,
-            attemptNumber: $command->attemptNumber,
+            payHereEventId: $recordPaymentFailedCommand->payHereEventId,
+            failureCode: $recordPaymentFailedCommand->failureCode,
+            failureMessage: $recordPaymentFailedCommand->failureMessage,
+            attemptNumber: $recordPaymentFailedCommand->attemptNumber,
         ));
     }
 
-    public function refund(RefundInvoiceCommand $command): static
+    public function refund(RefundInvoiceCommand $refundInvoiceCommand): static
     {
-        if (! in_array($this->status, [InvoiceStatus::Paid, InvoiceStatus::Failed], true)) {
-            throw InvoiceNotRefundableException::forInvoice($this->uuid(), $this->status->value ?? 'unissued');
+        if (! in_array($this->invoiceStatus, [InvoiceStatus::Paid, InvoiceStatus::Failed], true)) {
+            throw InvoiceNotRefundableException::forInvoice($this->uuid(), $this->invoiceStatus->value ?? 'unissued');
         }
 
         // Chunk-1 MVP: full refunds only (SM-1-04 OQ#6 — partial refunds deferred).
-        if ($command->refundAmountCents !== $this->amountCents) {
-            throw InvoiceRefundAmountMismatchException::forInvoice($this->uuid(), $this->amountCents, $command->refundAmountCents);
+        if ($refundInvoiceCommand->refundAmountCents !== $this->amountCents) {
+            throw InvoiceRefundAmountMismatchException::forInvoice($this->uuid(), $this->amountCents, $refundInvoiceCommand->refundAmountCents);
         }
 
         return $this->recordThat(new InvoiceRefunded(
             invoiceId: $this->uuid(),
             refundedAt: CarbonImmutable::now(),
-            refundAmountCents: $command->refundAmountCents,
-            payHereRefundTransactionId: $command->payHereRefundTransactionId,
-            source: $command->source->value,
-            reason: $command->reason,
+            refundAmountCents: $refundInvoiceCommand->refundAmountCents,
+            payHereRefundTransactionId: $refundInvoiceCommand->payHereRefundTransactionId,
+            source: $refundInvoiceCommand->source->value,
+            reason: $refundInvoiceCommand->reason,
         ));
     }
 
-    public function void(VoidInvoiceCommand $command): static
+    public function void(VoidInvoiceCommand $voidInvoiceCommand): static
     {
-        if (! in_array($this->status, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
-            throw InvoiceNotVoidableException::forInvoice($this->uuid(), $this->status->value ?? 'unissued');
+        if (! in_array($this->invoiceStatus, [InvoiceStatus::Pending, InvoiceStatus::Failed], true)) {
+            throw InvoiceNotVoidableException::forInvoice($this->uuid(), $this->invoiceStatus->value ?? 'unissued');
         }
 
         return $this->recordThat(new InvoiceVoided(
             invoiceId: $this->uuid(),
             voidedAt: CarbonImmutable::now(),
-            voidedBy: $command->voidedBy->getKey(),
-            reason: $command->reason,
-            source: $command->source->value,
+            voidedBy: $voidInvoiceCommand->voidedBy->getKey(),
+            reason: $voidInvoiceCommand->reason,
+            source: $voidInvoiceCommand->source->value,
         ));
     }
 
-    public function fileDispute(FileInvoiceDisputeCommand $command): static
+    public function fileDispute(FileInvoiceDisputeCommand $fileInvoiceDisputeCommand): static
     {
         if ($this->hasOpenDispute) {
             throw InvoiceDisputeNotAllowedException::alreadyOpen($this->uuid());
         }
 
         // Disputes attach to pending, failed or paid invoices only (SM-1-04 §4 note).
-        if (! in_array($this->status, [InvoiceStatus::Pending, InvoiceStatus::Failed, InvoiceStatus::Paid], true)) {
-            throw InvoiceDisputeNotAllowedException::forStatus($this->uuid(), $this->status->value ?? 'unissued');
+        if (! in_array($this->invoiceStatus, [InvoiceStatus::Pending, InvoiceStatus::Failed, InvoiceStatus::Paid], true)) {
+            throw InvoiceDisputeNotAllowedException::forStatus($this->uuid(), $this->invoiceStatus->value ?? 'unissued');
         }
 
         return $this->recordThat(new InvoiceDisputeFiled(
             invoiceId: $this->uuid(),
             disputeId: Str::uuid()->toString(),
             filedAt: CarbonImmutable::now(),
-            reason: $command->reason,
-            filedBy: $command->filedBy->getKey(),
+            reason: $fileInvoiceDisputeCommand->reason,
+            filedBy: $fileInvoiceDisputeCommand->filedBy->getKey(),
         ));
     }
 
-    protected function applyInvoiceCreated(InvoiceCreated $event): void
+    protected function applyInvoiceCreated(InvoiceCreated $invoiceCreated): void
     {
-        $this->status = InvoiceStatus::Pending;
-        $this->amountCents = $event->amountCents;
+        $this->invoiceStatus = InvoiceStatus::Pending;
+        $this->amountCents = $invoiceCreated->amountCents;
     }
 
-    protected function applyInvoicePaid(InvoicePaid $event): void
+    protected function applyInvoicePaid(InvoicePaid $invoicePaid): void
     {
-        $this->status = InvoiceStatus::Paid;
-        $this->seenPayHereEventIds[] = $event->payHereEventId;
+        $this->invoiceStatus = InvoiceStatus::Paid;
+        $this->seenPayHereEventIds[] = $invoicePaid->payHereEventId;
     }
 
-    protected function applyInvoicePaymentFailed(InvoicePaymentFailed $event): void
+    protected function applyInvoicePaymentFailed(InvoicePaymentFailed $invoicePaymentFailed): void
     {
-        $this->status = InvoiceStatus::Failed;
-        $this->seenPayHereEventIds[] = $event->payHereEventId;
+        $this->invoiceStatus = InvoiceStatus::Failed;
+        $this->seenPayHereEventIds[] = $invoicePaymentFailed->payHereEventId;
     }
 
-    protected function applyInvoiceRefunded(InvoiceRefunded $event): void
+    protected function applyInvoiceRefunded(InvoiceRefunded $invoiceRefunded): void
     {
-        $this->status = InvoiceStatus::Refunded;
+        $this->invoiceStatus = InvoiceStatus::Refunded;
     }
 
-    protected function applyInvoiceVoided(InvoiceVoided $event): void
+    protected function applyInvoiceVoided(InvoiceVoided $invoiceVoided): void
     {
-        $this->status = InvoiceStatus::Voided;
+        $this->invoiceStatus = InvoiceStatus::Voided;
     }
 
-    protected function applyInvoiceDisputeFiled(InvoiceDisputeFiled $event): void
+    protected function applyInvoiceDisputeFiled(InvoiceDisputeFiled $invoiceDisputeFiled): void
     {
         $this->hasOpenDispute = true;
     }

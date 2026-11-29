@@ -17,9 +17,9 @@ class ReceiptNotAvailableException extends DomainException
         parent::__construct($message);
     }
 
-    public static function notPaid(InvoiceStatus $status): self
+    public static function notPaid(InvoiceStatus $invoiceStatus): self
     {
-        return new self('Receipt is only available for paid invoices.', $status->value);
+        return new self('Receipt is only available for paid invoices.', $invoiceStatus->value);
     }
 
     public static function openDispute(): self

@@ -21,98 +21,98 @@ use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
  */
 class InvoiceProjector extends Projector
 {
-    public function onInvoiceCreated(InvoiceCreated $event): void
+    public function onInvoiceCreated(InvoiceCreated $invoiceCreated): void
     {
         InvoiceReadModel::query()->create([
-            'id' => $event->aggregateRootUuid(),
-            'company_id' => $event->companyId,
-            'subscription_id' => $event->subscriptionId,
-            'invoice_number' => $event->invoiceNumber,
+            'id' => $invoiceCreated->aggregateRootUuid(),
+            'company_id' => $invoiceCreated->companyId,
+            'subscription_id' => $invoiceCreated->subscriptionId,
+            'invoice_number' => $invoiceCreated->invoiceNumber,
             'status' => InvoiceStatus::Pending,
-            'source' => $event->source,
-            'amount_cents' => $event->amountCents,
-            'currency' => $event->currency,
-            'due_date' => $event->dueDate,
-            'issued_at' => $event->issuedAt,
-            'recipient_name' => $event->recipientName,
-            'recipient_email' => $event->recipientEmail,
-            'recipient_billing_address' => $event->recipientBillingAddress,
-            'created_by' => $event->createdBy,
+            'source' => $invoiceCreated->source,
+            'amount_cents' => $invoiceCreated->amountCents,
+            'currency' => $invoiceCreated->currency,
+            'due_date' => $invoiceCreated->dueDate,
+            'issued_at' => $invoiceCreated->issuedAt,
+            'recipient_name' => $invoiceCreated->recipientName,
+            'recipient_email' => $invoiceCreated->recipientEmail,
+            'recipient_billing_address' => $invoiceCreated->recipientBillingAddress,
+            'created_by' => $invoiceCreated->createdBy,
         ]);
 
-        foreach ($event->lineItems as $item) {
-            $this->insertLineItem($event, $item);
+        foreach ($invoiceCreated->lineItems as $item) {
+            $this->insertLineItem($invoiceCreated, $item);
         }
     }
 
-    public function onInvoicePaid(InvoicePaid $event): void
+    public function onInvoicePaid(InvoicePaid $invoicePaid): void
     {
-        InvoiceReadModel::query()->findOrFail($event->aggregateRootUuid())
+        InvoiceReadModel::query()->findOrFail($invoicePaid->aggregateRootUuid())
             ->update([
                 'status' => InvoiceStatus::Paid,
-                'paid_at' => $event->paidAt,
-                'payhere_transaction_id' => $event->payHereTransactionId,
+                'paid_at' => $invoicePaid->paidAt,
+                'payhere_transaction_id' => $invoicePaid->payHereTransactionId,
             ]);
     }
 
-    public function onInvoiceRefunded(InvoiceRefunded $event): void
+    public function onInvoiceRefunded(InvoiceRefunded $invoiceRefunded): void
     {
-        InvoiceReadModel::query()->findOrFail($event->aggregateRootUuid())
+        InvoiceReadModel::query()->findOrFail($invoiceRefunded->aggregateRootUuid())
             ->update([
                 'status' => InvoiceStatus::Refunded,
-                'refunded_at' => $event->refundedAt,
-                'refund_amount_cents' => $event->refundAmountCents,
-                'payhere_refund_transaction_id' => $event->payHereRefundTransactionId,
-                'refund_source' => $event->source,
-                'refund_reason' => $event->reason,
+                'refunded_at' => $invoiceRefunded->refundedAt,
+                'refund_amount_cents' => $invoiceRefunded->refundAmountCents,
+                'payhere_refund_transaction_id' => $invoiceRefunded->payHereRefundTransactionId,
+                'refund_source' => $invoiceRefunded->source,
+                'refund_reason' => $invoiceRefunded->reason,
             ]);
     }
 
-    public function onInvoiceVoided(InvoiceVoided $event): void
+    public function onInvoiceVoided(InvoiceVoided $invoiceVoided): void
     {
-        InvoiceReadModel::query()->findOrFail($event->aggregateRootUuid())
+        InvoiceReadModel::query()->findOrFail($invoiceVoided->aggregateRootUuid())
             ->update([
                 'status' => InvoiceStatus::Voided,
-                'voided_at' => $event->voidedAt,
-                'voided_by' => $event->voidedBy,
-                'void_reason' => $event->reason,
-                'void_source' => $event->source,
+                'voided_at' => $invoiceVoided->voidedAt,
+                'voided_by' => $invoiceVoided->voidedBy,
+                'void_reason' => $invoiceVoided->reason,
+                'void_source' => $invoiceVoided->source,
             ]);
     }
 
-    public function onInvoiceDisputeFiled(InvoiceDisputeFiled $event): void
+    public function onInvoiceDisputeFiled(InvoiceDisputeFiled $invoiceDisputeFiled): void
     {
         // Modifier — no state transition; dispute-resolution events clear the
         // flag in the dispute slice (s133 F8; UC-1-120 disputed filter + UC-1-121 F7 block).
-        InvoiceReadModel::query()->findOrFail($event->aggregateRootUuid())
+        InvoiceReadModel::query()->findOrFail($invoiceDisputeFiled->aggregateRootUuid())
             ->update(['has_dispute' => true]);
     }
 
-    public function onInvoicePaymentFailed(InvoicePaymentFailed $event): void
+    public function onInvoicePaymentFailed(InvoicePaymentFailed $invoicePaymentFailed): void
     {
-        $invoice = InvoiceReadModel::query()->findOrFail($event->aggregateRootUuid());
+        $invoice = InvoiceReadModel::query()->findOrFail($invoicePaymentFailed->aggregateRootUuid());
 
         $invoice->update([
             'status' => InvoiceStatus::Failed,
-            'failed_at' => $event->failedAt,
+            'failed_at' => $invoicePaymentFailed->failedAt,
             'failure_count' => $invoice->failure_count + 1,
-            'last_failure_code' => $event->failureCode,
+            'last_failure_code' => $invoicePaymentFailed->failureCode,
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $item
      */
-    protected function insertLineItem(InvoiceCreated $event, array $item): void
+    protected function insertLineItem(InvoiceCreated $invoiceCreated, array $item): void
     {
         InvoiceLineItem::query()->create([
-            'company_id' => $event->companyId,
-            'invoice_id' => $event->aggregateRootUuid(),
+            'company_id' => $invoiceCreated->companyId,
+            'invoice_id' => $invoiceCreated->aggregateRootUuid(),
             'description' => $item['description'],
             'quantity' => $item['quantity'],
             'unit_price_cents' => $item['unitPriceCents'],
             'amount_cents' => $item['amountCents'],
-            'currency' => $event->currency,
+            'currency' => $invoiceCreated->currency,
             'line_type' => $item['lineType'],
             'reference_id' => $item['referenceId'] ?? null,
             'reference_type' => $item['referenceType'] ?? null,

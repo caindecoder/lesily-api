@@ -24,17 +24,17 @@ use App\Billing\Invoices\UseCases\Repositories\InvoiceRepositoryInterface;
  */
 class ReviewInvoiceAsAdminInteractor
 {
-    public function __construct(private readonly InvoiceRepositoryInterface $invoices) {}
+    public function __construct(private readonly InvoiceRepositoryInterface $invoiceRepository) {}
 
-    public function execute(string $invoiceId, User $platformAdmin, RequestOrigin $context): Invoice
+    public function execute(string $invoiceId, User $platformAdmin, RequestOrigin $requestOrigin): Invoice
     {
-        $invoice = $this->invoices->findById($invoiceId);
+        $invoice = $this->invoiceRepository->findById($invoiceId);
 
         if ($invoice === null) {
             throw new ModelNotFoundException;
         }
 
-        $this->recordAdminReview($invoice, $platformAdmin, $context);
+        $this->recordAdminReview($invoice, $platformAdmin, $requestOrigin);
 
         return $invoice;
     }
@@ -44,7 +44,7 @@ class ReviewInvoiceAsAdminInteractor
      * emits no domain event — B3), severity riding the DB default 'info'.
      * Immutable by convention — no update/delete path exists.
      */
-    protected function recordAdminReview(Invoice $invoice, User $platformAdmin, RequestOrigin $context): void
+    protected function recordAdminReview(Invoice $invoice, User $platformAdmin, RequestOrigin $requestOrigin): void
     {
         AuditEntry::query()->create([
             'company_id' => $invoice->company_id,
@@ -58,9 +58,9 @@ class ReviewInvoiceAsAdminInteractor
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
             'actor_label' => $platformAdmin->name,
-            'ip_address' => $context->ip,
-            'user_agent' => $context->boundedUserAgent(),
-            'request_id' => $context->boundedRequestId(),
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->boundedUserAgent(),
+            'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
             'recorded_at' => now(),
         ]);
