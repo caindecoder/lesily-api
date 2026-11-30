@@ -100,7 +100,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
         $this->assertExpiredExactlyOnce($companyId);
     }
 
-    // The scan filters out cancelled subscriptions, so these no-op arms are reachable only directly
+    // Kept for replay and future callers; the scan skips cancelled subscriptions, so only a direct call reaches them
     #[Test]
     public function when_an_already_expired_trial_is_expired_again_then_nothing_changes(): void
     {

@@ -116,7 +116,8 @@ class CreateOwnerTest extends AuthTestCase
         $this->assertSame($this->userId, $owner->getKey());
         $this->assertTrue(Str::isUuid($owner->getKey()), 'users.id must be a char(36) UUID (ERD-1-01, R-042)');
         // Unverified until the signed link is clicked (UC-1-001 alt-6a); the
-        // email_verified_at Carbon-cast pin lives at EmailVerificationTest:80.
+        // email_verified_at Carbon-cast pin lives in EmailVerificationTest's
+        // when_the_owner_follows_a_valid_verification_link_then_their_email_is_verified.
         $this->assertNull($owner->email_verified_at);
     }
 }

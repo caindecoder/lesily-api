@@ -172,7 +172,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNoNewAccounts($usersBefore, $companiesBefore);
     }
 
-    // The country check throws after the owner is written, so this proves the whole signup rolls back.
+    // The country check throws after the owner is written, so the whole signup must roll back as one unit.
     #[Test]
     public function when_an_unsupported_country_is_submitted_then_nothing_is_persisted(): void
     {
@@ -234,7 +234,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertSame($country->code, Company::query()->sole()->country);
     }
 
-    // The limiter is outside mutation testing, so this is the only guard on its per-IP key.
     #[Test]
     public function when_a_separate_ip_registers_then_it_is_unaffected_by_another_ips_throttle(): void
     {

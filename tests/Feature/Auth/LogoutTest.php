@@ -21,7 +21,6 @@ class LogoutTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Edge
     // A logout that deleted nothing would leave this token live.
     #[Test]
     public function when_a_user_has_logged_out_then_the_revoked_token_no_longer_authenticates(): void
@@ -37,7 +36,7 @@ class LogoutTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Catches a logout that deletes every token, which the single-token check would miss.
+    // Edge
     #[Test]
     public function when_one_session_logs_out_then_the_users_other_sessions_remain_active(): void
     {

@@ -197,7 +197,7 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertLastLoggedAtStamped($user);
     }
 
-    // Both factors share one mint; this pins the recovery branch so the two cannot drift apart unseen
+    // Both factors share one mint, so the recovery branch names and stamps the session the same way
     #[Test]
     public function when_a_recovery_code_verify_completes_then_the_token_is_named_for_the_device_and_last_logged_at_is_stamped(): void
     {

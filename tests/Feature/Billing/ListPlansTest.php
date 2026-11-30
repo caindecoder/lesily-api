@@ -30,7 +30,6 @@ class ListPlansTest extends BillingTestCase
     }
 
     // Sad
-    // payroll_officer is listed because an older seed wrongly granted it billing.view
     #[Test]
     #[DataProvider('provideDeniedRoles')]
     public function when_role_without_billing_view_requests_plans_then_role_insufficient(string $roleCode): void
@@ -45,7 +44,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertRoleInsufficient($response, 'billing.view');
     }
 
-    // The plan catalog is deliberately not public, unlike LeaveDates
+    // The plan catalog is deliberately not public
     #[Test]
     public function when_request_has_no_token_then_unauthenticated(): void
     {
@@ -102,7 +101,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertCatalogReturned($response);
     }
 
-    // The five-user minimum lives only in the terms, so the exact JSON proves it is never advertised
+    // The five-user minimum lives only in the terms; the catalog never advertises it
     #[Test]
     public function when_owner_requests_plans_then_full_catalog_with_prices_returned(): void
     {

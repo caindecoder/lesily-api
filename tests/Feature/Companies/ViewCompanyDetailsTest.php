@@ -103,7 +103,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.id', $this->company->getKey());
     }
 
-    // Routes with the company in the URL need no context header
     #[Test]
     public function when_no_company_context_accompanies_the_request_then_requested_company_returned(): void
     {

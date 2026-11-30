@@ -106,7 +106,7 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
     }
 
     // Happy
-    // The several-entry case catches a check that looks only at the first entry
+    // The gate checks every allowlist entry, not only the first
     #[Test]
     #[DataProvider('provideAllowlistShapes')]
     public function when_allowlisted_user_probes_admin_surface_then_request_passes(callable $shape): void

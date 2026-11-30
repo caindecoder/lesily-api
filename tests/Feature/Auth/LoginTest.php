@@ -344,7 +344,6 @@ class LoginTest extends AuthTestCase
         $this->assertChallengeIssued($response, $user);
     }
 
-    // Signing in does not require a verified email.
     #[Test]
     public function when_an_unverified_user_submits_valid_credentials_then_login_still_succeeds(): void
     {
