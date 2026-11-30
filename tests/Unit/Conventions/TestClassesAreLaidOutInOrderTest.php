@@ -48,6 +48,28 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         ]);
     }
 
+    #[Test]
+    public function when_helpers_are_out_of_step_down_order_then_the_first_misplaced_one_is_flagged(): void
+    {
+        // Given the first test calls first() and the second calls second(), declared second() then first()
+        // When the rule analyses it
+        // Then first() is reported: it belongs right after the last test
+        $this->assertFlags('StepDownOutOfOrder.php', [
+            28 => $this->outOfStepDown('first', 'the last test'),
+        ]);
+    }
+
+    #[Test]
+    public function when_a_helpers_own_helper_is_not_right_below_it_then_it_is_flagged(): void
+    {
+        // Given outer() calls inner(), and other() sits between them
+        // When the rule analyses it
+        // Then inner() is reported: it belongs right after outer()
+        $this->assertFlags('HelperOfHelperNotBelow.php', [
+            33 => $this->outOfStepDown('inner', '`outer()`'),
+        ]);
+    }
+
     // Edge
     #[Test]
     public function when_a_class_is_abstract_then_it_is_not_checked(): void
@@ -65,6 +87,42 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         // When the rule analyses it
         // Then nothing is reported
         $this->assertPasses('NoTests.php');
+    }
+
+    #[Test]
+    public function when_a_method_no_test_reaches_sits_last_then_it_is_not_flagged(): void
+    {
+        // Given a helper only setUp calls, declared after the test's own helper
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('UnreachedLast.php');
+    }
+
+    #[Test]
+    public function when_a_provider_sits_at_its_tests_first_use_then_it_is_not_flagged(): void
+    {
+        // Given a test's data provider declared before the helper the test calls
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('ProviderAtFirstUse.php');
+    }
+
+    #[Test]
+    public function when_a_provider_lives_in_the_base_then_it_takes_no_place(): void
+    {
+        // Given a test whose data provider is declared on its parent class
+        // When the rule analyses the class
+        // Then nothing is reported
+        $this->assertPasses('ProviderInBase.php');
+    }
+
+    #[Test]
+    public function when_helpers_call_each_other_then_each_is_placed_once(): void
+    {
+        // Given ping() calls pong() and pong() calls ping()
+        // When the rule analyses it
+        // Then nothing is reported and the walk ends
+        $this->assertPasses('MutualCalls.php');
     }
 
     // Happy
@@ -93,6 +151,11 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
     protected function beforeTheLastTest(string $method): string
     {
         return "`{$method}()` sits before the last test; helpers and data providers go after every test (coding-conventions §2.2 Rule 13).";
+    }
+
+    protected function outOfStepDown(string $method, string $after): string
+    {
+        return "`{$method}()` is out of step-down order; it goes right after {$after} (coding-conventions §2.2 Rule 13).";
     }
 
     protected function assertPasses(string ...$fixtures): void

@@ -43,6 +43,11 @@ class LaidOut extends TestCase
         return ['empty' => ['']];
     }
 
+    protected function assertRefused(string $result): void
+    {
+        $this->assertSame('', $result);
+    }
+
     protected function submit(string $row): string
     {
         return $this->normalise($row);
@@ -51,11 +56,6 @@ class LaidOut extends TestCase
     protected function normalise(string $row): string
     {
         return trim($row);
-    }
-
-    protected function assertRefused(string $result): void
-    {
-        $this->assertSame('', $result);
     }
 
     protected function assertAccepted(string $result): void

@@ -4,9 +4,16 @@ namespace Conventions\PHPStan;
 
 use PhpParser\Node;
 use PHPStan\Rules\Rule;
+use PhpParser\Node\Name;
+use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\InClassNode;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Rules\RuleErrorBuilder;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Rules\IdentifierRuleError;
@@ -17,6 +24,8 @@ use PHPStan\Rules\IdentifierRuleError;
 final class TestClassLayoutRule implements Rule
 {
     protected const string TEST_ATTRIBUTE = 'PHPUnit\Framework\Attributes\Test';
+
+    protected const string DATA_PROVIDER_ATTRIBUTE = 'PHPUnit\Framework\Attributes\DataProvider';
 
     protected const array LIFECYCLE_METHODS = ['setUp', 'tearDown', 'setUpBeforeClass', 'tearDownAfterClass'];
 
@@ -40,7 +49,10 @@ final class TestClassLayoutRule implements Rule
             return [];
         }
 
-        return $this->membersBeforeTheLastTest($methods, $tests[array_key_last($tests)]->getStartLine());
+        return [
+            ...$this->membersBeforeTheLastTest($methods, $tests[array_key_last($tests)]->getStartLine()),
+            ...$this->outOfStepDownOrder($methods, $tests),
+        ];
     }
 
     protected function isTest(ClassMethod $classMethod): bool
@@ -80,6 +92,110 @@ final class TestClassLayoutRule implements Rule
         }
 
         return $errors;
+    }
+
+    /**
+     * @param  list<ClassMethod>  $methods
+     * @param  list<ClassMethod>  $tests
+     * @return list<IdentifierRuleError>
+     */
+    protected function outOfStepDownOrder(array $methods, array $tests): array
+    {
+        $helpers = [];
+
+        foreach ($methods as $classMethod) {
+            if (! $this->isTest($classMethod) && ! in_array($classMethod->name->toString(), self::LIFECYCLE_METHODS, true)) {
+                $helpers[$classMethod->name->toLowerString()] = $classMethod;
+            }
+        }
+
+        $expected = [];
+
+        foreach ($tests as $classMethod) {
+            foreach ([...$this->providersNamedBy($classMethod), ...$this->callsIn($classMethod)] as $name) {
+                $this->visit($name, $helpers, $expected);
+            }
+        }
+
+        $expected = [...$expected, ...array_diff(array_keys($helpers), $expected)];
+        $actual = array_keys($helpers);
+
+        foreach ($expected as $index => $name) {
+            if ($actual[$index] !== $name) {
+                $after = $index === 0 ? 'the last test' : "`{$helpers[$expected[$index - 1]]->name->toString()}()`";
+
+                return [$this->error(
+                    "`{$helpers[$name]->name->toString()}()` is out of step-down order; it goes right after {$after}",
+                    $helpers[$name]->getStartLine(),
+                )];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function providersNamedBy(ClassMethod $classMethod): array
+    {
+        $names = [];
+
+        foreach ($classMethod->attrGroups as $attributeGroup) {
+            foreach ($attributeGroup->attrs as $attribute) {
+                $expr = $attribute->args[0]->value ?? null;
+
+                if ($attribute->name->toString() === self::DATA_PROVIDER_ATTRIBUTE && $expr instanceof String_) {
+                    $names[] = strtolower($expr->value);
+                }
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function callsIn(ClassMethod $classMethod): array
+    {
+        $names = [];
+
+        foreach ((new NodeFinder)->find($classMethod->stmts ?? [], $this->isCallOnThisClass(...)) as $node) {
+            if (($node instanceof MethodCall || $node instanceof StaticCall) && $node->name instanceof Identifier) {
+                $names[] = $node->name->toLowerString();
+            }
+        }
+
+        return $names;
+    }
+
+    protected function isCallOnThisClass(Node $node): bool
+    {
+        if ($node instanceof MethodCall) {
+            return $node->var instanceof Variable && $node->var->name === 'this';
+        }
+
+        return $node instanceof StaticCall
+            && $node->class instanceof Name
+            && in_array($node->class->toLowerString(), ['self', 'static'], true);
+    }
+
+    /**
+     * @param  array<string, ClassMethod>  $helpers
+     * @param  list<string>  $expected
+     */
+    protected function visit(string $name, array $helpers, array &$expected): void
+    {
+        if (! isset($helpers[$name]) || in_array($name, $expected, true)) {
+            return;
+        }
+
+        $expected[] = $name;
+
+        foreach ($this->callsIn($helpers[$name]) as $calledName) {
+            $this->visit($calledName, $helpers, $expected);
+        }
     }
 
     protected function error(string $message, int $line): IdentifierRuleError
