@@ -6,6 +6,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Conventions\PHPStan\TestClassLayoutRule;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Conv-plan §2.2 Rule 13: setUp, then the tests under their band headings, then the helpers in step-down order.
@@ -70,6 +71,50 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         ]);
     }
 
+    #[Test]
+    public function when_band_headings_are_out_of_order_then_it_is_flagged(): void
+    {
+        // Given a class whose // Sad heading comes after its // Happy heading
+        // When the rule analyses it
+        // Then the // Sad heading is reported at its line
+        $this->assertFlags('HeadingsOutOfOrder.php', [
+            17 => $this->headingOutOfOrder('Sad', 'Happy'),
+        ]);
+    }
+
+    #[Test]
+    public function when_a_band_heading_appears_twice_then_it_is_flagged(): void
+    {
+        // Given a class with two // Sad headings
+        // When the rule analyses it
+        // Then the second is reported at its line
+        $this->assertFlags('HeadingTwice.php', [
+            17 => $this->headingTwice('Sad'),
+        ]);
+    }
+
+    #[Test]
+    public function when_a_test_sits_under_no_band_heading_then_it_is_flagged(): void
+    {
+        // Given a class whose first test comes before its only heading, // Happy
+        // When the rule analyses it
+        // Then the first test is reported and the second, under // Happy, is not
+        $this->assertFlags('NoHeading.php', [
+            11 => $this->underNoHeading('when_first_then_first'),
+        ]);
+    }
+
+    #[Test, DataProvider('bandLabels')]
+    public function when_a_band_label_or_banner_is_present_then_it_is_flagged(string $fixture, string $comment): void
+    {
+        // Given a class whose second test carries a band label or a banner under the class's // Sad heading
+        // When the rule analyses it
+        // Then the label is reported at its line
+        $this->assertFlags($fixture, [
+            17 => $this->labelOrBanner($comment),
+        ]);
+    }
+
     // Edge
     #[Test]
     public function when_a_class_is_abstract_then_it_is_not_checked(): void
@@ -125,6 +170,24 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         $this->assertPasses('MutualCalls.php');
     }
 
+    #[Test]
+    public function when_a_band_has_no_tests_then_it_needs_no_heading(): void
+    {
+        // Given a class with a // Sad and a // Happy heading and no Edge tests
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('SadAndHappyOnly.php');
+    }
+
+    #[Test]
+    public function when_a_constraint_comment_sits_above_a_test_then_it_is_not_flagged(): void
+    {
+        // Given a test under // Happy whose heading is followed by a one-line constraint comment
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('ConstraintAboveTest.php');
+    }
+
     // Happy
     #[Test]
     public function when_a_class_follows_the_layout_then_nothing_is_flagged(): void
@@ -156,6 +219,35 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
     protected function outOfStepDown(string $method, string $after): string
     {
         return "`{$method}()` is out of step-down order; it goes right after {$after} (coding-conventions §2.2 Rule 13).";
+    }
+
+    protected function headingOutOfOrder(string $band, string $laterBand): string
+    {
+        return "The `// {$band}` heading comes after `// {$laterBand}`; band headings run Sad, Edge, Happy (coding-conventions §2.2 Rule 13).";
+    }
+
+    protected function headingTwice(string $band): string
+    {
+        return "The `// {$band}` heading appears twice; one heading per band (coding-conventions §2.2 Rule 13).";
+    }
+
+    protected function underNoHeading(string $test): string
+    {
+        return "`{$test}()` sits under no band heading; each test goes under `// Sad`, `// Edge` or `// Happy` (coding-conventions §2.2 Rule 13).";
+    }
+
+    public static function bandLabels(): array
+    {
+        return [
+            'a label with a reason' => ['SadLabelWithReason.php', '// Sad — the request is refused before the lookup'],
+            'a label with a qualifier' => ['EdgeLabelWithQualifier.php', '// Edge (rate limit) — keyed per IP'],
+            'a banner' => ['HappyBanner.php', '// --- Happy ---'],
+        ];
+    }
+
+    protected function labelOrBanner(string $comment): string
+    {
+        return "`{$comment}` is a band label or banner; a band has one bare heading (coding-conventions §2.2 Rule 13).";
     }
 
     protected function assertPasses(string ...$fixtures): void

@@ -3,6 +3,7 @@
 namespace Conventions\PHPStan;
 
 use PhpParser\Node;
+use PhpParser\Comment;
 use PHPStan\Rules\Rule;
 use PhpParser\Node\Name;
 use PhpParser\NodeFinder;
@@ -26,6 +27,8 @@ final class TestClassLayoutRule implements Rule
     protected const string TEST_ATTRIBUTE = 'PHPUnit\Framework\Attributes\Test';
 
     protected const string DATA_PROVIDER_ATTRIBUTE = 'PHPUnit\Framework\Attributes\DataProvider';
+
+    protected const array BANDS = ['Sad', 'Edge', 'Happy'];
 
     protected const array LIFECYCLE_METHODS = ['setUp', 'tearDown', 'setUpBeforeClass', 'tearDownAfterClass'];
 
@@ -52,6 +55,8 @@ final class TestClassLayoutRule implements Rule
         return [
             ...$this->membersBeforeTheLastTest($methods, $tests[array_key_last($tests)]->getStartLine()),
             ...$this->outOfStepDownOrder($methods, $tests),
+            ...$this->misplacedBandHeadings($tests),
+            ...$this->bandLabelsAndBanners($methods),
         ];
     }
 
@@ -196,6 +201,79 @@ final class TestClassLayoutRule implements Rule
         foreach ($this->callsIn($helpers[$name]) as $calledName) {
             $this->visit($calledName, $helpers, $expected);
         }
+    }
+
+    /**
+     * @param  list<ClassMethod>  $tests
+     * @return list<IdentifierRuleError>
+     */
+    protected function misplacedBandHeadings(array $tests): array
+    {
+        $errors = [];
+        $seenBands = [];
+        $currentBand = null;
+
+        foreach ($tests as $classMethod) {
+            foreach ($classMethod->getComments() as $comment) {
+                $band = $this->headingBand($comment);
+
+                if ($band === null) {
+                    continue;
+                }
+
+                if (in_array($band, $seenBands, true)) {
+                    $errors[] = $this->error("The `// {$band}` heading appears twice; one heading per band", $comment->getStartLine());
+                } elseif ($currentBand !== null && array_search($band, self::BANDS, true) < array_search($currentBand, self::BANDS, true)) {
+                    $errors[] = $this->error("The `// {$band}` heading comes after `// {$currentBand}`; band headings run Sad, Edge, Happy", $comment->getStartLine());
+                }
+
+                $seenBands[] = $band;
+                $currentBand = $band;
+            }
+
+            if ($currentBand === null) {
+                $errors[] = $this->error(
+                    "`{$classMethod->name->toString()}()` sits under no band heading; each test goes under `// Sad`, `// Edge` or `// Happy`",
+                    $classMethod->getStartLine(),
+                );
+            }
+        }
+
+        return $errors;
+    }
+
+    protected function headingBand(Comment $comment): ?string
+    {
+        $text = rtrim($comment->getText());
+
+        foreach (self::BANDS as $band) {
+            if ($text === "// {$band}") {
+                return $band;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<ClassMethod>  $methods
+     * @return list<IdentifierRuleError>
+     */
+    protected function bandLabelsAndBanners(array $methods): array
+    {
+        $errors = [];
+
+        foreach ($methods as $classMethod) {
+            foreach ($classMethod->getComments() as $comment) {
+                $text = rtrim($comment->getText());
+
+                if ($this->headingBand($comment) === null && preg_match('/^\/\/\s*(-+\s*)?(Sad|Edge|Happy)\b/i', $text) === 1) {
+                    $errors[] = $this->error("`{$text}` is a band label or banner; a band has one bare heading", $comment->getStartLine());
+                }
+            }
+        }
+
+        return $errors;
     }
 
     protected function error(string $message, int $line): IdentifierRuleError
