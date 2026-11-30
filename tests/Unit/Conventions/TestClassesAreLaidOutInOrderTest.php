@@ -100,7 +100,7 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         // When the rule analyses it
         // Then the first test is reported and the second, under // Happy, is not
         $this->assertFlags('NoHeading.php', [
-            11 => $this->underNoHeading('when_first_then_first'),
+            10 => $this->underNoHeading('when_first_then_first'),
         ]);
     }
 
