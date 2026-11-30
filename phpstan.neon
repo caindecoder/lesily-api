@@ -1,6 +1,5 @@
 includes:
     - ./vendor/larastan/larastan/extension.neon
-    - ./conventions/PHPStan/test-class-layout-offenders.neon  # §2.2 Rule 13: the test classes still to lay out; PROC-test-class-layout-inc-2 deletes this list
 
 rules:
     - Conventions\PHPStan\ModelKeyReadRule
