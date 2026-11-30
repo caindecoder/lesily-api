@@ -135,36 +135,6 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertStateFieldsRendered($response, $state);
     }
 
-    /**
-     * The state-conditional admin-view fields actually carry the state's
-     * values on the wire (agent-triage TA-1 — executed-but-unasserted
-     * renderings are Infection-invisible: property reads mint no mutants).
-     */
-    protected function assertStateFieldsRendered(TestResponse $response, string $state): void
-    {
-        match ($state) {
-            'voided' => $this->assertVoidFieldsRendered($response),
-            'failed' => $this->assertFailureFieldsRendered($response),
-            'disputed' => $response->assertJsonPath('data.has_dispute', true),
-            default => throw new InvalidArgumentException("Unknown state [{$state}]."),
-        };
-    }
-
-    protected function assertVoidFieldsRendered(TestResponse $response): void
-    {
-        $response->assertJsonPath('data.void_reason', 'Issued in error - admin correction.');
-        $response->assertJsonPath('data.void_source', 'admin-correction');
-        $this->assertNotNull($response->json('data.voided_at'));
-        $this->assertNotNull($response->json('data.voided_by'));
-    }
-
-    protected function assertFailureFieldsRendered(TestResponse $response): void
-    {
-        $response->assertJsonPath('data.failure_count', 1);
-        $response->assertJsonPath('data.last_failure_code', 'insufficient_funds');
-        $this->assertNotNull($response->json('data.failed_at'));
-    }
-
     // Edge — a tenant with no plan renders company.plan as null: the resource's
     // null-safe is load-bearing (plan is NULL during trial per the s066 pin,
     // and null-plan rows are exactly the gone/compliance tenants this endpoint
@@ -184,22 +154,6 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         // Then the company summary carries a null plan (not a 500, not a missing key)
         $response->assertOk();
         $response->assertJsonPath('data.company.plan', null);
-    }
-
-    /**
-     * The three non-paid arrangements: two terminal-ish stored states plus the
-     * open-dispute modifier on a still-pending invoice (stored status stays
-     * `pending` — has_dispute is orthogonal, the s134 modifier-orthogonality pin).
-     *
-     * @return array<string, array{string, string}>
-     */
-    public static function provideNonPaidStates(): array
-    {
-        return [
-            'voided' => ['voided', 'voided'],
-            'failed' => ['failed', 'failed'],
-            'disputed (pending + open dispute)' => ['disputed', 'pending'],
-        ];
     }
 
     // Edge — oversized request-context values (a long AV/enterprise User-Agent,
@@ -363,5 +317,51 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
             'employee' => ['employee'],
             'auditor' => ['auditor'],
         ];
+    }
+
+    /**
+     * The three non-paid arrangements: two terminal-ish stored states plus the
+     * open-dispute modifier on a still-pending invoice (stored status stays
+     * `pending` — has_dispute is orthogonal, the s134 modifier-orthogonality pin).
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function provideNonPaidStates(): array
+    {
+        return [
+            'voided' => ['voided', 'voided'],
+            'failed' => ['failed', 'failed'],
+            'disputed (pending + open dispute)' => ['disputed', 'pending'],
+        ];
+    }
+
+    /**
+     * The state-conditional admin-view fields actually carry the state's
+     * values on the wire (agent-triage TA-1 — executed-but-unasserted
+     * renderings are Infection-invisible: property reads mint no mutants).
+     */
+    protected function assertStateFieldsRendered(TestResponse $response, string $state): void
+    {
+        match ($state) {
+            'voided' => $this->assertVoidFieldsRendered($response),
+            'failed' => $this->assertFailureFieldsRendered($response),
+            'disputed' => $response->assertJsonPath('data.has_dispute', true),
+            default => throw new InvalidArgumentException("Unknown state [{$state}]."),
+        };
+    }
+
+    protected function assertVoidFieldsRendered(TestResponse $response): void
+    {
+        $response->assertJsonPath('data.void_reason', 'Issued in error - admin correction.');
+        $response->assertJsonPath('data.void_source', 'admin-correction');
+        $this->assertNotNull($response->json('data.voided_at'));
+        $this->assertNotNull($response->json('data.voided_by'));
+    }
+
+    protected function assertFailureFieldsRendered(TestResponse $response): void
+    {
+        $response->assertJsonPath('data.failure_count', 1);
+        $response->assertJsonPath('data.last_failure_code', 'insufficient_funds');
+        $this->assertNotNull($response->json('data.failed_at'));
     }
 }

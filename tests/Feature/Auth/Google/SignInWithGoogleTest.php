@@ -416,6 +416,55 @@ class SignInWithGoogleTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_one_company_among_free_ones_can_use_google_sign_in_then_sign_in_succeeds(): void
+    {
+        // Given Alice linked to Google, a member of a Free company and of a Starter company
+        $this->memberOfCompanyOnPlan($this->user, BillingPlan::Free);
+        $this->memberOfCompanyOnPlan($this->user, BillingPlan::Starter);
+        $this->fakeGoogleIdTokenVerifier($this->aGoogleIdentityFor(self::LOGIN_EMAIL));
+
+        // When Alice signs in with Google
+        $response = $this->signInWithGoogle();
+
+        // Then a session is issued: one Starter company is enough
+        $this->assertSignedInWithoutLink($response, $this->user);
+    }
+
+    #[Test]
+    public function when_a_two_factor_user_signs_in_with_google_then_a_challenge_is_issued_and_nothing_is_linked_yet(): void
+    {
+        // Given Dave, enrolled in 2FA and not linked, on a Starter company
+        $otherUser = $this->aTwoFactorUnlinkedStarterUser();
+
+        // When Dave signs in with Google for the first time
+        $response = $this->signInWithGoogle();
+
+        // Then the login challenge is returned, nothing is linked yet, and the challenge is logged
+        $response->assertAccepted();
+        $this->assertIsString($response->json('data.challenge_id'));
+        $this->assertNothingSignedIn($otherUser);
+        $this->assertAccessLogged(AccessEvent::LoginChallenged, null, $otherUser);
+    }
+
+    #[Test]
+    public function when_a_recovery_code_passes_the_challenge_then_google_is_linked_with_the_session(): void
+    {
+        // Given Dave challenged by a first Google sign-in, holding one of his recovery codes
+        $this->freezeTime();
+        $otherUser = $this->aTwoFactorUnlinkedStarterUser();
+        $challengeId = $this->aGoogleChallenge();
+        $this->fakeTotpVerifier(false);
+
+        // When Dave passes the challenge with a recovery code
+        $response = $this->verify($challengeId, self::DAVES_RECOVERY_CODE);
+
+        // Then he is signed in and Google is linked with that session
+        $response->assertOk();
+        $this->assertSame(1, $otherUser->tokens()->count());
+        $this->assertGoogleLinkedWith($otherUser, 'daves-google-subject');
+    }
+
+    #[Test]
     public function when_a_google_linked_user_signs_in_then_a_session_is_issued(): void
     {
         // Given Alice linked to Google on a Starter company, holding a valid token for that account
@@ -430,21 +479,6 @@ class SignInWithGoogleTest extends AuthTestCase
         $this->assertSignedInWithoutLink($response, $this->user);
         $this->assertLastLoggedAtStamped($this->user);
         $this->assertAccessLogged(AccessEvent::LoginSucceeded, null, $this->user);
-    }
-
-    #[Test]
-    public function when_one_company_among_free_ones_can_use_google_sign_in_then_sign_in_succeeds(): void
-    {
-        // Given Alice linked to Google, a member of a Free company and of a Starter company
-        $this->memberOfCompanyOnPlan($this->user, BillingPlan::Free);
-        $this->memberOfCompanyOnPlan($this->user, BillingPlan::Starter);
-        $this->fakeGoogleIdTokenVerifier($this->aGoogleIdentityFor(self::LOGIN_EMAIL));
-
-        // When Alice signs in with Google
-        $response = $this->signInWithGoogle();
-
-        // Then a session is issued: one Starter company is enough
-        $this->assertSignedInWithoutLink($response, $this->user);
     }
 
     #[Test]
@@ -467,22 +501,6 @@ class SignInWithGoogleTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_a_two_factor_user_signs_in_with_google_then_a_challenge_is_issued_and_nothing_is_linked_yet(): void
-    {
-        // Given Dave, enrolled in 2FA and not linked, on a Starter company
-        $otherUser = $this->aTwoFactorUnlinkedStarterUser();
-
-        // When Dave signs in with Google for the first time
-        $response = $this->signInWithGoogle();
-
-        // Then the login challenge is returned, nothing is linked yet, and the challenge is logged
-        $response->assertAccepted();
-        $this->assertIsString($response->json('data.challenge_id'));
-        $this->assertNothingSignedIn($otherUser);
-        $this->assertAccessLogged(AccessEvent::LoginChallenged, null, $otherUser);
-    }
-
-    #[Test]
     public function when_the_second_factor_passes_then_google_is_linked_with_the_session(): void
     {
         // Given Dave challenged by a first Google sign-in
@@ -500,24 +518,6 @@ class SignInWithGoogleTest extends AuthTestCase
         $this->assertGoogleLinkedWith($otherUser, 'daves-google-subject');
     }
 
-    #[Test]
-    public function when_a_recovery_code_passes_the_challenge_then_google_is_linked_with_the_session(): void
-    {
-        // Given Dave challenged by a first Google sign-in, holding one of his recovery codes
-        $this->freezeTime();
-        $otherUser = $this->aTwoFactorUnlinkedStarterUser();
-        $challengeId = $this->aGoogleChallenge();
-        $this->fakeTotpVerifier(false);
-
-        // When Dave passes the challenge with a recovery code
-        $response = $this->verify($challengeId, self::DAVES_RECOVERY_CODE);
-
-        // Then he is signed in and Google is linked with that session
-        $response->assertOk();
-        $this->assertSame(1, $otherUser->tokens()->count());
-        $this->assertGoogleLinkedWith($otherUser, 'daves-google-subject');
-    }
-
     /** @return array<string, array{string}> */
     public static function provideUnverifiedGoogleEmails(): array
     {
@@ -526,6 +526,32 @@ class SignInWithGoogleTest extends AuthTestCase
             'an unlinked account uses it' => ['carol@contoso.lk'],
             'no account uses it' => ['nimal@gmail.com'],
         ];
+    }
+
+    protected function aVerifiedUnlinkedStarterUser(): User
+    {
+        $otherUser = User::factory()->withEmail('carol@contoso.lk')->create();
+        $this->memberOfCompanyOnPlan($otherUser, BillingPlan::Starter);
+        $this->fakeGoogleIdTokenVerifier(new GoogleIdentity('carols-google-subject', 'carol@contoso.lk', true, 'Carol'));
+
+        return $otherUser;
+    }
+
+    protected function aTwoFactorUnlinkedStarterUser(): User
+    {
+        $otherUser = User::factory()->withEmail('dave@contoso.lk')->withTwoFactor([self::DAVES_RECOVERY_CODE])->create();
+        $this->memberOfCompanyOnPlan($otherUser, BillingPlan::Starter);
+        $this->fakeGoogleIdTokenVerifier(new GoogleIdentity('daves-google-subject', 'dave@contoso.lk', true, 'Dave'));
+
+        return $otherUser;
+    }
+
+    protected function aGoogleChallenge(): string
+    {
+        $challengeId = $this->signInWithGoogle()->json('data.challenge_id');
+        $this->assertIsString($challengeId);
+
+        return $challengeId;
     }
 
     protected function assertPendingLinkRefused(TestResponse $response, User $user, string $challengeId): void
@@ -539,31 +565,5 @@ class SignInWithGoogleTest extends AuthTestCase
         $accessLogEntry = AccessLogEntry::query()->where('event', AccessEvent::LoginFailed)->sole();
         $this->assertSame([AccessEventReason::GoogleUnlinked, $user->getKey()], [$accessLogEntry->reason, $accessLogEntry->user_id]);
         $this->assertAnsweredAs($accessLogEntry, Response::HTTP_CONFLICT, ApiErrorCode::GoogleSignInUnlinked);
-    }
-
-    protected function aGoogleChallenge(): string
-    {
-        $challengeId = $this->signInWithGoogle()->json('data.challenge_id');
-        $this->assertIsString($challengeId);
-
-        return $challengeId;
-    }
-
-    protected function aTwoFactorUnlinkedStarterUser(): User
-    {
-        $otherUser = User::factory()->withEmail('dave@contoso.lk')->withTwoFactor([self::DAVES_RECOVERY_CODE])->create();
-        $this->memberOfCompanyOnPlan($otherUser, BillingPlan::Starter);
-        $this->fakeGoogleIdTokenVerifier(new GoogleIdentity('daves-google-subject', 'dave@contoso.lk', true, 'Dave'));
-
-        return $otherUser;
-    }
-
-    protected function aVerifiedUnlinkedStarterUser(): User
-    {
-        $otherUser = User::factory()->withEmail('carol@contoso.lk')->create();
-        $this->memberOfCompanyOnPlan($otherUser, BillingPlan::Starter);
-        $this->fakeGoogleIdTokenVerifier(new GoogleIdentity('carols-google-subject', 'carol@contoso.lk', true, 'Carol'));
-
-        return $otherUser;
     }
 }

@@ -111,6 +111,23 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_codes_are_regenerated_then_each_company_of_the_user_records_it(): void
+    {
+        // Given a 2FA user who owns one company and works for another, signed in from a known device
+        $user = $this->aTwoFactorUser();
+        $this->inTwoCompanies($user);
+        Sanctum::actingAs($user);
+        $this->fromADevice();
+
+        // When they regenerate their recovery codes with the correct password
+        $response = $this->postJson('/api/v1/auth/2fa/recovery-codes', ['password' => self::LOGIN_PASSWORD]);
+
+        // Then each company's audit trail records the regeneration, with the role the user holds there
+        $this->assertAuditedInEachCompany($response, $user, AuditAction::RecoveryCodesRegenerated);
+        $this->assertDatabaseCount('audit_trail', 2);
+    }
+
+    #[Test]
     public function when_the_correct_password_is_submitted_then_the_recovery_codes_are_rotated(): void
     {
         // Given an authenticated 2FA user
@@ -141,23 +158,6 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
         $newCode = $response->json('data.recovery_codes.0');
         $this->assertIsString($newCode);
         $this->assertOldCodeRejectedAndNewAccepted('OLD-CODE', $newCode, $user);
-    }
-
-    #[Test]
-    public function when_codes_are_regenerated_then_each_company_of_the_user_records_it(): void
-    {
-        // Given a 2FA user who owns one company and works for another, signed in from a known device
-        $user = $this->aTwoFactorUser();
-        $this->inTwoCompanies($user);
-        Sanctum::actingAs($user);
-        $this->fromADevice();
-
-        // When they regenerate their recovery codes with the correct password
-        $response = $this->postJson('/api/v1/auth/2fa/recovery-codes', ['password' => self::LOGIN_PASSWORD]);
-
-        // Then each company's audit trail records the regeneration, with the role the user holds there
-        $this->assertAuditedInEachCompany($response, $user, AuditAction::RecoveryCodesRegenerated);
-        $this->assertDatabaseCount('audit_trail', 2);
     }
 
     /**
@@ -198,17 +198,6 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
         $this->assertRegenerateMarkerRecorded($user);
     }
 
-    /**
-     * One rotation invariant, two inseparable facets: the pre-rotation code is dead at
-     * verify while a freshly issued code authenticates. Each verify consumes its own
-     * challenge (single-use).
-     */
-    protected function assertOldCodeRejectedAndNewAccepted(string $oldCode, string $newCode, User $user): void
-    {
-        $this->verify($this->openChallenge($user), $oldCode)->assertUnauthorized();
-        $this->verify($this->openChallenge($user), $newCode)->assertOk();
-    }
-
     protected function assertRegenerateMarkerRecorded(User $user): void
     {
         // sole() enforces exactly-one marker (throws otherwise) and is non-null, so the
@@ -219,5 +208,16 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
             ->event_properties;
         $this->assertSame(['userId', 'regeneratedAt'], array_keys($properties), 'The marker must carry only non-secret metadata (Design-Y).');
         $this->assertSame($user->getKey(), $properties['userId'] ?? null, 'The marker must be scoped to the regenerating user.');
+    }
+
+    /**
+     * One rotation invariant, two inseparable facets: the pre-rotation code is dead at
+     * verify while a freshly issued code authenticates. Each verify consumes its own
+     * challenge (single-use).
+     */
+    protected function assertOldCodeRejectedAndNewAccepted(string $oldCode, string $newCode, User $user): void
+    {
+        $this->verify($this->openChallenge($user), $oldCode)->assertUnauthorized();
+        $this->verify($this->openChallenge($user), $newCode)->assertOk();
     }
 }

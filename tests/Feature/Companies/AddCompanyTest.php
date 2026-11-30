@@ -103,29 +103,6 @@ class AddCompanyTest extends CompaniesTestCase
     }
 
     /**
-     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
-     */
-    public static function provideInvalidCompanyDetails(): array
-    {
-        return [
-            'missing name' => [['name' => ''], 'name', 'The company name field is required.'],
-            'over-long name' => [['name' => str_repeat('a', 256)], 'name', 'The company name field must not be greater than 255 characters.'],
-            'missing BR number' => [['brNumber' => ''], 'brNumber', 'The BR (Business Registration) number is required.'],
-            'BR number in the wrong format' => [['brNumber' => 'PVABC'], 'brNumber', 'Invalid BR number format.'],
-            'missing EPF number' => [['epfNumber' => ''], 'epfNumber', 'The EPF employer number is required.'],
-            'EPF number in the wrong format' => [['epfNumber' => 'AB/12345'], 'epfNumber', 'Invalid EPF number format.'],
-            'missing country' => [['country' => ''], 'country', 'The country field is required.'],
-            'country beyond two characters' => [['country' => 'LKA'], 'country', 'The country field must be 2 characters.'],
-            'missing emergency contact name' => [['emergencyContactName' => ''], 'emergencyContactName', 'The emergency contact name field is required.'],
-            'emergency contact email not an email' => [['emergencyContactEmail' => 'john-at-fabrikam'], 'emergencyContactEmail', 'The emergency contact email must be a valid email address.'],
-            'phone not a number' => [['emergencyContactPhone' => '12345'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
-            'relationship not on the list' => [['emergencyContactRelationship' => 'cousin'], 'emergencyContactRelationship', 'The selected emergency contact relationship is invalid.'],
-            'terms null' => [['acceptedTos' => null], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
-            'terms not accepted' => [['acceptedTos' => false], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $override
      */
     #[Test]
@@ -140,17 +117,6 @@ class AddCompanyTest extends CompaniesTestCase
         // Then it conflicts on that number and no company is added
         $this->assertConflictReported($response, $apiErrorCode, $expectedMessage);
         $this->assertNoCompanyAdded();
-    }
-
-    /**
-     * @return array<string, array{0: array<string, string>, 1: ApiErrorCode, 2: string}>
-     */
-    public static function provideTakenRegistrationNumbers(): array
-    {
-        return [
-            'business registration number' => [['brNumber' => self::COMPANY_A_BR], ApiErrorCode::BrNumberRegistered, 'This BR number is already registered.'],
-            'employer provident fund number' => [['epfNumber' => self::COMPANY_A_EPF], ApiErrorCode::EpfNumberRegistered, 'This EPF number is already registered.'],
-        ];
     }
 
     #[Test]
@@ -379,29 +345,6 @@ class AddCompanyTest extends CompaniesTestCase
         $this->assertSame(4, AuditEntry::query()->where('company_id', $company->getKey())->count());
     }
 
-    protected function enrolOwnerWithContact(Company $company, User $owner): void
-    {
-        $company->users()->attach($owner, [
-            'role_id' => $this->seededRole('owner')->getKey(),
-            'emergency_contact_name' => 'Kamala Perera',
-            'emergency_contact_email' => 'kamala@contoso.lk',
-            'emergency_contact_phone' => '+94771234567',
-            'emergency_contact_relationship' => 'spouse',
-        ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $override
-     */
-    protected function addCompany(array $override = []): TestResponse
-    {
-        Sanctum::actingAs($this->owner);
-
-        $headers = $this->idempotencyKey === null ? [] : ['Idempotency-Key' => $this->idempotencyKey];
-
-        return $this->postJson('/api/v1/companies', [...$this->validCompanyPayload(), ...$override], $headers);
-    }
-
     protected function addCompanyAsGuest(): TestResponse
     {
         return $this->postJson('/api/v1/companies', $this->validCompanyPayload(), ['Idempotency-Key' => $this->idempotencyKey]);
@@ -425,12 +368,65 @@ class AddCompanyTest extends CompaniesTestCase
         ];
     }
 
-    protected function assertCompanyAddedOnTrial(TestResponse $response): void
+    protected function assertNoCompanyAdded(): void
     {
-        $response->assertCreated();
-        $response->assertJsonPath('data.name', 'Fabrikam');
-        $response->assertJsonPath('data.status', 'trial');
-        $response->assertJsonPath('data.plan', null);
+        $this->assertDatabaseCount('companies', 1);
+        $this->assertDatabaseCount('company_user', 1);
+        $this->assertDatabaseCount('subscriptions', 0);
+        $this->assertDatabaseCount('stored_events', 0);
+        $this->assertNothingAudited();
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     */
+    protected function addCompany(array $override = []): TestResponse
+    {
+        Sanctum::actingAs($this->owner);
+
+        $headers = $this->idempotencyKey === null ? [] : ['Idempotency-Key' => $this->idempotencyKey];
+
+        return $this->postJson('/api/v1/companies', [...$this->validCompanyPayload(), ...$override], $headers);
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+     */
+    public static function provideInvalidCompanyDetails(): array
+    {
+        return [
+            'missing name' => [['name' => ''], 'name', 'The company name field is required.'],
+            'over-long name' => [['name' => str_repeat('a', 256)], 'name', 'The company name field must not be greater than 255 characters.'],
+            'missing BR number' => [['brNumber' => ''], 'brNumber', 'The BR (Business Registration) number is required.'],
+            'BR number in the wrong format' => [['brNumber' => 'PVABC'], 'brNumber', 'Invalid BR number format.'],
+            'missing EPF number' => [['epfNumber' => ''], 'epfNumber', 'The EPF employer number is required.'],
+            'EPF number in the wrong format' => [['epfNumber' => 'AB/12345'], 'epfNumber', 'Invalid EPF number format.'],
+            'missing country' => [['country' => ''], 'country', 'The country field is required.'],
+            'country beyond two characters' => [['country' => 'LKA'], 'country', 'The country field must be 2 characters.'],
+            'missing emergency contact name' => [['emergencyContactName' => ''], 'emergencyContactName', 'The emergency contact name field is required.'],
+            'emergency contact email not an email' => [['emergencyContactEmail' => 'john-at-fabrikam'], 'emergencyContactEmail', 'The emergency contact email must be a valid email address.'],
+            'phone not a number' => [['emergencyContactPhone' => '12345'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
+            'relationship not on the list' => [['emergencyContactRelationship' => 'cousin'], 'emergencyContactRelationship', 'The selected emergency contact relationship is invalid.'],
+            'terms null' => [['acceptedTos' => null], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
+            'terms not accepted' => [['acceptedTos' => false], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>, 1: ApiErrorCode, 2: string}>
+     */
+    public static function provideTakenRegistrationNumbers(): array
+    {
+        return [
+            'business registration number' => [['brNumber' => self::COMPANY_A_BR], ApiErrorCode::BrNumberRegistered, 'This BR number is already registered.'],
+            'employer provident fund number' => [['epfNumber' => self::COMPANY_A_EPF], ApiErrorCode::EpfNumberRegistered, 'This EPF number is already registered.'],
+        ];
+    }
+
+    protected function assertConflictReported(TestResponse $response, ApiErrorCode $apiErrorCode, string $message): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, $apiErrorCode);
+        $response->assertJsonPath('message', $message);
     }
 
     protected function assertOwnedOnItsOwnTrial(string $companyId): void
@@ -450,6 +446,46 @@ class AddCompanyTest extends CompaniesTestCase
             'user_id' => $this->owner->getKey(),
             'role_id' => $this->seededRole('owner')->getKey(),
         ]);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function consentRowsOf(string $companyId): array
+    {
+        return ConsentRecord::query()
+            ->where('company_id', $companyId)
+            ->orderBy('stored_event_id')
+            ->get()
+            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
+            ->all();
+    }
+
+    protected function assertConsentStoredFor(string $companyId): void
+    {
+        $this->assertSame(2, ConsentRecord::query()->where('company_id', $companyId)->count());
+
+        foreach (['tos', 'privacy'] as $policyType) {
+            $consent = ConsentRecord::query()->where('company_id', $companyId)->where('policy_type', $policyType)->sole();
+            $eloquentStoredEvent = LesilyStoredEvent::query()
+                ->whereForCompany($companyId)
+                ->where('event_class', ConsentRecorded::class)
+                ->where('event_properties->policyType', $policyType)
+                ->sole();
+
+            $this->assertSame(
+                [$this->owner->getKey(), 'v1.0', '127.0.0.1', '2026-06-08 00:00:00', $eloquentStoredEvent->getKey()],
+                [$consent->user_id, $consent->version, $consent->ip_address, $consent->consented_at->toDateTimeString(), $consent->stored_event_id],
+            );
+        }
+    }
+
+    protected function assertCompanyAddedOnTrial(TestResponse $response): void
+    {
+        $response->assertCreated();
+        $response->assertJsonPath('data.name', 'Fabrikam');
+        $response->assertJsonPath('data.status', 'trial');
+        $response->assertJsonPath('data.plan', null);
     }
 
     protected function assertContactKeptPerCompany(string $companyId): void
@@ -506,56 +542,20 @@ class AddCompanyTest extends CompaniesTestCase
         }
     }
 
-    protected function assertConsentStoredFor(string $companyId): void
-    {
-        $this->assertSame(2, ConsentRecord::query()->where('company_id', $companyId)->count());
-
-        foreach (['tos', 'privacy'] as $policyType) {
-            $consent = ConsentRecord::query()->where('company_id', $companyId)->where('policy_type', $policyType)->sole();
-            $eloquentStoredEvent = LesilyStoredEvent::query()
-                ->whereForCompany($companyId)
-                ->where('event_class', ConsentRecorded::class)
-                ->where('event_properties->policyType', $policyType)
-                ->sole();
-
-            $this->assertSame(
-                [$this->owner->getKey(), 'v1.0', '127.0.0.1', '2026-06-08 00:00:00', $eloquentStoredEvent->getKey()],
-                [$consent->user_id, $consent->version, $consent->ip_address, $consent->consented_at->toDateTimeString(), $consent->stored_event_id],
-            );
-        }
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function consentRowsOf(string $companyId): array
-    {
-        return ConsentRecord::query()
-            ->where('company_id', $companyId)
-            ->orderBy('stored_event_id')
-            ->get()
-            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
-            ->all();
-    }
-
     protected function assertNothingElseChanged(): void
     {
         $this->assertSame($this->company->getKey(), $this->owner->refresh()->default_company_id);
         Notification::assertNothingSent();
     }
 
-    protected function assertConflictReported(TestResponse $response, ApiErrorCode $apiErrorCode, string $message): void
+    protected function enrolOwnerWithContact(Company $company, User $owner): void
     {
-        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, $apiErrorCode);
-        $response->assertJsonPath('message', $message);
-    }
-
-    protected function assertNoCompanyAdded(): void
-    {
-        $this->assertDatabaseCount('companies', 1);
-        $this->assertDatabaseCount('company_user', 1);
-        $this->assertDatabaseCount('subscriptions', 0);
-        $this->assertDatabaseCount('stored_events', 0);
-        $this->assertNothingAudited();
+        $company->users()->attach($owner, [
+            'role_id' => $this->seededRole('owner')->getKey(),
+            'emergency_contact_name' => 'Kamala Perera',
+            'emergency_contact_email' => 'kamala@contoso.lk',
+            'emergency_contact_phone' => '+94771234567',
+            'emergency_contact_relationship' => 'spouse',
+        ]);
     }
 }

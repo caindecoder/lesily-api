@@ -68,21 +68,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertValidationRejected($response, $field, $message);
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>, string, string}>
-     */
-    public static function provideImmutableFields(): array
-    {
-        return [
-            'br_number' => [['br_number' => 'PV-99999999'], 'br_number', 'This field cannot be updated.'],
-            'epf_number' => [['epf_number' => 'EPF-9999999'], 'epf_number', 'This field cannot be updated.'],
-            'country' => [['country' => 'IN'], 'country', 'This field cannot be updated.'],
-            'current_billing_plan' => [['current_billing_plan' => 'pro'], 'current_billing_plan', 'This field cannot be updated.'],
-            'owner_id' => [['owner_id' => '0193abcd-0000-7000-8000-000000000000'], 'owner_id', 'This field cannot be updated.'],
-            'unknown key' => [['nonsense' => 'x'], 'nonsense', 'This field cannot be updated.'],
-        ];
-    }
-
     // Sad — an editable field carrying an out-of-range value is refused: the name
     // has a length cap, the timezone must be a real IANA zone, and the fiscal
     // month / working days / work hours sit within their domain bounds.
@@ -97,24 +82,6 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the update is rejected with an error naming that field
         $this->assertValidationRejected($response, $field, $message);
-    }
-
-    /**
-     * @return array<string, array{array<string, mixed>, string, string}>
-     */
-    public static function provideInvalidEditableFields(): array
-    {
-        return [
-            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The name field must not be greater than 255 characters.'],
-            'timezone not real' => [['timezone' => 'Mars/Phobos'], 'timezone', 'The timezone field must be a valid timezone.'],
-            'fiscal month below one' => [['fiscalYearStartMonth' => 0], 'fiscalYearStartMonth', 'The fiscal year start month field must be between 1 and 12.'],
-            'fiscal month above twelve' => [['fiscalYearStartMonth' => 13], 'fiscalYearStartMonth', 'The fiscal year start month field must be between 1 and 12.'],
-            'working days below one' => [['workingDaysPerWeek' => 0], 'workingDaysPerWeek', 'The working days per week field must be between 1 and 7.'],
-            'working days above seven' => [['workingDaysPerWeek' => 8], 'workingDaysPerWeek', 'The working days per week field must be between 1 and 7.'],
-            'work hours below zero' => [['defaultWorkHoursPerDay' => -1], 'defaultWorkHoursPerDay', 'The default work hours per day field must be between 0 and 24.'],
-            'work hours above twenty four' => [['defaultWorkHoursPerDay' => 25], 'defaultWorkHoursPerDay', 'The default work hours per day field must be between 0 and 24.'],
-            'work hours finer than two decimals' => [['defaultWorkHoursPerDay' => 8.001], 'defaultWorkHoursPerDay', 'The default work hours per day field must have 0-2 decimal places.'],
-        ];
     }
 
     // Sad — the minimal guarantee (UC-1-033): a rejected update changes nothing.
@@ -177,20 +144,6 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the update is refused for the missing companies.update grant
         $this->assertRoleInsufficient($response, 'companies.update');
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideNonUpdatingRoles(): array
-    {
-        return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-        ];
     }
 
     // Sad — the settings projection fails after the name was already projected:
@@ -335,19 +288,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, ['working_days_per_week' => ['from' => 6, 'to' => 4]]);
     }
 
-    /**
-     * @return array<string, array{string, string, int|string, float|int|string}>
-     */
-    public static function provideSriLankaDefaults(): array
-    {
-        return [
-            'timezone' => ['timezone', 'timezone', 'Asia/Colombo', 'Asia/Singapore'],
-            'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 4, 7],
-            'working days' => ['workingDaysPerWeek', 'working_days_per_week', 5, 6],
-            'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 8, 7.5],
-        ];
-    }
-
     // Edge — an empty payload is a no-op: nothing is submitted, so no event fires
     // and the company is untouched (Chamil's s122 ruling — 200, not a 422).
     #[Test]
@@ -483,17 +423,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $response->assertJsonPath('data.name', 'After');
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUpdatingRoles(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-        ];
-    }
-
     // Happy — the owner edits the name and all four settings in one request: the
     // updated resource is returned, both read models reflect the new values, and
     // both edits are stored the event-sourced way (amendment R — updatedBy /
@@ -544,15 +473,64 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertSame(2, AuditEntry::query()->where('request_id', $requestId)->count());
     }
 
-    protected function renameOnceWhenTheSettingsAreRead(Company $company, string $name): void
+    /**
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function provideImmutableFields(): array
     {
-        $renamed = false;
-        CompanySettings::retrieved(function () use ($company, $name, &$renamed): void {
-            if (! $renamed) {
-                $renamed = true;
-                DB::table('companies')->where('id', $company->getKey())->update(['name' => $name]);
-            }
-        });
+        return [
+            'br_number' => [['br_number' => 'PV-99999999'], 'br_number', 'This field cannot be updated.'],
+            'epf_number' => [['epf_number' => 'EPF-9999999'], 'epf_number', 'This field cannot be updated.'],
+            'country' => [['country' => 'IN'], 'country', 'This field cannot be updated.'],
+            'current_billing_plan' => [['current_billing_plan' => 'pro'], 'current_billing_plan', 'This field cannot be updated.'],
+            'owner_id' => [['owner_id' => '0193abcd-0000-7000-8000-000000000000'], 'owner_id', 'This field cannot be updated.'],
+            'unknown key' => [['nonsense' => 'x'], 'nonsense', 'This field cannot be updated.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function provideInvalidEditableFields(): array
+    {
+        return [
+            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The name field must not be greater than 255 characters.'],
+            'timezone not real' => [['timezone' => 'Mars/Phobos'], 'timezone', 'The timezone field must be a valid timezone.'],
+            'fiscal month below one' => [['fiscalYearStartMonth' => 0], 'fiscalYearStartMonth', 'The fiscal year start month field must be between 1 and 12.'],
+            'fiscal month above twelve' => [['fiscalYearStartMonth' => 13], 'fiscalYearStartMonth', 'The fiscal year start month field must be between 1 and 12.'],
+            'working days below one' => [['workingDaysPerWeek' => 0], 'workingDaysPerWeek', 'The working days per week field must be between 1 and 7.'],
+            'working days above seven' => [['workingDaysPerWeek' => 8], 'workingDaysPerWeek', 'The working days per week field must be between 1 and 7.'],
+            'work hours below zero' => [['defaultWorkHoursPerDay' => -1], 'defaultWorkHoursPerDay', 'The default work hours per day field must be between 0 and 24.'],
+            'work hours above twenty four' => [['defaultWorkHoursPerDay' => 25], 'defaultWorkHoursPerDay', 'The default work hours per day field must be between 0 and 24.'],
+            'work hours finer than two decimals' => [['defaultWorkHoursPerDay' => 8.001], 'defaultWorkHoursPerDay', 'The default work hours per day field must have 0-2 decimal places.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideNonUpdatingRoles(): array
+    {
+        return [
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string, int|string, float|int|string}>
+     */
+    public static function provideSriLankaDefaults(): array
+    {
+        return [
+            'timezone' => ['timezone', 'timezone', 'Asia/Colombo', 'Asia/Singapore'],
+            'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 4, 7],
+            'working days' => ['workingDaysPerWeek', 'working_days_per_week', 5, 6],
+            'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 8, 7.5],
+        ];
     }
 
     protected function assertOnlyWorkingDaysUpdatedTo(Company $company, int $workingDays): void
@@ -567,5 +545,27 @@ class UpdateCompanyTest extends CompaniesTestCase
             ->where('event_properties->workingDaysPerWeek', $workingDays)
             ->whereForCompany($company->getKey())->count());
         $this->assertSame($workingDays, CompanySettings::query()->where('company_id', $company->getKey())->sole()->working_days_per_week);
+    }
+
+    protected function renameOnceWhenTheSettingsAreRead(Company $company, string $name): void
+    {
+        $renamed = false;
+        CompanySettings::retrieved(function () use ($company, $name, &$renamed): void {
+            if (! $renamed) {
+                $renamed = true;
+                DB::table('companies')->where('id', $company->getKey())->update(['name' => $name]);
+            }
+        });
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUpdatingRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+        ];
     }
 }

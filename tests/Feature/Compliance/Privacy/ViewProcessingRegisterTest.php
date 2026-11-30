@@ -114,17 +114,6 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
         ];
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideOtherRolesHoldingTheRegisterPermission(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
     protected function assertFoundationRegister(TestResponse $response): void
     {
         $response->assertOk();
@@ -240,5 +229,16 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
             'retention' => 'The export is deleted 7 days after it is ready; the request is kept with the audit trail',
             'third_parties' => ['Hosting provider'],
         ], $entries[1]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideOtherRolesHoldingTheRegisterPermission(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'auditor' => ['auditor'],
+        ];
     }
 }

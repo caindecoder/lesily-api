@@ -179,6 +179,16 @@ class ForgotPasswordTest extends AuthTestCase
     }
 
     /**
+     * Three passing requests for $email — its whole 3/15min allowance, pinned at exactly three.
+     */
+    protected function exhaustEmailAllowance(string $email): void
+    {
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->forgotPassword(['email' => $email])->assertNoContent();
+        }
+    }
+
+    /**
      * Use up the client's per-IP allowance with $allowed passing requests for DISTINCT valid emails —
      * pinning the allowance at exactly $allowed while every per-email bucket stays at one hit, so only
      * the per-IP limit can refuse the request that follows. (Empty or repeated emails would share one
@@ -188,16 +198,6 @@ class ForgotPasswordTest extends AuthTestCase
     {
         for ($i = 0; $i < $allowed; $i++) {
             $this->forgotPassword(['email' => "guest{$i}@contoso.lk"])->assertNoContent();
-        }
-    }
-
-    /**
-     * Three passing requests for $email — its whole 3/15min allowance, pinned at exactly three.
-     */
-    protected function exhaustEmailAllowance(string $email): void
-    {
-        for ($attempt = 0; $attempt < 3; $attempt++) {
-            $this->forgotPassword(['email' => $email])->assertNoContent();
         }
     }
 

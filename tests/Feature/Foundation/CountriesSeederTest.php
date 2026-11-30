@@ -124,6 +124,14 @@ class CountriesSeederTest extends FoundationTestCase
         return new CountriesSeeder(countriesYamlPath: $path);
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function storedCountries(): array
+    {
+        return DB::table('countries')->orderBy('code')->get()->map(fn (object $row): array => (array) $row)->all();
+    }
+
     protected function givenTempSource(string $yaml): string
     {
         $path = sys_get_temp_dir().'/countries-seeder-'.uniqid().'.yaml';
@@ -171,13 +179,5 @@ class CountriesSeederTest extends FoundationTestCase
             'working_days_per_week' => 5,
             'default_work_hours_per_day' => 8.00,
         ]);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function storedCountries(): array
-    {
-        return DB::table('countries')->orderBy('code')->get()->map(fn (object $row): array => (array) $row)->all();
     }
 }

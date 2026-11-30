@@ -61,62 +61,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertRejectedAndNothingCreated($response, $invalidField, $expectedMessage);
     }
 
-    /**
-     * Each row blanks, nulls or corrupts one field of an otherwise-valid payload and
-     * pins the rule's verbatim message.
-     *
-     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
-     */
-    public static function invalidPayloadProvider(): array
-    {
-        return [
-            'missing password' => [['password' => ''], 'password', 'The password field is required.'],
-            'weak password' => [['password' => 'short'], 'password', 'Password must be at least 8 characters.'],
-            'terms null' => [['acceptedTos' => null], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
-            'terms not accepted' => [['acceptedTos' => false], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
-            'missing name' => [['name' => ''], 'name', 'The name field is required.'],
-            'over-long name' => [['name' => str_repeat('a', 256)], 'name', 'The name field must not be greater than 255 characters.'],
-            'missing email' => [['email' => ''], 'email', 'The email field is required.'],
-            'owner email not an email' => [['email' => 'nimal-at-contoso'], 'email', 'The email field must be a valid email address.'],
-            'missing company name' => [['companyName' => ''], 'companyName', 'The company name field is required.'],
-            'over-long company name' => [['companyName' => str_repeat('a', 256)], 'companyName', 'The company name field must not be greater than 255 characters.'],
-            'missing BR number' => [['brNumber' => ''], 'brNumber', 'The BR (Business Registration) number is required.'],
-            'BR with no digit' => [['brNumber' => 'PVABC'], 'brNumber', 'Invalid BR number format.'],
-            'BR with a symbol' => [['brNumber' => 'PV#1234'], 'brNumber', 'Invalid BR number format.'],
-            'company BR with a letter in its digits' => [['brNumber' => 'PV 12A45'], 'brNumber', 'Invalid BR number format.'],
-            'company BR over eight digits' => [['brNumber' => 'PV 123456789'], 'brNumber', 'Invalid BR number format.'],
-            'legacy BR malformed' => [['brNumber' => 'N(PVS) X1'], 'brNumber', 'Invalid BR number format.'],
-            'public company BR with a letter in its digits' => [['brNumber' => 'PB 12A45'], 'brNumber', 'Invalid BR number format.'],
-            'guarantee company BR over eight digits' => [['brNumber' => 'GL 123456789'], 'brNumber', 'Invalid BR number format.'],
-            'guarantee company BR with a letter in its digits' => [['brNumber' => 'GA 12A45'], 'brNumber', 'Invalid BR number format.'],
-            'quoted company BR with a malformed suffix' => [['brNumber' => 'PQ 1234 PBX'], 'brNumber', 'Invalid BR number format.'],
-            'legacy BR over eight digits' => [['brNumber' => 'N(PVS) 123456789'], 'brNumber', 'Invalid BR number format.'],
-            'legacy BR with trailing characters' => [['brNumber' => 'N(PVS) 123X'], 'brNumber', 'Invalid BR number format.'],
-            'BR that is not text' => [['brNumber' => ['PV 7935']], 'brNumber', 'The br number field must be a string.'],
-            'over-long BR number' => [['brNumber' => str_repeat('b', 256)], 'brNumber', 'The br number field must not be greater than 255 characters.'],
-            'missing EPF number' => [['epfNumber' => ''], 'epfNumber', 'The EPF employer number is required.'],
-            'EPF with two letters' => [['epfNumber' => 'AB/12345'], 'epfNumber', 'Invalid EPF number format.'],
-            'EPF with seven digits' => [['epfNumber' => 'A/1234567'], 'epfNumber', 'Invalid EPF number format.'],
-            'EPF with no letter' => [['epfNumber' => '12345'], 'epfNumber', 'Invalid EPF number format.'],
-            'EPF with no digits' => [['epfNumber' => 'A/'], 'epfNumber', 'Invalid EPF number format.'],
-            'EPF that is not text' => [['epfNumber' => ['A/12345']], 'epfNumber', 'The epf number field must be a string.'],
-            'over-long EPF number' => [['epfNumber' => str_repeat('e', 256)], 'epfNumber', 'The epf number field must not be greater than 255 characters.'],
-            'missing country' => [['country' => ''], 'country', 'The country field is required.'],
-            'country beyond two characters' => [['country' => 'LKA'], 'country', 'The country field must be 2 characters.'],
-            'missing emergency contact name' => [['emergencyContactName' => ''], 'emergencyContactName', 'The emergency contact name field is required.'],
-            'missing emergency contact email' => [['emergencyContactEmail' => ''], 'emergencyContactEmail', 'The emergency contact email field is required.'],
-            'emergency contact email not an email' => [['emergencyContactEmail' => 'kamala-at-contoso'], 'emergencyContactEmail', 'The emergency contact email must be a valid email address.'],
-            'missing emergency contact phone' => [['emergencyContactPhone' => ''], 'emergencyContactPhone', 'The emergency contact phone field is required.'],
-            'phone not a number' => [['emergencyContactPhone' => '12345'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
-            'phone that is not text' => [['emergencyContactPhone' => ['0712345678']], 'emergencyContactPhone', 'The emergency contact phone field must be a string.'],
-            'phone outside Sri Lanka' => [['emergencyContactPhone' => '+442071838750'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
-            'phone outside Sri Lanka with its country named' => [['emergencyContactPhone' => '+442071838750', 'emergencyContactPhone_country' => 'GB'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
-            'phone outside Sri Lanka with the country key redirected' => [['emergencyContactPhone' => '+442071838750', 'LK' => 'GB'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
-            'missing relationship' => [['emergencyContactRelationship' => ''], 'emergencyContactRelationship', 'The emergency contact relationship field is required.'],
-            'relationship not on the list' => [['emergencyContactRelationship' => 'cousin'], 'emergencyContactRelationship', 'The selected emergency contact relationship is invalid.'],
-        ];
-    }
-
     // Sad (conflict) — a globally-unique identifier already in use is rejected
     // with 409 (well-formed but conflicts with current state — api-conventions §6),
     // and nothing new is persisted.
@@ -137,18 +81,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingCreatedOrSent($usersBefore, $companiesBefore);
     }
 
-    /**
-     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
-     */
-    public static function duplicateFieldProvider(): array
-    {
-        return [
-            'email' => [['email' => self::EXISTING_EMAIL], 'EMAIL_REGISTERED', 'This email is already registered. Try logging in.'],
-            'business registration number' => [['brNumber' => self::EXISTING_BR], 'BR_NUMBER_REGISTERED', 'This BR number is already registered.'],
-            'employer provident fund number' => [['epfNumber' => self::EXISTING_EPF], 'EPF_NUMBER_REGISTERED', 'This EPF number is already registered.'],
-        ];
-    }
-
     // Sad (conflict precedence) — when several identifiers collide at once, the
     // guard reports the first in its own order (email, then BR, then EPF).
     #[Test]
@@ -166,17 +98,6 @@ class RegisterOwnerTest extends AuthTestCase
         // Then the first conflict in guard order is reported and nothing is created or sent
         $this->assertConflict($response, $expectedCode, $expectedMessage);
         $this->assertNothingCreatedOrSent($usersBefore, $companiesBefore);
-    }
-
-    /**
-     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
-     */
-    public static function collidingFieldsProvider(): array
-    {
-        return [
-            'email and BR both taken' => [['email' => self::EXISTING_EMAIL, 'brNumber' => self::EXISTING_BR], 'EMAIL_REGISTERED', 'This email is already registered. Try logging in.'],
-            'BR and EPF both taken' => [['brNumber' => self::EXISTING_BR, 'epfNumber' => self::EXISTING_EPF], 'BR_NUMBER_REGISTERED', 'This BR number is already registered.'],
-        ];
     }
 
     // Sad — a registration whose client IP can't be resolved (an empty REMOTE_ADDR) is rejected
@@ -361,40 +282,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertRegistrationSucceeded($response);
     }
 
-    /**
-     * @return array<string, array{0: array<string, string>}>
-     */
-    public static function acceptedValueProvider(): array
-    {
-        return [
-            'BR of a private company' => [['brNumber' => 'PV 7935']],
-            'BR padded to eight digits' => [['brNumber' => 'PV00302809']],
-            'BR with a hyphen' => [['brNumber' => 'PV-12345678']],
-            'BR of a public company with its suffixes' => [['brNumber' => 'PV 7617 PB/PQ']],
-            'BR of a quoted company' => [['brNumber' => 'PQ 160']],
-            'BR of a guarantee company' => [['brNumber' => 'GA 2336']],
-            'BR in the legacy form' => [['brNumber' => 'N(PVS) 17333']],
-            'BR in the legacy form without a space' => [['brNumber' => 'N(PVS)17333']],
-            'BR in lower case' => [['brNumber' => 'pv 7935']],
-            'BR from a provincial registry' => [['brNumber' => 'WP/RBN/1234']],
-            'BR from a provincial registry starting like a prefix' => [['brNumber' => 'GAMPAHA/123']],
-            'EPF as on the registration form' => [['epfNumber' => 'A/099999']],
-            'EPF with a space' => [['epfNumber' => 'A 85000']],
-            'EPF with a hyphen' => [['epfNumber' => 'A-12345']],
-            'EPF run together' => [['epfNumber' => 'A12345']],
-            'EPF in lower case' => [['epfNumber' => 'a/12345']],
-            'phone in local form' => [['emergencyContactPhone' => '0712345678']],
-            'phone with the country code' => [['emergencyContactPhone' => '+94712345678']],
-            'phone with the country code and spaces' => [['emergencyContactPhone' => '+94 71 234 5678']],
-            'relationship spouse' => [['emergencyContactRelationship' => 'spouse']],
-            'relationship parent' => [['emergencyContactRelationship' => 'parent']],
-            'relationship sibling' => [['emergencyContactRelationship' => 'sibling']],
-            'relationship business partner' => [['emergencyContactRelationship' => 'business_partner']],
-            'relationship lawyer' => [['emergencyContactRelationship' => 'lawyer']],
-            'relationship other' => [['emergencyContactRelationship' => 'other']],
-        ];
-    }
-
     #[Test]
     public function when_another_company_already_has_the_name_then_the_owner_is_still_registered(): void
     {
@@ -428,6 +315,20 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertTokenNamed($owner, 'Mozilla/5.0 (TestAgent)');
     }
 
+    #[Test]
+    public function when_an_owner_signs_up_with_a_local_phone_then_it_is_stored_in_international_form(): void
+    {
+        // Given a guest whose emergency contact's phone is written the local way
+        $payload = [...$this->validRegistrationPayload(), 'emergencyContactPhone' => '0771234567'];
+
+        // When the guest registers as owner
+        $response = $this->postJson('/api/v1/auth/register', $payload);
+
+        // Then the contact's phone is stored as +94771234567
+        $this->assertRegistrationSucceeded($response);
+        $this->assertOwnerEnrolledWithEmergencyContact('nimal@contoso.lk');
+    }
+
     // Edge — registration mints the owner's first session, so the device name + "last
     // seen" stamp apply here too (register has no deviceName field — UA-derived).
     #[Test]
@@ -443,20 +344,6 @@ class RegisterOwnerTest extends AuthTestCase
         $owner = User::query()->where('email', 'nimal@contoso.lk')->sole();
         $this->assertTokenNamed($owner, 'Mozilla/5.0 (TestAgent)');
         $this->assertLastLoggedAtStamped($owner);
-    }
-
-    #[Test]
-    public function when_an_owner_signs_up_with_a_local_phone_then_it_is_stored_in_international_form(): void
-    {
-        // Given a guest whose emergency contact's phone is written the local way
-        $payload = [...$this->validRegistrationPayload(), 'emergencyContactPhone' => '0771234567'];
-
-        // When the guest registers as owner
-        $response = $this->postJson('/api/v1/auth/register', $payload);
-
-        // Then the contact's phone is stored as +94771234567
-        $this->assertRegistrationSucceeded($response);
-        $this->assertOwnerEnrolledWithEmergencyContact('nimal@contoso.lk');
     }
 
     // Happy — the walking skeleton: one POST stands up the whole owner account.
@@ -551,38 +438,141 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertSame(5, AuditEntry::query()->where('company_id', $company->getKey())->count());
     }
 
-    protected function assertRegistrationAudited(TestResponse $response, User $owner): void
+    /**
+     * Each row blanks, nulls or corrupts one field of an otherwise-valid payload and
+     * pins the rule's verbatim message.
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+     */
+    public static function invalidPayloadProvider(): array
     {
-        $requestId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($requestId);
-        $company = Company::query()->where('owner_id', $owner->getKey())->sole();
-        $eloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $owner->getKey())
-            ->where('event_class', UserSignedUpAsOwner::class)
-            ->sole();
-        $auditEntry = AuditEntry::query()->where('action', AuditAction::UserRegistered)->sole();
+        return [
+            'missing password' => [['password' => ''], 'password', 'The password field is required.'],
+            'weak password' => [['password' => 'short'], 'password', 'Password must be at least 8 characters.'],
+            'terms null' => [['acceptedTos' => null], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
+            'terms not accepted' => [['acceptedTos' => false], 'acceptedTos', 'You must agree to the Terms of Service to continue.'],
+            'missing name' => [['name' => ''], 'name', 'The name field is required.'],
+            'over-long name' => [['name' => str_repeat('a', 256)], 'name', 'The name field must not be greater than 255 characters.'],
+            'missing email' => [['email' => ''], 'email', 'The email field is required.'],
+            'owner email not an email' => [['email' => 'nimal-at-contoso'], 'email', 'The email field must be a valid email address.'],
+            'missing company name' => [['companyName' => ''], 'companyName', 'The company name field is required.'],
+            'over-long company name' => [['companyName' => str_repeat('a', 256)], 'companyName', 'The company name field must not be greater than 255 characters.'],
+            'missing BR number' => [['brNumber' => ''], 'brNumber', 'The BR (Business Registration) number is required.'],
+            'BR with no digit' => [['brNumber' => 'PVABC'], 'brNumber', 'Invalid BR number format.'],
+            'BR with a symbol' => [['brNumber' => 'PV#1234'], 'brNumber', 'Invalid BR number format.'],
+            'company BR with a letter in its digits' => [['brNumber' => 'PV 12A45'], 'brNumber', 'Invalid BR number format.'],
+            'company BR over eight digits' => [['brNumber' => 'PV 123456789'], 'brNumber', 'Invalid BR number format.'],
+            'legacy BR malformed' => [['brNumber' => 'N(PVS) X1'], 'brNumber', 'Invalid BR number format.'],
+            'public company BR with a letter in its digits' => [['brNumber' => 'PB 12A45'], 'brNumber', 'Invalid BR number format.'],
+            'guarantee company BR over eight digits' => [['brNumber' => 'GL 123456789'], 'brNumber', 'Invalid BR number format.'],
+            'guarantee company BR with a letter in its digits' => [['brNumber' => 'GA 12A45'], 'brNumber', 'Invalid BR number format.'],
+            'quoted company BR with a malformed suffix' => [['brNumber' => 'PQ 1234 PBX'], 'brNumber', 'Invalid BR number format.'],
+            'legacy BR over eight digits' => [['brNumber' => 'N(PVS) 123456789'], 'brNumber', 'Invalid BR number format.'],
+            'legacy BR with trailing characters' => [['brNumber' => 'N(PVS) 123X'], 'brNumber', 'Invalid BR number format.'],
+            'BR that is not text' => [['brNumber' => ['PV 7935']], 'brNumber', 'The br number field must be a string.'],
+            'over-long BR number' => [['brNumber' => str_repeat('b', 256)], 'brNumber', 'The br number field must not be greater than 255 characters.'],
+            'missing EPF number' => [['epfNumber' => ''], 'epfNumber', 'The EPF employer number is required.'],
+            'EPF with two letters' => [['epfNumber' => 'AB/12345'], 'epfNumber', 'Invalid EPF number format.'],
+            'EPF with seven digits' => [['epfNumber' => 'A/1234567'], 'epfNumber', 'Invalid EPF number format.'],
+            'EPF with no letter' => [['epfNumber' => '12345'], 'epfNumber', 'Invalid EPF number format.'],
+            'EPF with no digits' => [['epfNumber' => 'A/'], 'epfNumber', 'Invalid EPF number format.'],
+            'EPF that is not text' => [['epfNumber' => ['A/12345']], 'epfNumber', 'The epf number field must be a string.'],
+            'over-long EPF number' => [['epfNumber' => str_repeat('e', 256)], 'epfNumber', 'The epf number field must not be greater than 255 characters.'],
+            'missing country' => [['country' => ''], 'country', 'The country field is required.'],
+            'country beyond two characters' => [['country' => 'LKA'], 'country', 'The country field must be 2 characters.'],
+            'missing emergency contact name' => [['emergencyContactName' => ''], 'emergencyContactName', 'The emergency contact name field is required.'],
+            'missing emergency contact email' => [['emergencyContactEmail' => ''], 'emergencyContactEmail', 'The emergency contact email field is required.'],
+            'emergency contact email not an email' => [['emergencyContactEmail' => 'kamala-at-contoso'], 'emergencyContactEmail', 'The emergency contact email must be a valid email address.'],
+            'missing emergency contact phone' => [['emergencyContactPhone' => ''], 'emergencyContactPhone', 'The emergency contact phone field is required.'],
+            'phone not a number' => [['emergencyContactPhone' => '12345'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
+            'phone that is not text' => [['emergencyContactPhone' => ['0712345678']], 'emergencyContactPhone', 'The emergency contact phone field must be a string.'],
+            'phone outside Sri Lanka' => [['emergencyContactPhone' => '+442071838750'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
+            'phone outside Sri Lanka with its country named' => [['emergencyContactPhone' => '+442071838750', 'emergencyContactPhone_country' => 'GB'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
+            'phone outside Sri Lanka with the country key redirected' => [['emergencyContactPhone' => '+442071838750', 'LK' => 'GB'], 'emergencyContactPhone', 'The emergency contact phone must be a valid phone number.'],
+            'missing relationship' => [['emergencyContactRelationship' => ''], 'emergencyContactRelationship', 'The emergency contact relationship field is required.'],
+            'relationship not on the list' => [['emergencyContactRelationship' => 'cousin'], 'emergencyContactRelationship', 'The selected emergency contact relationship is invalid.'],
+        ];
+    }
 
-        $this->assertSame([
-            'company_id' => $company->getKey(),
-            'stored_event_id' => $eloquentStoredEvent->getKey(),
-            'event_class' => 'UserSignedUpAsOwner',
-            'subject' => ['user', $owner->getKey(), $owner->name],
-            'description' => 'User registered',
-            'actor' => [$owner->getKey(), 'owner', $owner->name],
-            'origin' => [self::DEVICE_IP, self::DEVICE, $requestId],
-            'metadata' => null,
-            'severity' => 'info',
-        ], [
-            'company_id' => $auditEntry->company_id,
-            'stored_event_id' => $auditEntry->stored_event_id,
-            'event_class' => $auditEntry->event_class,
-            'subject' => [$auditEntry->subject_type->value, $auditEntry->subject_id, $auditEntry->subject_label],
-            'description' => $auditEntry->description,
-            'actor' => [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label],
-            'origin' => [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id],
-            'metadata' => $auditEntry->metadata,
-            'severity' => $auditEntry->severity,
-        ]);
+    protected function assertRejectedAndNothingCreated(TestResponse $response, string $invalidField, string $expectedMessage): void
+    {
+        $this->assertValidationRejected($response, $invalidField, $expectedMessage);
+        $this->assertNothingPersisted();
+        Notification::assertNothingSent();
+    }
+
+    protected function assertNothingPersisted(): void
+    {
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('companies', 0);
+        $this->assertDatabaseCount('subscriptions', 0);
+        $this->assertDatabaseCount('company_user', 0);
+        $this->assertDatabaseCount('stored_events', 0);
+        $this->assertNothingAudited();
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+     */
+    public static function duplicateFieldProvider(): array
+    {
+        return [
+            'email' => [['email' => self::EXISTING_EMAIL], 'EMAIL_REGISTERED', 'This email is already registered. Try logging in.'],
+            'business registration number' => [['brNumber' => self::EXISTING_BR], 'BR_NUMBER_REGISTERED', 'This BR number is already registered.'],
+            'employer provident fund number' => [['epfNumber' => self::EXISTING_EPF], 'EPF_NUMBER_REGISTERED', 'This EPF number is already registered.'],
+        ];
+    }
+
+    protected function givenAnExistingOwnerAccount(): void
+    {
+        User::factory()->withEmail(self::EXISTING_EMAIL)->create();
+        Company::factory()->registeredAs(self::EXISTING_BR, self::EXISTING_EPF)->create();
+    }
+
+    protected function assertConflict(TestResponse $response, string $expectedCode, string $expectedMessage): void
+    {
+        $response->assertConflict();
+        $response->assertJsonPath('error_code', $expectedCode);
+        $response->assertJsonPath('message', $expectedMessage);
+        $response->assertJsonPath('errors', []);
+        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
+        $this->assertNotEmpty($response->json('correlation_id'));
+    }
+
+    protected function assertNothingCreatedOrSent(int $usersBefore, int $companiesBefore): void
+    {
+        $this->assertNoNewAccounts($usersBefore, $companiesBefore);
+        Notification::assertNothingSent();
+    }
+
+    protected function assertNoNewAccounts(int $usersBefore, int $companiesBefore): void
+    {
+        $this->assertSame($usersBefore, User::query()->count(), 'No user may be created on a conflict.');
+        $this->assertSame($companiesBefore, Company::query()->count(), 'No company may be created on a conflict.');
+        $this->assertDatabaseCount('stored_events', 0);
+        $this->assertNothingAudited();
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+     */
+    public static function collidingFieldsProvider(): array
+    {
+        return [
+            'email and BR both taken' => [['email' => self::EXISTING_EMAIL, 'brNumber' => self::EXISTING_BR], 'EMAIL_REGISTERED', 'This email is already registered. Try logging in.'],
+            'BR and EPF both taken' => [['brNumber' => self::EXISTING_BR, 'epfNumber' => self::EXISTING_EPF], 'BR_NUMBER_REGISTERED', 'This BR number is already registered.'],
+        ];
+    }
+
+    protected function bypassUniquenessGuard(): void
+    {
+        // Replace the pre-transaction check with a no-op so the request reaches the
+        // DB UNIQUE constraint — the only honest single-process way to exercise the
+        // race backstop, where the conflict is detected by the database, not the guard.
+        $this->app->instance(RegistrationUniquenessGuard::class, new class extends RegistrationUniquenessGuard
+        {
+            public function ensureUnique(RegisterOwnerCommand $command): void {}
+        });
     }
 
     protected function assertRegistrationSucceeded(TestResponse $response): void
@@ -591,6 +581,58 @@ class RegisterOwnerTest extends AuthTestCase
         $response->assertJsonStructure(['data' => ['token', 'user' => ['id'], 'company' => ['id']]]);
         $response->assertJsonPath('data.user.name', 'Nimal Perera');
         $response->assertJsonPath('data.user.email', 'nimal@contoso.lk');
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>}>
+     */
+    public static function acceptedValueProvider(): array
+    {
+        return [
+            'BR of a private company' => [['brNumber' => 'PV 7935']],
+            'BR padded to eight digits' => [['brNumber' => 'PV00302809']],
+            'BR with a hyphen' => [['brNumber' => 'PV-12345678']],
+            'BR of a public company with its suffixes' => [['brNumber' => 'PV 7617 PB/PQ']],
+            'BR of a quoted company' => [['brNumber' => 'PQ 160']],
+            'BR of a guarantee company' => [['brNumber' => 'GA 2336']],
+            'BR in the legacy form' => [['brNumber' => 'N(PVS) 17333']],
+            'BR in the legacy form without a space' => [['brNumber' => 'N(PVS)17333']],
+            'BR in lower case' => [['brNumber' => 'pv 7935']],
+            'BR from a provincial registry' => [['brNumber' => 'WP/RBN/1234']],
+            'BR from a provincial registry starting like a prefix' => [['brNumber' => 'GAMPAHA/123']],
+            'EPF as on the registration form' => [['epfNumber' => 'A/099999']],
+            'EPF with a space' => [['epfNumber' => 'A 85000']],
+            'EPF with a hyphen' => [['epfNumber' => 'A-12345']],
+            'EPF run together' => [['epfNumber' => 'A12345']],
+            'EPF in lower case' => [['epfNumber' => 'a/12345']],
+            'phone in local form' => [['emergencyContactPhone' => '0712345678']],
+            'phone with the country code' => [['emergencyContactPhone' => '+94712345678']],
+            'phone with the country code and spaces' => [['emergencyContactPhone' => '+94 71 234 5678']],
+            'relationship spouse' => [['emergencyContactRelationship' => 'spouse']],
+            'relationship parent' => [['emergencyContactRelationship' => 'parent']],
+            'relationship sibling' => [['emergencyContactRelationship' => 'sibling']],
+            'relationship business partner' => [['emergencyContactRelationship' => 'business_partner']],
+            'relationship lawyer' => [['emergencyContactRelationship' => 'lawyer']],
+            'relationship other' => [['emergencyContactRelationship' => 'other']],
+        ];
+    }
+
+    protected function assertOwnerEnrolledWithEmergencyContact(string $ownerEmail): void
+    {
+        $owner = User::query()->where('email', $ownerEmail)->sole();
+        $company = Company::query()->where('owner_id', $owner->getKey())->sole();
+        $ownerRole = Role::findByCode('owner');
+
+        $this->assertNotNull($ownerRole);
+        $companyUser = CompanyUser::query()
+            ->where('user_id', $owner->getKey())
+            ->where('company_id', $company->getKey())
+            ->where('role_id', $ownerRole->getKey())
+            ->sole();
+        $this->assertSame(
+            ['Kamala Perera', 'kamala@contoso.lk', '+94771234567', 'spouse'],
+            [$companyUser->emergency_contact_name, $companyUser->emergency_contact_email, $companyUser->emergency_contact_phone, $companyUser->emergency_contact_relationship],
+        );
     }
 
     protected function assertOwnerAccountProjected(string $email): void
@@ -682,79 +724,37 @@ class RegisterOwnerTest extends AuthTestCase
         ]);
     }
 
-    protected function assertOwnerEnrolledWithEmergencyContact(string $ownerEmail): void
+    protected function assertRegistrationAudited(TestResponse $response, User $owner): void
     {
-        $owner = User::query()->where('email', $ownerEmail)->sole();
+        $requestId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($requestId);
         $company = Company::query()->where('owner_id', $owner->getKey())->sole();
-        $ownerRole = Role::findByCode('owner');
-
-        $this->assertNotNull($ownerRole);
-        $companyUser = CompanyUser::query()
-            ->where('user_id', $owner->getKey())
-            ->where('company_id', $company->getKey())
-            ->where('role_id', $ownerRole->getKey())
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $owner->getKey())
+            ->where('event_class', UserSignedUpAsOwner::class)
             ->sole();
-        $this->assertSame(
-            ['Kamala Perera', 'kamala@contoso.lk', '+94771234567', 'spouse'],
-            [$companyUser->emergency_contact_name, $companyUser->emergency_contact_email, $companyUser->emergency_contact_phone, $companyUser->emergency_contact_relationship],
-        );
-    }
+        $auditEntry = AuditEntry::query()->where('action', AuditAction::UserRegistered)->sole();
 
-    protected function givenAnExistingOwnerAccount(): void
-    {
-        User::factory()->withEmail(self::EXISTING_EMAIL)->create();
-        Company::factory()->registeredAs(self::EXISTING_BR, self::EXISTING_EPF)->create();
-    }
-
-    protected function assertConflict(TestResponse $response, string $expectedCode, string $expectedMessage): void
-    {
-        $response->assertConflict();
-        $response->assertJsonPath('error_code', $expectedCode);
-        $response->assertJsonPath('message', $expectedMessage);
-        $response->assertJsonPath('errors', []);
-        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
-        $this->assertNotEmpty($response->json('correlation_id'));
-    }
-
-    protected function assertNoNewAccounts(int $usersBefore, int $companiesBefore): void
-    {
-        $this->assertSame($usersBefore, User::query()->count(), 'No user may be created on a conflict.');
-        $this->assertSame($companiesBefore, Company::query()->count(), 'No company may be created on a conflict.');
-        $this->assertDatabaseCount('stored_events', 0);
-        $this->assertNothingAudited();
-    }
-
-    protected function assertNothingCreatedOrSent(int $usersBefore, int $companiesBefore): void
-    {
-        $this->assertNoNewAccounts($usersBefore, $companiesBefore);
-        Notification::assertNothingSent();
-    }
-
-    protected function bypassUniquenessGuard(): void
-    {
-        // Replace the pre-transaction check with a no-op so the request reaches the
-        // DB UNIQUE constraint — the only honest single-process way to exercise the
-        // race backstop, where the conflict is detected by the database, not the guard.
-        $this->app->instance(RegistrationUniquenessGuard::class, new class extends RegistrationUniquenessGuard
-        {
-            public function ensureUnique(RegisterOwnerCommand $command): void {}
-        });
-    }
-
-    protected function assertRejectedAndNothingCreated(TestResponse $response, string $invalidField, string $expectedMessage): void
-    {
-        $this->assertValidationRejected($response, $invalidField, $expectedMessage);
-        $this->assertNothingPersisted();
-        Notification::assertNothingSent();
-    }
-
-    protected function assertNothingPersisted(): void
-    {
-        $this->assertDatabaseCount('users', 0);
-        $this->assertDatabaseCount('companies', 0);
-        $this->assertDatabaseCount('subscriptions', 0);
-        $this->assertDatabaseCount('company_user', 0);
-        $this->assertDatabaseCount('stored_events', 0);
-        $this->assertNothingAudited();
+        $this->assertSame([
+            'company_id' => $company->getKey(),
+            'stored_event_id' => $eloquentStoredEvent->getKey(),
+            'event_class' => 'UserSignedUpAsOwner',
+            'subject' => ['user', $owner->getKey(), $owner->name],
+            'description' => 'User registered',
+            'actor' => [$owner->getKey(), 'owner', $owner->name],
+            'origin' => [self::DEVICE_IP, self::DEVICE, $requestId],
+            'metadata' => null,
+            'severity' => 'info',
+        ], [
+            'company_id' => $auditEntry->company_id,
+            'stored_event_id' => $auditEntry->stored_event_id,
+            'event_class' => $auditEntry->event_class,
+            'subject' => [$auditEntry->subject_type->value, $auditEntry->subject_id, $auditEntry->subject_label],
+            'description' => $auditEntry->description,
+            'actor' => [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label],
+            'origin' => [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id],
+            'metadata' => $auditEntry->metadata,
+            'severity' => $auditEntry->severity,
+        ]);
     }
 }

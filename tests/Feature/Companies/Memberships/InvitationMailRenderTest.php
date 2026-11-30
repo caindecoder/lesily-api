@@ -90,6 +90,16 @@ class InvitationMailRenderTest extends MembershipsTestCase
         $this->assertRepliesRouteToPlatformSender($envelope);
     }
 
+    protected function anInvitationMail(): InvitationMail
+    {
+        return new InvitationMail(
+            companyName: 'Contoso',
+            email: 'invitee@contoso.lk',
+            plaintextToken: Str::random(40),
+            expiresAt: CarbonImmutable::now()->addDays(7),
+        );
+    }
+
     /**
      * The accept link points at the web app's invitation page and carries the
      * single-use plaintext token into the rendered body.
@@ -109,15 +119,5 @@ class InvitationMailRenderTest extends MembershipsTestCase
         $this->assertCount(1, $envelope->replyTo);
         $this->assertInstanceOf(Address::class, $envelope->replyTo[0]);
         $this->assertSame(config('mail.from.address'), $envelope->replyTo[0]->address);
-    }
-
-    protected function anInvitationMail(): InvitationMail
-    {
-        return new InvitationMail(
-            companyName: 'Contoso',
-            email: 'invitee@contoso.lk',
-            plaintextToken: Str::random(40),
-            expiresAt: CarbonImmutable::now()->addDays(7),
-        );
     }
 }

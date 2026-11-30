@@ -15,16 +15,6 @@ use Conventions\PHPStan\VariableNameRule;
  */
 class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
 {
-    protected function getRule(): Rule
-    {
-        return new VariableNameRule;
-    }
-
-    protected function getCollectors(): array
-    {
-        return array_map(fn (string $collector): Collector => new $collector, VariableNameRule::COLLECTORS);
-    }
-
     #[Test]
     public function when_a_parameter_is_not_named_after_its_type_then_it_is_flagged(): void
     {
@@ -351,9 +341,9 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         );
     }
 
-    protected function assertPasses(string ...$fixtures): void
+    protected function fixturePath(string $fixture): string
     {
-        $this->analyse(array_map($this->fixturePath(...), $fixtures), []);
+        return __DIR__.'/Fixtures/VariableNames/'.$fixture;
     }
 
     protected function message(string $declared, string $expected): string
@@ -371,16 +361,9 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         return "`{$declared}` does not say what happened — end it in At, On, Date, Deadline or Until (coding-conventions §2.26).";
     }
 
-    /**
-     * @return list<string>
-     */
-    protected function registeredCollectors(): array
+    protected function assertPasses(string ...$fixtures): void
     {
-        $neon = (string) file_get_contents(__DIR__.'/../../../phpstan.neon');
-        $this->assertStringContainsString('- '.VariableNameRule::class, $neon);
-        preg_match_all('/class: (\S+), tags: \[phpstan\.collector\]/', $neon, $matches);
-
-        return $matches[1];
+        $this->analyse(array_map($this->fixturePath(...), $fixtures), []);
     }
 
     /**
@@ -394,8 +377,25 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         return $classNames;
     }
 
-    protected function fixturePath(string $fixture): string
+    /**
+     * @return list<string>
+     */
+    protected function registeredCollectors(): array
     {
-        return __DIR__.'/Fixtures/VariableNames/'.$fixture;
+        $neon = (string) file_get_contents(__DIR__.'/../../../phpstan.neon');
+        $this->assertStringContainsString('- '.VariableNameRule::class, $neon);
+        preg_match_all('/class: (\S+), tags: \[phpstan\.collector\]/', $neon, $matches);
+
+        return $matches[1];
+    }
+
+    protected function getRule(): Rule
+    {
+        return new VariableNameRule;
+    }
+
+    protected function getCollectors(): array
+    {
+        return array_map(fn (string $collector): Collector => new $collector, VariableNameRule::COLLECTORS);
     }
 }

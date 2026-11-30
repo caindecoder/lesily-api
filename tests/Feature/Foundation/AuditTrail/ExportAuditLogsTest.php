@@ -334,25 +334,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     }
 
     #[Test]
-    #[DataProvider('provideSearchKeys')]
-    public function when_a_search_filter_is_given_then_only_matching_rows_are_exported(string $key): void
-    {
-        // Given a member's failed sign-in and another person's sign-in from elsewhere
-        $member = User::factory()->createOne();
-        $accessLogEntry = $this->aSignInAt('2026-11-10 12:00:00')->byUser($member)
-            ->ofEvent(AccessEvent::LoginFailed, AccessEventReason::WrongPassword)
-            ->fromOrigin('203.0.113.5', 'Firefox on Linux')->createOne();
-        $this->aSignInAt('2026-11-10 12:00:00')->fromOrigin('198.51.100.7', 'Edge on Windows')->createOne();
-        $search = ['user' => $member->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5'];
-
-        // When the owner exports with the one search key
-        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv', $key => $search[$key]]);
-
-        // Then only the matching row is in the file
-        $this->assertSame([$accessLogEntry->getKey()], array_column($this->csvRowsOf($response), 'id'));
-    }
-
-    #[Test]
     public function when_rows_were_inserted_out_of_order_then_they_export_newest_first(): void
     {
         // Given two sign-ins sharing a time, and a newer one inserted between them
@@ -382,21 +363,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
 
         // Then the device is written as text, not as a formula
         $this->assertSame(["'{$start}HYPERLINK(\"http://x.test\")"], array_column($this->csvRowsOf($response), 'device'));
-    }
-
-    #[Test]
-    public function when_a_date_range_is_given_then_only_its_rows_are_exported(): void
-    {
-        // Given sign-ins before, inside and after a date range
-        $this->aSignInAt('2026-10-31 23:59:59')->createOne();
-        $accessLogEntry = $this->aSignInAt('2026-11-05 12:00:00')->createOne();
-        $this->aSignInAt('2026-11-11 00:00:00')->createOne();
-
-        // When the owner exports the range
-        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv', 'within' => '2026-11-01,2026-11-10']);
-
-        // Then only the row inside the range is in the file
-        $this->assertSame([$accessLogEntry->getKey()], array_column($this->csvRowsOf($response), 'id'));
     }
 
     #[Test]
@@ -482,6 +448,98 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     }
 
     #[Test]
+    public function when_exported_as_structured_data_then_the_rows_stream_as_the_lists_rows(): void
+    {
+        // Given a member's folded failed sign-in and an admin's password change
+        $this->aSignInAt('2026-11-10 09:06:00')
+            ->ofEvent(AccessEvent::LoginFailed, AccessEventReason::WrongPassword)
+            ->foldedSince(CarbonImmutable::parse('2026-11-10 09:02:00'), 6)
+            ->createOne();
+        $this->aChangeAt('2026-11-09 16:45:00')->createOne();
+        $listed = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['per_page' => 100])->json('data');
+
+        // When the owner exports the audit logs as JSON
+        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'json']);
+
+        // Then the file holds the rows the list showed, in the list's order
+        $this->assertExportServed($response, 'json');
+        $this->assertIsArray($listed);
+        $this->assertCount(2, $listed);
+        $this->assertSame($listed, $this->exportedRowsOf($response, 'json'));
+    }
+
+    #[Test]
+    public function when_the_logs_are_exported_then_one_warning_row_records_the_format_range_and_filters(): void
+    {
+        // Given the owner of the Enterprise company (setUp)
+
+        // When the owner exports their own failed sign-ins from one address, from further back than the plan keeps, as JSON
+        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, [
+            'format' => 'json', 'within' => '2015-01-01,2026-11-14',
+            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
+        ]);
+
+        // Then one warning row records the export: the company, the range exported and the filters used
+        $response->assertOk();
+        $this->assertExportRecorded([
+            'format' => 'json', 'from' => '2019-11-15', 'until' => '2026-11-14',
+            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
+        ]);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    #[Test]
+    public function when_the_logs_are_exported_then_the_export_shows_in_the_audit_logs(): void
+    {
+        // Given the owner exported the audit logs
+        $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv']);
+
+        // When the owner searches the audit logs for exports
+        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['event' => 'audit_logs_exported']);
+
+        // Then the export is listed under the owner's name
+        $response->assertOk();
+        $this->assertSame([['event' => 'audit_logs_exported', 'user_id' => $this->owner->getKey()]], array_map(
+            fn (array $row): array => ['event' => $row['event'], 'user_id' => $row['user_id']],
+            $response->json('data'),
+        ));
+    }
+
+    #[Test]
+    #[DataProvider('provideSearchKeys')]
+    public function when_a_search_filter_is_given_then_only_matching_rows_are_exported(string $key): void
+    {
+        // Given a member's failed sign-in and another person's sign-in from elsewhere
+        $member = User::factory()->createOne();
+        $accessLogEntry = $this->aSignInAt('2026-11-10 12:00:00')->byUser($member)
+            ->ofEvent(AccessEvent::LoginFailed, AccessEventReason::WrongPassword)
+            ->fromOrigin('203.0.113.5', 'Firefox on Linux')->createOne();
+        $this->aSignInAt('2026-11-10 12:00:00')->fromOrigin('198.51.100.7', 'Edge on Windows')->createOne();
+        $search = ['user' => $member->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5'];
+
+        // When the owner exports with the one search key
+        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv', $key => $search[$key]]);
+
+        // Then only the matching row is in the file
+        $this->assertSame([$accessLogEntry->getKey()], array_column($this->csvRowsOf($response), 'id'));
+    }
+
+    #[Test]
+    public function when_a_date_range_is_given_then_only_its_rows_are_exported(): void
+    {
+        // Given sign-ins before, inside and after a date range
+        $this->aSignInAt('2026-10-31 23:59:59')->createOne();
+        $accessLogEntry = $this->aSignInAt('2026-11-05 12:00:00')->createOne();
+        $this->aSignInAt('2026-11-11 00:00:00')->createOne();
+
+        // When the owner exports the range
+        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv', 'within' => '2026-11-01,2026-11-10']);
+
+        // Then only the row inside the range is in the file
+        $this->assertSame([$accessLogEntry->getKey()], array_column($this->csvRowsOf($response), 'id'));
+    }
+
+    #[Test]
     #[DataProvider('provideExportingRoles')]
     public function when_an_admin_or_auditor_exports_then_it_is_served(string $roleCode): void
     {
@@ -542,47 +600,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     }
 
     #[Test]
-    public function when_exported_as_structured_data_then_the_rows_stream_as_the_lists_rows(): void
-    {
-        // Given a member's folded failed sign-in and an admin's password change
-        $this->aSignInAt('2026-11-10 09:06:00')
-            ->ofEvent(AccessEvent::LoginFailed, AccessEventReason::WrongPassword)
-            ->foldedSince(CarbonImmutable::parse('2026-11-10 09:02:00'), 6)
-            ->createOne();
-        $this->aChangeAt('2026-11-09 16:45:00')->createOne();
-        $listed = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['per_page' => 100])->json('data');
-
-        // When the owner exports the audit logs as JSON
-        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'json']);
-
-        // Then the file holds the rows the list showed, in the list's order
-        $this->assertExportServed($response, 'json');
-        $this->assertIsArray($listed);
-        $this->assertCount(2, $listed);
-        $this->assertSame($listed, $this->exportedRowsOf($response, 'json'));
-    }
-
-    #[Test]
-    public function when_the_logs_are_exported_then_one_warning_row_records_the_format_range_and_filters(): void
-    {
-        // Given the owner of the Enterprise company (setUp)
-
-        // When the owner exports their own failed sign-ins from one address, from further back than the plan keeps, as JSON
-        $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, [
-            'format' => 'json', 'within' => '2015-01-01,2026-11-14',
-            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
-        ]);
-
-        // Then one warning row records the export: the company, the range exported and the filters used
-        $response->assertOk();
-        $this->assertExportRecorded([
-            'format' => 'json', 'from' => '2019-11-15', 'until' => '2026-11-14',
-            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
-        ]);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-    }
-
-    #[Test]
     public function when_the_whole_log_is_exported_then_the_row_records_the_horizon_to_today_and_no_filters(): void
     {
         // Given the owner of the Enterprise company (setUp)
@@ -596,21 +613,16 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
-    #[Test]
-    public function when_the_logs_are_exported_then_the_export_shows_in_the_audit_logs(): void
+    /**
+     * @param  array<string, mixed>  $query
+     */
+    protected function exportAuditLogs(?User $actor, Company $company, array $query): TestResponse
     {
-        // Given the owner exported the audit logs
-        $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv']);
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
 
-        // When the owner searches the audit logs for exports
-        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['event' => 'audit_logs_exported']);
-
-        // Then the export is listed under the owner's name
-        $response->assertOk();
-        $this->assertSame([['event' => 'audit_logs_exported', 'user_id' => $this->owner->getKey()]], array_map(
-            fn (array $row): array => ['event' => $row['event'], 'user_id' => $row['user_id']],
-            $response->json('data'),
-        ));
+        return $this->getJson('/api/v1/audit-logs/export?'.http_build_query($query), ['X-Company-Context' => $company->getKey()]);
     }
 
     /**
@@ -636,6 +648,13 @@ class ExportAuditLogsTest extends AuditTrailTestCase
             'pro' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Pro)],
             'an expired trial' => [fn (CompanyFactory $companyFactory) => $companyFactory->trialExpired()],
         ];
+    }
+
+    protected function assertExportUnavailable(TestResponse $response): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::FeatureNotAvailable);
+        $response->assertJsonPath('upgrade_to', 'Enterprise');
+        $response->assertJsonPath('upgrade_url', '/settings/billing/upgrade');
     }
 
     /**
@@ -677,6 +696,18 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         ];
     }
 
+    protected function exhaustTheHourlyExports(User $actor, Company $company): void
+    {
+        $this->exportRepeatedly($actor, $company, 10);
+    }
+
+    protected function exportRepeatedly(User $actor, Company $company, int $times): void
+    {
+        for ($export = 0; $export < $times; $export++) {
+            $this->exportAuditLogs($actor, $company, ['format' => 'csv']);
+        }
+    }
+
     /**
      * @return array<string, array{Closure(self): array{User, Company}}>
      */
@@ -685,6 +716,70 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         return [
             'another member of the company' => [fn (self $exportAuditLogsTest) => [$exportAuditLogsTest->memberWithRole('admin'), $exportAuditLogsTest->contosoCompany]],
             'the same owner in another company' => [fn (self $exportAuditLogsTest) => $exportAuditLogsTest->theOwnerInAnotherEnterprise()],
+        ];
+    }
+
+    protected function aSignInAt(string $seenAt): AccessLogEntryFactory
+    {
+        return AccessLogEntry::factory()
+            ->forCompany($this->contosoCompany)
+            ->byUser(User::factory()->createOne())
+            ->seenAt(CarbonImmutable::parse($seenAt));
+    }
+
+    /**
+     * The CSV's lines after its header, each keyed by the header's names.
+     *
+     * @return list<array<string, ?string>>
+     */
+    protected function csvRowsOf(TestResponse $response): array
+    {
+        $content = $response->streamedContent();
+        $this->assertNotEmpty($content);
+        $lines = array_map(str_getcsv(...), explode("\n", rtrim($content, "\n")));
+        $header = array_shift($lines);
+
+        $this->assertSame(self::CSV_HEADER, $header);
+
+        return array_map(fn (array $line): array => array_combine(self::CSV_HEADER, $line), $lines);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFormats(): array
+    {
+        return [
+            'csv' => ['csv'],
+            'json' => ['json'],
+        ];
+    }
+
+    /**
+     * The exported rows, each keyed by its field names; a CSV's empty cell reads as null.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function exportedRowsOf(TestResponse $response, string $format): array
+    {
+        if ($format === 'json') {
+            return json_decode((string) $response->streamedContent(), associative: true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return array_map(
+            fn (array $row): array => array_map(fn (?string $cell): ?string => $cell === '' ? null : $cell, $row),
+            $this->csvRowsOf($response),
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideEmptyFiles(): array
+    {
+        return [
+            'csv: the header only' => ['csv', "id,kind,time,first_seen_at,occurrences,user_id,user_name,event,event_words,outcome,outcome_words,ip_address,device\n"],
+            'json: an empty list' => ['json', '[]'],
         ];
     }
 
@@ -704,85 +799,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function provideFormats(): array
-    {
-        return [
-            'csv' => ['csv'],
-            'json' => ['json'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideEmptyFiles(): array
-    {
-        return [
-            'csv: the header only' => ['csv', "id,kind,time,first_seen_at,occurrences,user_id,user_name,event,event_words,outcome,outcome_words,ip_address,device\n"],
-            'json: an empty list' => ['json', '[]'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideSearchKeys(): array
-    {
-        return [
-            'by user' => ['user'],
-            'by event' => ['event'],
-            'by ip' => ['ip'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{int, int}>
-     */
-    public static function provideRowCountsAroundAPage(): array
-    {
-        return [
-            'one fewer than a page, read once' => [999, 1],
-            'a full page, read again to find the end' => [1000, 2],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideExportingRoles(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $query
-     */
-    protected function exportAuditLogs(?User $actor, Company $company, array $query): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson('/api/v1/audit-logs/export?'.http_build_query($query), ['X-Company-Context' => $company->getKey()]);
-    }
-
-    /**
-     * @return array{User, Company}
-     */
-    protected function theOwnerInAnotherEnterprise(): array
-    {
-        $company = Company::factory()->onPlan(BillingPlan::Enterprise)->createOne();
-        $this->attachMember($company, $this->owner, Role::query()->where('code', 'owner')->sole());
-
-        return [$this->owner, $company];
-    }
-
-    /**
      * Once the export's first page has been read, the row is seen again after the export began,
      * as the access log folds a repeated refusal.
      */
@@ -798,6 +814,26 @@ class ExportAuditLogsTest extends AuditTrailTestCase
             $folded = true;
             DB::table('access_log')->where('id', $accessLogEntry->getKey())->update(['last_seen_at' => '2026-11-15 14:31:00']);
         });
+    }
+
+    protected function aChangeAt(string $recordedAt): AuditEntryFactory
+    {
+        return AuditEntry::factory()
+            ->forCompany($this->contosoCompany)
+            ->byMember(User::factory()->createOne(), 'admin')
+            ->ofAction(AuditAction::PasswordChanged, AuditSubjectType::User)
+            ->recordedAt(CarbonImmutable::parse($recordedAt));
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function provideRowCountsAroundAPage(): array
+    {
+        return [
+            'one fewer than a page, read once' => [999, 1],
+            'a full page, read again to find the end' => [1000, 2],
+        ];
     }
 
     /**
@@ -830,26 +866,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         return $pageReadCollection;
     }
 
-    protected function exhaustTheHourlyExports(User $actor, Company $company): void
-    {
-        $this->exportRepeatedly($actor, $company, 10);
-    }
-
-    protected function exportRepeatedly(User $actor, Company $company, int $times): void
-    {
-        for ($export = 0; $export < $times; $export++) {
-            $this->exportAuditLogs($actor, $company, ['format' => 'csv']);
-        }
-    }
-
-    protected function aSignInAt(string $seenAt): AccessLogEntryFactory
-    {
-        return AccessLogEntry::factory()
-            ->forCompany($this->contosoCompany)
-            ->byUser(User::factory()->createOne())
-            ->seenAt(CarbonImmutable::parse($seenAt));
-    }
-
     /**
      * $count sign-ins by one member at the same moment, written in one insert.
      */
@@ -863,49 +879,6 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         });
 
         AccessLogEntry::query()->insert($rowCollection->all());
-    }
-
-    protected function aChangeAt(string $recordedAt): AuditEntryFactory
-    {
-        return AuditEntry::factory()
-            ->forCompany($this->contosoCompany)
-            ->byMember(User::factory()->createOne(), 'admin')
-            ->ofAction(AuditAction::PasswordChanged, AuditSubjectType::User)
-            ->recordedAt(CarbonImmutable::parse($recordedAt));
-    }
-
-    /**
-     * The exported rows, each keyed by its field names; a CSV's empty cell reads as null.
-     *
-     * @return list<array<string, mixed>>
-     */
-    protected function exportedRowsOf(TestResponse $response, string $format): array
-    {
-        if ($format === 'json') {
-            return json_decode((string) $response->streamedContent(), associative: true, flags: JSON_THROW_ON_ERROR);
-        }
-
-        return array_map(
-            fn (array $row): array => array_map(fn (?string $cell): ?string => $cell === '' ? null : $cell, $row),
-            $this->csvRowsOf($response),
-        );
-    }
-
-    /**
-     * The CSV's lines after its header, each keyed by the header's names.
-     *
-     * @return list<array<string, ?string>>
-     */
-    protected function csvRowsOf(TestResponse $response): array
-    {
-        $content = $response->streamedContent();
-        $this->assertNotEmpty($content);
-        $lines = array_map(str_getcsv(...), explode("\n", rtrim($content, "\n")));
-        $header = array_shift($lines);
-
-        $this->assertSame(self::CSV_HEADER, $header);
-
-        return array_map(fn (array $line): array => array_combine(self::CSV_HEADER, $line), $lines);
     }
 
     protected function assertExportServed(TestResponse $response, string $format): void
@@ -937,10 +910,37 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         $this->assertSame($metadata, $stored);
     }
 
-    protected function assertExportUnavailable(TestResponse $response): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideSearchKeys(): array
     {
-        $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::FeatureNotAvailable);
-        $response->assertJsonPath('upgrade_to', 'Enterprise');
-        $response->assertJsonPath('upgrade_url', '/settings/billing/upgrade');
+        return [
+            'by user' => ['user'],
+            'by event' => ['event'],
+            'by ip' => ['ip'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideExportingRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'auditor' => ['auditor'],
+        ];
+    }
+
+    /**
+     * @return array{User, Company}
+     */
+    protected function theOwnerInAnotherEnterprise(): array
+    {
+        $company = Company::factory()->onPlan(BillingPlan::Enterprise)->createOne();
+        $this->attachMember($company, $this->owner, Role::query()->where('code', 'owner')->sole());
+
+        return [$this->owner, $company];
     }
 }

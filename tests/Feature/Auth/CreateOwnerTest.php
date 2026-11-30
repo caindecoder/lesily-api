@@ -88,6 +88,11 @@ class CreateOwnerTest extends AuthTestCase
         $this->assertOwnerProjectedHonouringModelContract($owner);
     }
 
+    protected function buildRegisterOwnerCommand(): RegisterOwnerCommand
+    {
+        return RegisterOwnerCommand::validateAndCreate($this->validRegistrationPayload());
+    }
+
     protected function assertGenesisEventRecordsTheOwner(EloquentStoredEvent $eloquentStoredEvent, RegisterOwnerCommand $registerOwnerCommand): void
     {
         $this->assertSame($this->userId, $eloquentStoredEvent->event_properties['userId']);
@@ -117,10 +122,5 @@ class CreateOwnerTest extends AuthTestCase
         // Unverified until the signed link is clicked (UC-1-001 alt-6a); the
         // email_verified_at Carbon-cast pin lives at EmailVerificationTest:80.
         $this->assertNull($owner->email_verified_at);
-    }
-
-    protected function buildRegisterOwnerCommand(): RegisterOwnerCommand
-    {
-        return RegisterOwnerCommand::validateAndCreate($this->validRegistrationPayload());
     }
 }

@@ -21,6 +21,32 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 class ExpireDsarDownloadsTest extends DsarTestCase
 {
     #[Test]
+    public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_expires(): void
+    {
+        // Given a ready export whose download window has closed
+        $dsarRequest = $this->aClosedWindowExport();
+
+        // When the scan is run with a --date that is not a date
+        $this->runExpireLinks('not-a-date')->expectsOutputToContain('The --date option must be a date, such as 2026-10-08.')->assertFailed();
+
+        // Then nothing is expired
+        $this->assertNotExpired($dsarRequest);
+    }
+
+    #[Test]
+    public function when_the_date_is_in_the_future_then_the_scan_is_refused_and_nothing_expires(): void
+    {
+        // Given a ready export whose download window has closed
+        $dsarRequest = $this->aClosedWindowExport();
+
+        // When the scan is run with a --date later than now
+        $this->runExpireLinks(now()->addDay()->toDateString())->expectsOutputToContain('The --date option cannot be later than now.')->assertFailed();
+
+        // Then nothing is expired
+        $this->assertNotExpired($dsarRequest);
+    }
+
+    #[Test]
     public function when_no_download_window_has_closed_then_nothing_is_expired(): void
     {
         // Given a ready export whose download window is still open
@@ -69,32 +95,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
     }
 
     #[Test]
-    public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_expires(): void
-    {
-        // Given a ready export whose download window has closed
-        $dsarRequest = $this->aClosedWindowExport();
-
-        // When the scan is run with a --date that is not a date
-        $this->runExpireLinks('not-a-date')->expectsOutputToContain('The --date option must be a date, such as 2026-10-08.')->assertFailed();
-
-        // Then nothing is expired
-        $this->assertNotExpired($dsarRequest);
-    }
-
-    #[Test]
-    public function when_the_date_is_in_the_future_then_the_scan_is_refused_and_nothing_expires(): void
-    {
-        // Given a ready export whose download window has closed
-        $dsarRequest = $this->aClosedWindowExport();
-
-        // When the scan is run with a --date later than now
-        $this->runExpireLinks(now()->addDay()->toDateString())->expectsOutputToContain('The --date option cannot be later than now.')->assertFailed();
-
-        // Then nothing is expired
-        $this->assertNotExpired($dsarRequest);
-    }
-
-    #[Test]
     #[DataProvider('provideFailingPositions')]
     public function when_one_expiry_fails_then_it_is_reported_and_the_others_still_expire(int $failingPosition): void
     {
@@ -112,17 +112,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         $this->assertExpiryFailureReported($failingDsarRequest, $inducedRuntimeException);
         $this->assertNotExpired($failingDsarRequest);
         $this->assertDownloadExpired($otherDsarRequest, now());
-    }
-
-    /**
-     * @return array<string, array{int}>
-     */
-    public static function provideFailingPositions(): array
-    {
-        return [
-            'the first one fails' => [0],
-            'the last one fails' => [1],
-        ];
     }
 
     // The aggregate's own no-op arms (SM-1-06): the scan never selects these
@@ -143,20 +132,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         $this->assertSame($expiredAt, $dsarRequest->fresh()?->download_expired_at?->toISOString());
     }
 
-    /**
-     * @return array<string, array{string, int}>
-     */
-    public static function provideRequestsThatCannotExpire(): array
-    {
-        return [
-            'still being prepared' => ['in progress', 0],
-            'withdrawn' => ['withdrawn', 0],
-            'rejected' => ['rejected', 0],
-            'window still open' => ['window still open', 0],
-            'already expired' => ['already expired', 1],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideRequestStates')]
     public function when_the_scan_selects_then_only_a_closed_window_not_yet_expired_is_picked(string $state, bool $picked): void
@@ -169,20 +144,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
 
         // Then only a closed download window whose expiry is not yet recorded is picked
         $this->assertSame($picked ? [$dsarRequest->getKey()] : [], $selected);
-    }
-
-    /**
-     * @return array<string, array{string, bool}>
-     */
-    public static function provideRequestStates(): array
-    {
-        return [
-            'still being prepared' => ['in progress', false],
-            'withdrawn' => ['withdrawn', false],
-            'window still open' => ['window still open', false],
-            'already expired' => ['already expired', false],
-            'window closed, not yet expired' => ['window closed, not yet expired', true],
-        ];
     }
 
     #[Test]
@@ -200,17 +161,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         $expires ? $this->assertDownloadExpired($dsarRequest, now()) : $this->assertNotExpired($dsarRequest);
     }
 
-    /**
-     * @return array<string, array{int, bool}>
-     */
-    public static function provideWindowEdges(): array
-    {
-        return [
-            'one second before it closes' => [-1, false],
-            'exactly as it closes' => [0, true],
-        ];
-    }
-
     #[Test]
     public function when_a_missed_night_is_replayed_then_the_expiry_is_stamped_with_its_date(): void
     {
@@ -223,6 +173,21 @@ class ExpireDsarDownloadsTest extends DsarTestCase
 
         // Then the expiry is stamped with the replayed night, not the moment of the replay
         $this->assertDownloadExpired($dsarRequest, CarbonImmutable::parse('2026-10-09 00:00:00'));
+    }
+
+    #[Test]
+    public function when_an_export_file_is_queued_for_deletion_then_the_worker_gets_three_tries(): void
+    {
+        // Given a closed-window export expired by the daily scan
+        $dsarRequest = $this->aClosedWindowExport();
+        $this->runExpireLinks()->assertSuccessful();
+
+        // When its expiry handler runs
+        $this->runQueuedHandlersFor(DsarDownloadExpired::class);
+
+        // Then the queued deletion names its file and gives the worker three tries, one minute then five apart
+        Queue::assertPushed(DeleteDsarExportFileJob::class, fn (DeleteDsarExportFileJob $deleteDsarExportFileJob): bool => [$deleteDsarExportFileJob->filePath, $deleteDsarExportFileJob->tries, $deleteDsarExportFileJob->backoff]
+            === [$this->exportPathOf($dsarRequest), 3, [60, 300]]);
     }
 
     #[Test]
@@ -257,21 +222,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
     }
 
     #[Test]
-    public function when_an_export_file_is_queued_for_deletion_then_the_worker_gets_three_tries(): void
-    {
-        // Given a closed-window export expired by the daily scan
-        $dsarRequest = $this->aClosedWindowExport();
-        $this->runExpireLinks()->assertSuccessful();
-
-        // When its expiry handler runs
-        $this->runQueuedHandlersFor(DsarDownloadExpired::class);
-
-        // Then the queued deletion names its file and gives the worker three tries, one minute then five apart
-        Queue::assertPushed(DeleteDsarExportFileJob::class, fn (DeleteDsarExportFileJob $deleteDsarExportFileJob): bool => [$deleteDsarExportFileJob->filePath, $deleteDsarExportFileJob->tries, $deleteDsarExportFileJob->backoff]
-            === [$this->exportPathOf($dsarRequest), 3, [60, 300]]);
-    }
-
-    #[Test]
     public function when_several_download_windows_have_closed_then_one_run_expires_them_all(): void
     {
         // Given two members' exports whose download windows have closed
@@ -285,56 +235,6 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         // Then both downloads are expired
         $this->assertDownloadExpired($firstDsarRequest, now());
         $this->assertDownloadExpired($secondDsarRequest, now());
-    }
-
-    /**
-     * $this->member's request in $state, the clock moved past where a
-     * fulfilled export's window would close — except for the export whose
-     * window is still open; an already-expired one a second after its expiry.
-     */
-    protected function aRequestInState(string $state): DsarRequestRecord
-    {
-        $dsarRequest = match ($state) {
-            'in progress' => $this->aSubmittedRequest($this->company, $this->member),
-            'withdrawn', 'rejected' => $this->aClosedRequest($this->company, $this->member, $state),
-            'window still open' => $this->anExportFor($this->member),
-            'window closed, not yet expired', 'already expired' => $this->aClosedWindowExport(),
-            default => throw new InvalidArgumentException("Unknown state: {$state}"),
-        };
-
-        if ($state === 'already expired') {
-            $this->runExpireLinks()->assertSuccessful();
-            $this->travel(1)->second();
-        } elseif (in_array($state, ['in progress', 'withdrawn', 'rejected'], true)) {
-            $this->travel(8)->days();
-        }
-
-        return $dsarRequest;
-    }
-
-    /**
-     * The scan reported $dsarRequest's failed expiry by its id, keeping $inducedRuntimeException.
-     */
-    protected function assertExpiryFailureReported(DsarRequestRecord $dsarRequest, RuntimeException $inducedRuntimeException): void
-    {
-        Exceptions::assertReported(fn (RuntimeException $reportedRuntimeException): bool => $reportedRuntimeException->getMessage() === "DSAR download expiry failed for request {$dsarRequest->getKey()}."
-            && $reportedRuntimeException->getPrevious() === $inducedRuntimeException);
-    }
-
-    /**
-     * Asks $dsarRequest's aggregate to expire its download now, outside the scan.
-     */
-    protected function expireDirectly(DsarRequestRecord $dsarRequest): void
-    {
-        DsarRequest::retrieve($dsarRequest->getKey())->expireDownload(CarbonImmutable::now())->persist();
-    }
-
-    /**
-     * $subject's ready export in this company — its window opens now.
-     */
-    protected function anExportFor(User $subject): DsarRequestRecord
-    {
-        return $this->aReadyExportFor($this->company, $subject);
     }
 
     /**
@@ -366,5 +266,105 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         $this->assertNull($dsarRequest->fresh()?->download_expired_at);
         $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $dsarRequest->getKey())->where('event_class', DsarDownloadExpired::class)->count());
         Storage::disk('dsar')->assertExists($this->exportPathOf($dsarRequest));
+    }
+
+    /**
+     * Asks $dsarRequest's aggregate to expire its download now, outside the scan.
+     */
+    protected function expireDirectly(DsarRequestRecord $dsarRequest): void
+    {
+        DsarRequest::retrieve($dsarRequest->getKey())->expireDownload(CarbonImmutable::now())->persist();
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function provideFailingPositions(): array
+    {
+        return [
+            'the first one fails' => [0],
+            'the last one fails' => [1],
+        ];
+    }
+
+    /**
+     * $subject's ready export in this company — its window opens now.
+     */
+    protected function anExportFor(User $subject): DsarRequestRecord
+    {
+        return $this->aReadyExportFor($this->company, $subject);
+    }
+
+    /**
+     * The scan reported $dsarRequest's failed expiry by its id, keeping $inducedRuntimeException.
+     */
+    protected function assertExpiryFailureReported(DsarRequestRecord $dsarRequest, RuntimeException $inducedRuntimeException): void
+    {
+        Exceptions::assertReported(fn (RuntimeException $reportedRuntimeException): bool => $reportedRuntimeException->getMessage() === "DSAR download expiry failed for request {$dsarRequest->getKey()}."
+            && $reportedRuntimeException->getPrevious() === $inducedRuntimeException);
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function provideRequestsThatCannotExpire(): array
+    {
+        return [
+            'still being prepared' => ['in progress', 0],
+            'withdrawn' => ['withdrawn', 0],
+            'rejected' => ['rejected', 0],
+            'window still open' => ['window still open', 0],
+            'already expired' => ['already expired', 1],
+        ];
+    }
+
+    /**
+     * $this->member's request in $state, the clock moved past where a
+     * fulfilled export's window would close — except for the export whose
+     * window is still open; an already-expired one a second after its expiry.
+     */
+    protected function aRequestInState(string $state): DsarRequestRecord
+    {
+        $dsarRequest = match ($state) {
+            'in progress' => $this->aSubmittedRequest($this->company, $this->member),
+            'withdrawn', 'rejected' => $this->aClosedRequest($this->company, $this->member, $state),
+            'window still open' => $this->anExportFor($this->member),
+            'window closed, not yet expired', 'already expired' => $this->aClosedWindowExport(),
+            default => throw new InvalidArgumentException("Unknown state: {$state}"),
+        };
+
+        if ($state === 'already expired') {
+            $this->runExpireLinks()->assertSuccessful();
+            $this->travel(1)->second();
+        } elseif (in_array($state, ['in progress', 'withdrawn', 'rejected'], true)) {
+            $this->travel(8)->days();
+        }
+
+        return $dsarRequest;
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideRequestStates(): array
+    {
+        return [
+            'still being prepared' => ['in progress', false],
+            'withdrawn' => ['withdrawn', false],
+            'window still open' => ['window still open', false],
+            'already expired' => ['already expired', false],
+            'window closed, not yet expired' => ['window closed, not yet expired', true],
+        ];
+    }
+
+    /**
+     * @return array<string, array{int, bool}>
+     */
+    public static function provideWindowEdges(): array
+    {
+        return [
+            'one second before it closes' => [-1, false],
+            'exactly as it closes' => [0, true],
+        ];
     }
 }

@@ -103,17 +103,6 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     #[Test]
-    public function when_a_case_is_opened_then_the_companys_live_owner_is_recorded_as_its_expected_owner(): void
-    {
-        // Given company Contoso owned by its live owner
-        // When the platform admin opens a case for it
-        $response = $this->openCase($this->platformAdmin, $this->validPayload());
-
-        // Then the case records that owner as the expected owner of the handover
-        $this->assertExpectedOwnerRecorded($response, $this->company);
-    }
-
-    #[Test]
     public function when_the_incoming_owner_is_not_yet_known_then_the_case_opens_without_one(): void
     {
         // Given the incoming owner is not yet known
@@ -138,6 +127,17 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     #[Test]
+    public function when_a_case_is_opened_then_the_companys_live_owner_is_recorded_as_its_expected_owner(): void
+    {
+        // Given company Contoso owned by its live owner
+        // When the platform admin opens a case for it
+        $response = $this->openCase($this->platformAdmin, $this->validPayload());
+
+        // Then the case records that owner as the expected owner of the handover
+        $this->assertExpectedOwnerRecorded($response, $this->company);
+    }
+
+    #[Test]
     public function when_a_platform_admin_opens_a_case_for_a_company_then_the_case_is_on_the_record(): void
     {
         // Given company Contoso and its employee, a live member proposed as incoming owner
@@ -151,20 +151,6 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertCaseOpened($response, ['new_owner_user_id' => $this->member->getKey()]);
         $this->assertCaseOpenAudited($this->platformAdmin, $response);
         $this->assertCompanyUntouched($this->company, $this->member);
-    }
-
-    /**
-     * @return array<string, array{array<string, mixed>, string, string}>
-     */
-    public static function invalidCasePayloadProvider(): array
-    {
-        return [
-            'null companyId' => [['companyId' => null], 'companyId', 'The company id field is required.'],
-            'unknown companyId' => [['companyId' => '01980000-0000-7000-8000-000000000000'], 'companyId', 'The selected company id is invalid.'],
-            'empty requestedContext' => [['requestedContext' => ''], 'requestedContext', 'The requested context field is required.'],
-            'overlong requestedContext' => [['requestedContext' => str_repeat('a', 1001)], 'requestedContext', 'The requested context field must not be greater than 1000 characters.'],
-            'malformed newOwnerUserId' => [['newOwnerUserId' => 'not-a-uuid'], 'newOwnerUserId', 'The new owner user id field must be a valid UUID.'],
-        ];
     }
 
     /**
@@ -193,6 +179,42 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             'requestedContext' => 'Owner deceased; brother called support claiming next-of-kin, death certificate offered.',
             ...$overrides,
         ];
+    }
+
+    /**
+     * Nothing was opened — zero case rows and no audit row beyond the
+     * ready-made company's (the UC-1-140
+     * refusal invariant: no case without its audit evidence, no evidence
+     * without a case).
+     */
+    protected function assertNoCaseOpened(): void
+    {
+        $this->assertDatabaseCount('ownership_transfer_cases', 0);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function invalidCasePayloadProvider(): array
+    {
+        return [
+            'null companyId' => [['companyId' => null], 'companyId', 'The company id field is required.'],
+            'unknown companyId' => [['companyId' => '01980000-0000-7000-8000-000000000000'], 'companyId', 'The selected company id is invalid.'],
+            'empty requestedContext' => [['requestedContext' => ''], 'requestedContext', 'The requested context field is required.'],
+            'overlong requestedContext' => [['requestedContext' => str_repeat('a', 1001)], 'requestedContext', 'The requested context field must not be greater than 1000 characters.'],
+            'malformed newOwnerUserId' => [['newOwnerUserId' => 'not-a-uuid'], 'newOwnerUserId', 'The new owner user id field must be a valid UUID.'],
+        ];
+    }
+
+    /**
+     * The open failed safely — generic 500 §S21 envelope, no internal details
+     * (debug is off in setUp, so the production Throwable catch-all renders).
+     */
+    protected function assertOpenFailedSafely(TestResponse $response): void
+    {
+        $response->assertInternalServerError();
+        $response->assertJsonPath('error_code', 'INTERNAL_ERROR');
     }
 
     /**
@@ -311,27 +333,5 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
                 ->sole()
                 ->role_id,
         );
-    }
-
-    /**
-     * The open failed safely — generic 500 §S21 envelope, no internal details
-     * (debug is off in setUp, so the production Throwable catch-all renders).
-     */
-    protected function assertOpenFailedSafely(TestResponse $response): void
-    {
-        $response->assertInternalServerError();
-        $response->assertJsonPath('error_code', 'INTERNAL_ERROR');
-    }
-
-    /**
-     * Nothing was opened — zero case rows and no audit row beyond the
-     * ready-made company's (the UC-1-140
-     * refusal invariant: no case without its audit evidence, no evidence
-     * without a case).
-     */
-    protected function assertNoCaseOpened(): void
-    {
-        $this->assertDatabaseCount('ownership_transfer_cases', 0);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 }

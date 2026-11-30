@@ -237,46 +237,6 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_the_owner_transfers_ownership_to_an_active_teammate_then_ownership_moves_atomically(): void
-    {
-        // Given
-        Queue::fake();
-
-        // When
-        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $this->member->getKey()]);
-
-        // Then
-        $response->assertOk();
-        $this->assertSame([
-            'company_id' => $this->company->getKey(),
-            'owner' => ['id' => $this->member->getKey(), 'name' => $this->member->name, 'email' => $this->member->email],
-        ], $response->json('data'));
-        $this->assertOwnershipMoved($this->company, $this->owner, $this->member);
-        $this->assertTransferRecorded($this->company, $this->owner, $this->member);
-        $this->runQueuedHandlersFor(CompanyOwnershipTransferred::class);
-        $this->assertOnlyNewOwnerNotified($this->company, $this->member, $this->owner);
-    }
-
-    #[Test]
-    public function when_the_owner_transfers_ownership_then_both_role_changes_are_audited(): void
-    {
-        // Given Olive, the owner, an HR officer to hand over to, and a known device
-        [$newOwner] = $this->aMembership($this->company, 'hr_officer');
-        Queue::fake();
-        $this->fromADevice();
-
-        // When Olive transfers ownership to the HR officer
-        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $newOwner->getKey()]);
-
-        // Then both role moves are audited — Olive owner to admin, the HR officer to owner — by Olive as owner
-        $response->assertOk();
-        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $this->owner), 'owner');
-        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $newOwner), 'hr_officer');
-        $this->assertSame(2, AuditEntry::query()->where('action', AuditAction::RoleChanged)->count());
-        $this->assertEveryRowActedBy(AuditAction::RoleChanged, $this->owner, 'owner');
-    }
-
-    #[Test]
     public function when_the_outgoing_owner_owns_other_companies_then_those_are_untouched(): void
     {
         // Given Contoso's owner also owns Acme
@@ -331,6 +291,46 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->assertReactorDeferred(CompanyOwnershipTransferred::class, SystemNotification::class);
     }
 
+    #[Test]
+    public function when_the_owner_transfers_ownership_to_an_active_teammate_then_ownership_moves_atomically(): void
+    {
+        // Given
+        Queue::fake();
+
+        // When
+        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $this->member->getKey()]);
+
+        // Then
+        $response->assertOk();
+        $this->assertSame([
+            'company_id' => $this->company->getKey(),
+            'owner' => ['id' => $this->member->getKey(), 'name' => $this->member->name, 'email' => $this->member->email],
+        ], $response->json('data'));
+        $this->assertOwnershipMoved($this->company, $this->owner, $this->member);
+        $this->assertTransferRecorded($this->company, $this->owner, $this->member);
+        $this->runQueuedHandlersFor(CompanyOwnershipTransferred::class);
+        $this->assertOnlyNewOwnerNotified($this->company, $this->member, $this->owner);
+    }
+
+    #[Test]
+    public function when_the_owner_transfers_ownership_then_both_role_changes_are_audited(): void
+    {
+        // Given Olive, the owner, an HR officer to hand over to, and a known device
+        [$newOwner] = $this->aMembership($this->company, 'hr_officer');
+        Queue::fake();
+        $this->fromADevice();
+
+        // When Olive transfers ownership to the HR officer
+        $response = $this->transferOwnership($this->owner, $this->company, ['newOwnerUserId' => $newOwner->getKey()]);
+
+        // Then both role moves are audited — Olive owner to admin, the HR officer to owner — by Olive as owner
+        $response->assertOk();
+        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $this->owner), 'owner');
+        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $newOwner), 'hr_officer');
+        $this->assertSame(2, AuditEntry::query()->where('action', AuditAction::RoleChanged)->count());
+        $this->assertEveryRowActedBy(AuditAction::RoleChanged, $this->owner, 'owner');
+    }
+
     /**
      * Transfer $company's ownership as $actor. Param route — the URL is
      * authoritative (R8), no X-Company-Context header.
@@ -355,6 +355,17 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
             ->where('event_class', CompanyOwnershipTransferred::class)
             ->where('aggregate_uuid', $company->getKey())
             ->count());
+    }
+
+    /**
+     * The membership pivot for ($company, $user), soft-delete state included.
+     */
+    protected function pivotOf(Company $company, User $user): CompanyUser
+    {
+        return CompanyUser::withTrashed()
+            ->where('company_id', $company->getKey())
+            ->where('user_id', $user->getKey())
+            ->sole();
     }
 
     /**
@@ -408,17 +419,6 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->assertSame($expectedUserIdOrder, $lockedUserIds, 'The pivot rows must be locked in ascending user-id order.');
         $this->assertNotNull($firstWriteIndex, 'Expected an in-transaction write to follow the locks.');
         $this->assertGreaterThan(max($companiesLockIndex, $pivotLocks[1]['index']), $firstWriteIndex, 'Writes must follow all three locks.');
-    }
-
-    /**
-     * The membership pivot for ($company, $user), soft-delete state included.
-     */
-    protected function pivotOf(Company $company, User $user): CompanyUser
-    {
-        return CompanyUser::withTrashed()
-            ->where('company_id', $company->getKey())
-            ->where('user_id', $user->getKey())
-            ->sole();
     }
 
     /**

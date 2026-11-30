@@ -237,21 +237,6 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
         $this->assertLessThan(15, $queryCount);
     }
 
-    #[Test]
-    public function when_notices_are_listed_then_the_newest_notice_comes_first(): void
-    {
-        // Given three notices to company A, created in an order unlike the order they were sent, and A's owner
-        $middleBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-06 09:00:00'));
-        $newestBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-07 09:00:00'));
-        $oldestBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-05 09:00:00'));
-
-        // When the owner lists company A's breach notices
-        $response = $this->listNotices($this->owner, $this->contosoCompany);
-
-        // Then the notices come newest first
-        $this->assertNoticesListed($response, [$newestBreachIncidentCompany->breach_incident_id, $middleBreachIncidentCompany->breach_incident_id, $oldestBreachIncidentCompany->breach_incident_id]);
-    }
-
     /**
      * @param  array{filing_status: string, filing_requested_at: ?string, filed_at: ?string}  $expectedFiling
      */
@@ -301,6 +286,21 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_notices_are_listed_then_the_newest_notice_comes_first(): void
+    {
+        // Given three notices to company A, created in an order unlike the order they were sent, and A's owner
+        $middleBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-06 09:00:00'));
+        $newestBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-07 09:00:00'));
+        $oldestBreachIncidentCompany = $this->aNoticeFor($this->anIncident()->companiesNotified(), $this->contosoCompany, CarbonImmutable::parse('2026-05-05 09:00:00'));
+
+        // When the owner lists company A's breach notices
+        $response = $this->listNotices($this->owner, $this->contosoCompany);
+
+        // Then the notices come newest first
+        $this->assertNoticesListed($response, [$newestBreachIncidentCompany->breach_incident_id, $middleBreachIncidentCompany->breach_incident_id, $oldestBreachIncidentCompany->breach_incident_id]);
+    }
+
+    #[Test]
     public function when_the_owner_lists_then_each_notice_shows_only_the_company_own_part(): void
     {
         // Given one incident that notified company A (NICs and names, about 120 people) and company B (bank details, about 30), and A's owner
@@ -330,73 +330,6 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
             'filed_at' => null,
         ]);
         $this->assertNothingOfCompanyB($response);
-    }
-
-    /**
-     * @param  array<string, mixed>  $expected
-     */
-    protected function assertNoticeShows(TestResponse $response, array $expected): void
-    {
-        $response->assertOk();
-        $response->assertJsonCount(1, 'data');
-        $this->assertSame($expected, $response->json('data.0'));
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function sentPartOf(string $breachId): array
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('event_class', BreachCompanyNotified::class)
-            ->where('aggregate_uuid', $breachId)
-            ->sole();
-
-        return $eloquentStoredEvent->event_properties['part'];
-    }
-
-    /**
-     * @return array{0: TestResponse, 1: int}
-     */
-    protected function listNoticesCountingQueries(User $actor, Company $company): array
-    {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $response = $this->listNotices($actor, $company);
-        $queryCount = count(DB::getQueryLog());
-        DB::disableQueryLog();
-
-        return [$response, $queryCount];
-    }
-
-    protected function aPartAtFilingState(BreachFilingStatus $breachFilingStatus, User $owner): BreachIncidentCompanyFactory
-    {
-        $breachIncidentCompanyFactory = $this->aPartFor($this->anIncident()->companiesNotified()->createOne(), $this->contosoCompany);
-
-        return match ($breachFilingStatus) {
-            BreachFilingStatus::NotRequested => $breachIncidentCompanyFactory->notified(),
-            BreachFilingStatus::Requested => $breachIncidentCompanyFactory->filingRequested($owner->getKey()),
-            BreachFilingStatus::Filed => $breachIncidentCompanyFactory->filed($owner->getKey(), $this->platformAdmin->getKey()),
-        };
-    }
-
-    /**
-     * @param  array{filing_status: string, filing_requested_at: ?string, filed_at: ?string}  $expectedFiling
-     */
-    protected function assertFilingShown(TestResponse $response, array $expectedFiling, ?string $requesterId): void
-    {
-        $response->assertOk();
-        $response->assertJsonPath('data.0.filing_status', $expectedFiling['filing_status']);
-        $response->assertJsonPath('data.0.filing_requested_at', $expectedFiling['filing_requested_at']);
-        $response->assertJsonPath('data.0.filing_requested_by', $requesterId);
-        $response->assertJsonPath('data.0.filed_at', $expectedFiling['filed_at']);
-    }
-
-    protected function assertNothingOfCompanyB(TestResponse $response): void
-    {
-        $response->assertDontSee($this->otherCompany->name);
-        $response->assertDontSee('banking');
-        $response->assertJsonMissing(['estimated_count' => 30]);
     }
 
     /**
@@ -430,14 +363,15 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{BreachFilingStatus, array{filing_status: string, filing_requested_at: ?string, filed_at: ?string}}>
+     * @return array<string, array{string, string}>
      */
-    public static function provideFilingStates(): array
+    public static function provideEmptyFilterValues(): array
     {
         return [
-            'not requested' => [BreachFilingStatus::NotRequested, ['filing_status' => 'not_requested', 'filing_requested_at' => null, 'filed_at' => null]],
-            'requested' => [BreachFilingStatus::Requested, ['filing_status' => 'requested', 'filing_requested_at' => '2026-05-06T14:00:00.000000Z', 'filed_at' => null]],
-            'filed' => [BreachFilingStatus::Filed, ['filing_status' => 'filed', 'filing_requested_at' => '2026-05-06T14:00:00.000000Z', 'filed_at' => '2026-05-07T14:00:00.000000Z']],
+            'empty page' => ['page', ''],
+            'empty per_page' => ['per_page', ''],
+            'whitespace page' => ['page', ' '],
+            'whitespace per_page' => ['per_page', ' '],
         ];
     }
 
@@ -453,15 +387,81 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * @return array<string, string>
      */
-    public static function provideEmptyFilterValues(): array
+    protected function sentPartOf(string $breachId): array
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('event_class', BreachCompanyNotified::class)
+            ->where('aggregate_uuid', $breachId)
+            ->sole();
+
+        return $eloquentStoredEvent->event_properties['part'];
+    }
+
+    /**
+     * @return array{0: TestResponse, 1: int}
+     */
+    protected function listNoticesCountingQueries(User $actor, Company $company): array
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $response = $this->listNotices($actor, $company);
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return [$response, $queryCount];
+    }
+
+    /**
+     * @return array<string, array{BreachFilingStatus, array{filing_status: string, filing_requested_at: ?string, filed_at: ?string}}>
+     */
+    public static function provideFilingStates(): array
     {
         return [
-            'empty page' => ['page', ''],
-            'empty per_page' => ['per_page', ''],
-            'whitespace page' => ['page', ' '],
-            'whitespace per_page' => ['per_page', ' '],
+            'not requested' => [BreachFilingStatus::NotRequested, ['filing_status' => 'not_requested', 'filing_requested_at' => null, 'filed_at' => null]],
+            'requested' => [BreachFilingStatus::Requested, ['filing_status' => 'requested', 'filing_requested_at' => '2026-05-06T14:00:00.000000Z', 'filed_at' => null]],
+            'filed' => [BreachFilingStatus::Filed, ['filing_status' => 'filed', 'filing_requested_at' => '2026-05-06T14:00:00.000000Z', 'filed_at' => '2026-05-07T14:00:00.000000Z']],
         ];
+    }
+
+    protected function aPartAtFilingState(BreachFilingStatus $breachFilingStatus, User $owner): BreachIncidentCompanyFactory
+    {
+        $breachIncidentCompanyFactory = $this->aPartFor($this->anIncident()->companiesNotified()->createOne(), $this->contosoCompany);
+
+        return match ($breachFilingStatus) {
+            BreachFilingStatus::NotRequested => $breachIncidentCompanyFactory->notified(),
+            BreachFilingStatus::Requested => $breachIncidentCompanyFactory->filingRequested($owner->getKey()),
+            BreachFilingStatus::Filed => $breachIncidentCompanyFactory->filed($owner->getKey(), $this->platformAdmin->getKey()),
+        };
+    }
+
+    /**
+     * @param  array{filing_status: string, filing_requested_at: ?string, filed_at: ?string}  $expectedFiling
+     */
+    protected function assertFilingShown(TestResponse $response, array $expectedFiling, ?string $requesterId): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('data.0.filing_status', $expectedFiling['filing_status']);
+        $response->assertJsonPath('data.0.filing_requested_at', $expectedFiling['filing_requested_at']);
+        $response->assertJsonPath('data.0.filing_requested_by', $requesterId);
+        $response->assertJsonPath('data.0.filed_at', $expectedFiling['filed_at']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $expected
+     */
+    protected function assertNoticeShows(TestResponse $response, array $expected): void
+    {
+        $response->assertOk();
+        $response->assertJsonCount(1, 'data');
+        $this->assertSame($expected, $response->json('data.0'));
+    }
+
+    protected function assertNothingOfCompanyB(TestResponse $response): void
+    {
+        $response->assertDontSee($this->otherCompany->name);
+        $response->assertDontSee('banking');
+        $response->assertJsonMissing(['estimated_count' => 30]);
     }
 }

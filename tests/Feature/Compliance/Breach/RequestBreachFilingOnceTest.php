@@ -61,6 +61,11 @@ class RequestBreachFilingOnceTest extends BreachIncidentsTestCase
         ];
     }
 
+    protected function aRequestFor(string $breachId): RequestBreachFilingCommand
+    {
+        return RequestBreachFilingCommand::from(['breachId' => $breachId, 'company' => $this->contosoCompany]);
+    }
+
     protected function anIncidentAlreadyAskedToBeFiled(): string
     {
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
@@ -69,10 +74,5 @@ class RequestBreachFilingOnceTest extends BreachIncidentsTestCase
             ->persist();
 
         return $breachId;
-    }
-
-    protected function aRequestFor(string $breachId): RequestBreachFilingCommand
-    {
-        return RequestBreachFilingCommand::from(['breachId' => $breachId, 'company' => $this->contosoCompany]);
     }
 }

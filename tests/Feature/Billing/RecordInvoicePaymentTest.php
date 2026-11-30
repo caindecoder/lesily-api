@@ -130,6 +130,33 @@ class RecordInvoicePaymentTest extends BillingTestCase
     }
 
     #[Test]
+    public function when_a_failed_invoice_payment_succeeds_then_the_invoice_recovers_to_paid(): void
+    {
+        // Given an invoice whose first payment attempt failed
+        $subscription = $this->subscriptionOf($this->company);
+        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
+
+        // When a retry payment webhook succeeds
+        Invoice::retrieve($invoice->getKey())
+            ->recordPaymentSucceeded($this->recordPaymentSucceededCommand($invoice, [
+                'payHereEventId' => 'evt_t4_recovery',
+                'payHereTransactionId' => 'txn_t4_recovery',
+            ]))
+            ->persist();
+
+        // Then the paid event records the recovery and the row keeps its failure history
+        $this->assertInvoiceEventRecorded(InvoicePaid::class, $invoice->getKey(), [
+            'payHereEventId' => 'evt_t4_recovery',
+            'source' => 'retry-recovery',
+        ]);
+        $this->assertInvoiceRowState($invoice->getKey(), [
+            'status' => 'paid',
+            'payhere_transaction_id' => 'txn_t4_recovery',
+            'failure_count' => 1,
+        ]);
+    }
+
+    #[Test]
     public function when_a_pending_invoice_payment_succeeds_then_the_invoice_is_paid(): void
     {
         // Given a pending invoice
@@ -156,33 +183,6 @@ class RecordInvoicePaymentTest extends BillingTestCase
             'payhere_transaction_id' => 'txn_t2_success',
         ]);
         $this->assertNotNull($invoice->fresh()?->paid_at);
-    }
-
-    #[Test]
-    public function when_a_failed_invoice_payment_succeeds_then_the_invoice_recovers_to_paid(): void
-    {
-        // Given an invoice whose first payment attempt failed
-        $subscription = $this->subscriptionOf($this->company);
-        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
-
-        // When a retry payment webhook succeeds
-        Invoice::retrieve($invoice->getKey())
-            ->recordPaymentSucceeded($this->recordPaymentSucceededCommand($invoice, [
-                'payHereEventId' => 'evt_t4_recovery',
-                'payHereTransactionId' => 'txn_t4_recovery',
-            ]))
-            ->persist();
-
-        // Then the paid event records the recovery and the row keeps its failure history
-        $this->assertInvoiceEventRecorded(InvoicePaid::class, $invoice->getKey(), [
-            'payHereEventId' => 'evt_t4_recovery',
-            'source' => 'retry-recovery',
-        ]);
-        $this->assertInvoiceRowState($invoice->getKey(), [
-            'status' => 'paid',
-            'payhere_transaction_id' => 'txn_t4_recovery',
-            'failure_count' => 1,
-        ]);
     }
 
     /**

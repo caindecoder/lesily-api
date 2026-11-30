@@ -68,18 +68,6 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         $this->assertResourceNotFound($response);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownCompanyIds(): array
-    {
-        return [
-            'nonexistent uuid' => ['0193abcd-0000-7000-8000-000000000000'],
-            'garbage string' => ['not-a-company-id'],
-            'numeric value' => ['12345'],
-        ];
-    }
-
     #[Test]
     public function when_a_manager_requests_the_settings_then_the_role_is_insufficient(): void
     {
@@ -123,57 +111,6 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         $response->assertOk();
         $response->assertJsonPath('data.country', ['code' => $country->code, 'name' => $country->name]);
         $response->assertJsonPath('data.settings.timezone', $this->aFollowedSetting($country->timezone));
-    }
-
-    #[Test]
-    public function when_a_new_company_views_its_settings_then_every_setting_follows_the_country(): void
-    {
-        // Given an employee of a new Sri Lankan company that chose no own values
-
-        // When they view the company's settings
-        $response = $this->viewCompanySettings($this->member, $this->company->getKey());
-
-        // Then every setting follows Sri Lanka's default
-        $response->assertExactJson(['data' => [
-            'country' => ['code' => 'LK', 'name' => 'Sri Lanka'],
-            'settings' => [
-                'timezone' => $this->aFollowedSetting('Asia/Colombo'),
-                'currency' => $this->aFollowedSetting('LKR'),
-                'locale_default' => $this->aFollowedSetting('en'),
-                'fiscal_year_start_month' => $this->aFollowedSetting(4),
-                'working_days_per_week' => $this->aFollowedSetting(5),
-                'default_work_hours_per_day' => $this->aFollowedSetting(8),
-            ],
-        ]]);
-    }
-
-    #[Test]
-    #[DataProvider('provideViewingRoles')]
-    public function when_role_holds_companies_view_then_the_settings_are_returned(string $roleCode): void
-    {
-        // Given a member under a companies.view-holding role
-        $member = $this->memberWithRole($roleCode);
-
-        // When they view the company's settings
-        $response = $this->viewCompanySettings($member, $this->company->getKey());
-
-        // Then the settings are returned
-        $response->assertOk();
-        $response->assertJsonPath('data.country.code', 'LK');
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideViewingRoles(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-        ];
     }
 
     #[Test]
@@ -226,11 +163,41 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         ]);
     }
 
-    protected function viewCompanySettings(User $user, string $companyId): TestResponse
+    #[Test]
+    public function when_a_new_company_views_its_settings_then_every_setting_follows_the_country(): void
     {
-        Sanctum::actingAs($user);
+        // Given an employee of a new Sri Lankan company that chose no own values
 
-        return $this->getJson('/api/v1/companies/'.$companyId.'/settings');
+        // When they view the company's settings
+        $response = $this->viewCompanySettings($this->member, $this->company->getKey());
+
+        // Then every setting follows Sri Lanka's default
+        $response->assertExactJson(['data' => [
+            'country' => ['code' => 'LK', 'name' => 'Sri Lanka'],
+            'settings' => [
+                'timezone' => $this->aFollowedSetting('Asia/Colombo'),
+                'currency' => $this->aFollowedSetting('LKR'),
+                'locale_default' => $this->aFollowedSetting('en'),
+                'fiscal_year_start_month' => $this->aFollowedSetting(4),
+                'working_days_per_week' => $this->aFollowedSetting(5),
+                'default_work_hours_per_day' => $this->aFollowedSetting(8),
+            ],
+        ]]);
+    }
+
+    #[Test]
+    #[DataProvider('provideViewingRoles')]
+    public function when_role_holds_companies_view_then_the_settings_are_returned(string $roleCode): void
+    {
+        // Given a member under a companies.view-holding role
+        $member = $this->memberWithRole($roleCode);
+
+        // When they view the company's settings
+        $response = $this->viewCompanySettings($member, $this->company->getKey());
+
+        // Then the settings are returned
+        $response->assertOk();
+        $response->assertJsonPath('data.country.code', 'LK');
     }
 
     protected function viewCompanySettingsAsGuest(string $companyId): TestResponse
@@ -238,13 +205,23 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         return $this->getJson('/api/v1/companies/'.$companyId.'/settings');
     }
 
-    /**
-     * @param  array<string, mixed>  $expected
-     */
-    protected function assertSettingShows(TestResponse $response, string $setting, array $expected): void
+    protected function viewCompanySettings(User $user, string $companyId): TestResponse
     {
-        $response->assertOk();
-        $this->assertSame($expected, $response->json('data.settings.'.$setting));
+        Sanctum::actingAs($user);
+
+        return $this->getJson('/api/v1/companies/'.$companyId.'/settings');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUnknownCompanyIds(): array
+    {
+        return [
+            'nonexistent uuid' => ['0193abcd-0000-7000-8000-000000000000'],
+            'garbage string' => ['not-a-company-id'],
+            'numeric value' => ['12345'],
+        ];
     }
 
     /**
@@ -257,6 +234,29 @@ class ViewCompanySettingsTest extends CompaniesTestCase
             'own_value' => null,
             'applies' => $countryDefault,
             'is_following_country' => true,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $expected
+     */
+    protected function assertSettingShows(TestResponse $response, string $setting, array $expected): void
+    {
+        $response->assertOk();
+        $this->assertSame($expected, $response->json('data.settings.'.$setting));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideViewingRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
         ];
     }
 }

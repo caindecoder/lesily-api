@@ -38,22 +38,6 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_contacts_were_stored_in_plain_text_then_the_migration_encrypts_them(): void
-    {
-        // Given an owner whose contact was stored as plain text, past the casts
-        $company = Company::factory()->create();
-        $owner = $this->aCompanyMember($company, 'owner');
-        $this->storePlainContact($company, $owner);
-
-        // When the data migration runs
-        $this->runDataMigration();
-
-        // Then each column holds ciphertext of its old value, which the model reads back
-        $this->assertStoredEncrypted($company, $owner, self::CONTACT);
-        $this->assertSame(self::CONTACT, $this->storedContact($company, $owner));
-    }
-
-    #[Test]
     public function when_the_migration_runs_again_then_each_contact_stays_encrypted_once(): void
     {
         // Given an owner whose plain-text contact the data migration has already encrypted
@@ -70,17 +54,20 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
         $this->assertStoredEncrypted($company, $owner, self::CONTACT);
     }
 
-    protected function storePlainContact(Company $company, User $owner): void
+    #[Test]
+    public function when_contacts_were_stored_in_plain_text_then_the_migration_encrypts_them(): void
     {
-        DB::table('company_user')
-            ->where('company_id', $company->getKey())
-            ->where('user_id', $owner->getKey())
-            ->update([
-                'emergency_contact_name' => self::CONTACT['name'],
-                'emergency_contact_email' => self::CONTACT['email'],
-                'emergency_contact_phone' => self::CONTACT['phone'],
-                'emergency_contact_relationship' => self::CONTACT['relationship'],
-            ]);
+        // Given an owner whose contact was stored as plain text, past the casts
+        $company = Company::factory()->create();
+        $owner = $this->aCompanyMember($company, 'owner');
+        $this->storePlainContact($company, $owner);
+
+        // When the data migration runs
+        $this->runDataMigration();
+
+        // Then each column holds ciphertext of its old value, which the model reads back
+        $this->assertStoredEncrypted($company, $owner, self::CONTACT);
+        $this->assertSame(self::CONTACT, $this->storedContact($company, $owner));
     }
 
     protected function runDataMigration(): void
@@ -105,5 +92,18 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
             ->sole();
 
         return [$stdClass->emergency_contact_name, $stdClass->emergency_contact_email, $stdClass->emergency_contact_phone, $stdClass->emergency_contact_relationship];
+    }
+
+    protected function storePlainContact(Company $company, User $owner): void
+    {
+        DB::table('company_user')
+            ->where('company_id', $company->getKey())
+            ->where('user_id', $owner->getKey())
+            ->update([
+                'emergency_contact_name' => self::CONTACT['name'],
+                'emergency_contact_email' => self::CONTACT['email'],
+                'emergency_contact_phone' => self::CONTACT['phone'],
+                'emergency_contact_relationship' => self::CONTACT['relationship'],
+            ]);
     }
 }

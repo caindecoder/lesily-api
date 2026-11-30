@@ -194,6 +194,20 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->assertEntriesListed($response, [$accessLogEntry->getKey()]);
     }
 
+    #[Test]
+    public function when_the_audit_logs_are_searched_then_no_audit_entry_is_written(): void
+    {
+        // Given the member's sign-in
+        $this->aSignInBy($this->actor)->createOne();
+
+        // When the owner searches by the member
+        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+
+        // Then the search leaves no audit-trail row
+        $response->assertOk();
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
     /**
      * @param  Closure(CompanyFactory): CompanyFactory  $standing
      */
@@ -315,20 +329,6 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->assertEntriesListed($response, [$newestAccessLogEntry->getKey(), $auditEntry->getKey(), $oldestAccessLogEntry->getKey()]);
     }
 
-    #[Test]
-    public function when_the_audit_logs_are_searched_then_no_audit_entry_is_written(): void
-    {
-        // Given the member's sign-in
-        $this->aSignInBy($this->actor)->createOne();
-
-        // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
-
-        // Then the search leaves no audit-trail row
-        $response->assertOk();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
     /**
      * @return array<string, array{Closure(CompanyFactory): CompanyFactory, array<string, string>}>
      */
@@ -357,16 +357,11 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         return $rows;
     }
 
-    /**
-     * @return array<string, array{Closure(CompanyFactory): CompanyFactory}>
-     */
-    public static function provideStandingsWithSearch(): array
+    protected function assertSearchUnavailable(TestResponse $response): void
     {
-        return [
-            'pro' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Pro)],
-            'enterprise' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Enterprise)],
-            'a live trial' => [fn (CompanyFactory $companyFactory) => $companyFactory->onTrial()],
-        ];
+        $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::FeatureNotAvailable);
+        $response->assertJsonPath('upgrade_to', 'Pro');
+        $response->assertJsonPath('upgrade_url', '/settings/billing/upgrade');
     }
 
     /**
@@ -386,6 +381,14 @@ class SearchAuditLogsTest extends AuditTrailTestCase
     }
 
     /**
+     * @param  array<string, mixed>  $search
+     */
+    protected function searchAuditLogs(array $search): TestResponse
+    {
+        return $this->viewAuditLogs($this->viewer, $this->proCompany, $search);
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function provideEmptySearchValues(): array
@@ -397,12 +400,13 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         ];
     }
 
-    /**
-     * @param  array<string, mixed>  $search
-     */
-    protected function searchAuditLogs(array $search): TestResponse
+    protected function aChangeBy(User $user): AuditEntryFactory
     {
-        return $this->viewAuditLogs($this->viewer, $this->proCompany, $search);
+        return AuditEntry::factory()
+            ->forCompany($this->proCompany)
+            ->byMember($user, 'admin')
+            ->ofAction(AuditAction::PasswordChanged, AuditSubjectType::User)
+            ->recordedAt(CarbonImmutable::parse('2026-11-10 12:00:00'));
     }
 
     protected function aSignInBy(User $user): AccessLogEntryFactory
@@ -411,15 +415,6 @@ class SearchAuditLogsTest extends AuditTrailTestCase
             ->forCompany($this->proCompany)
             ->byUser($user)
             ->seenAt(CarbonImmutable::parse('2026-11-10 12:00:00'));
-    }
-
-    protected function aChangeBy(User $user): AuditEntryFactory
-    {
-        return AuditEntry::factory()
-            ->forCompany($this->proCompany)
-            ->byMember($user, 'admin')
-            ->ofAction(AuditAction::PasswordChanged, AuditSubjectType::User)
-            ->recordedAt(CarbonImmutable::parse('2026-11-10 12:00:00'));
     }
 
     protected function aStaffChange(): AuditEntryFactory
@@ -431,10 +426,15 @@ class SearchAuditLogsTest extends AuditTrailTestCase
             ->recordedAt(CarbonImmutable::parse('2026-11-10 12:00:00'));
     }
 
-    protected function assertSearchUnavailable(TestResponse $response): void
+    /**
+     * @return array<string, array{Closure(CompanyFactory): CompanyFactory}>
+     */
+    public static function provideStandingsWithSearch(): array
     {
-        $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::FeatureNotAvailable);
-        $response->assertJsonPath('upgrade_to', 'Pro');
-        $response->assertJsonPath('upgrade_url', '/settings/billing/upgrade');
+        return [
+            'pro' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Pro)],
+            'enterprise' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Enterprise)],
+            'a live trial' => [fn (CompanyFactory $companyFactory) => $companyFactory->onTrial()],
+        ];
     }
 }

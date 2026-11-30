@@ -40,25 +40,6 @@ class TrialExpiredNotificationTest extends CompaniesTestCase
         Notification::assertNothingSent();
     }
 
-    // Happy (UC-1-049 Sc1) — when a trial expires the owner is emailed "your trial has ended"
-    // with the company name; other members are not (their read-only banner is frontend). The
-    // email channel/locale/opt-out behaviour is covered by UC-1-087's ReceiveEmailNotificationTest.
-    #[Test]
-    public function when_a_trial_expires_then_only_the_owner_is_notified(): void
-    {
-        // Given a trial company with its genesis-enrolled owner and a non-owner member
-        Notification::fake();
-        $companyId = $this->givenTrialCompany();
-        $owner = $this->genesisOwnerOf($companyId);
-        $member = $this->aCompanyMember(CompanyReadModel::query()->findOrFail($companyId), 'admin');
-
-        // When the trial expires
-        $this->expire($companyId);
-
-        // Then only the owner receives the trial-ended notification
-        $this->assertNotifiedExactly($owner, $member, $companyId);
-    }
-
     // Edge (tenant isolation) — expiry is scoped to the expiring company; another company's
     // owner is never notified for it. Guards the company-scoped owner resolution against a
     // regression that drops the scope (cross-tenant wrong-recipient leak).
@@ -97,23 +78,30 @@ class TrialExpiredNotificationTest extends CompaniesTestCase
         Notification::assertSentTo($this->genesisOwnerOf($companyId), SystemNotification::class);
     }
 
+    // Happy (UC-1-049 Sc1) — when a trial expires the owner is emailed "your trial has ended"
+    // with the company name; other members are not (their read-only banner is frontend). The
+    // email channel/locale/opt-out behaviour is covered by UC-1-087's ReceiveEmailNotificationTest.
+    #[Test]
+    public function when_a_trial_expires_then_only_the_owner_is_notified(): void
+    {
+        // Given a trial company with its genesis-enrolled owner and a non-owner member
+        Notification::fake();
+        $companyId = $this->givenTrialCompany();
+        $owner = $this->genesisOwnerOf($companyId);
+        $member = $this->aCompanyMember(CompanyReadModel::query()->findOrFail($companyId), 'admin');
+
+        // When the trial expires
+        $this->expire($companyId);
+
+        // Then only the owner receives the trial-ended notification
+        $this->assertNotifiedExactly($owner, $member, $companyId);
+    }
+
     protected function givenTrialCompany(): string
     {
         $this->seedRbacCatalog();
 
         return $this->createCompanyOnTrialFor(User::factory()->create())->getKey();
-    }
-
-    protected function expire(string $companyId): void
-    {
-        Company::retrieve($companyId)->trialExpire()->persist();
-    }
-
-    protected function genesisOwnerOf(string $companyId): User
-    {
-        $ownerId = CompanyReadModel::query()->findOrFail($companyId)->owner_id;
-
-        return User::query()->findOrFail($ownerId);
     }
 
     protected function demoteGenesisOwner(string $companyId): void
@@ -123,6 +111,18 @@ class TrialExpiredNotificationTest extends CompaniesTestCase
                 $this->genesisOwnerOf($companyId)->getKey(),
                 ['role_id' => $this->seededRole('admin')->getKey()],
             );
+    }
+
+    protected function genesisOwnerOf(string $companyId): User
+    {
+        $ownerId = CompanyReadModel::query()->findOrFail($companyId)->owner_id;
+
+        return User::query()->findOrFail($ownerId);
+    }
+
+    protected function expire(string $companyId): void
+    {
+        Company::retrieve($companyId)->trialExpire()->persist();
     }
 
     protected function assertNotifiedExactly(User $recipient, User $otherUser, string $companyId): void

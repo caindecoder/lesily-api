@@ -104,24 +104,6 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->assertContactUnchanged($this->company, self::CONTACT, self::READY_MADE_CONTACT_EVENTS);
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>, string, string}>
-     */
-    public static function provideInvalidContacts(): array
-    {
-        return [
-            'name missing' => [['name' => null], 'name', 'The emergency contact name field is required.'],
-            'email missing' => [['email' => null], 'email', 'The emergency contact email field is required.'],
-            'phone missing' => [['phone' => null], 'phone', 'The emergency contact phone field is required.'],
-            'relationship missing' => [['relationship' => null], 'relationship', 'The emergency contact relationship field is required.'],
-            'email not an address' => [['email' => 'not-an-email'], 'email', 'The emergency contact email must be a valid email address.'],
-            'phone not a number' => [['phone' => '12345'], 'phone', 'The emergency contact phone must be a valid phone number.'],
-            'phone outside Sri Lanka' => [['phone' => '+447911123456'], 'phone', 'The emergency contact phone must be a valid phone number.'],
-            'relationship not on the list' => [['relationship' => 'sister'], 'relationship', 'The selected emergency contact relationship is invalid.'],
-            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The emergency contact name field must not be greater than 255 characters.'],
-        ];
-    }
-
     #[Test]
     public function when_the_contact_change_cannot_be_audited_then_the_contact_is_unchanged(): void
     {
@@ -248,18 +230,6 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->assertContactRecorded($this->company, self::UPDATED_CONTACT, self::READY_MADE_CONTACT_EVENTS);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideLocalPhoneForms(): array
-    {
-        return [
-            'leading zero' => ['0712345678'],
-            'leading zero with spaces' => ['071 234 5678'],
-            'country code with spaces' => ['+94 71 234 5678'],
-        ];
-    }
-
     #[Test]
     public function when_the_contact_is_saved_then_no_stored_copy_holds_plain_text(): void
     {
@@ -298,40 +268,21 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
     }
 
     /**
-     * @param  array<string, string>  $old
-     * @param  array<string, string>  $new
-     * @return array<string, array{from: ?string, to: ?string}>
+     * @return array<string, array{array<string, mixed>, string, string}>
      */
-    protected function changesBetween(array $old, array $new): array
+    public static function provideInvalidContacts(): array
     {
-        $changes = [];
-
-        foreach ($new as $field => $to) {
-            $changes[$field] = ['from' => $old[$field] ?? null, 'to' => $to];
-        }
-
-        return $changes;
-    }
-
-    /**
-     * The one contact event recorded beyond the $eventsBefore $company held, read
-     * past its model, contains none of the $plain values.
-     *
-     * @param  array<string, string>  $plain
-     */
-    protected function assertEventHoldsNoPlainText(Company $company, array $plain, int $eventsBefore): void
-    {
-        $builder = DB::table('stored_events')
-            ->where('company_id', $company->getKey())
-            ->where('event_class', UserMembershipEmergencyContactSet::class);
-        $this->assertSame($eventsBefore + 1, $builder->count());
-        $stored = $builder->orderByDesc('id')->value('event_properties');
-
-        $this->assertIsString($stored);
-        $this->assertCount(4, $plain);
-        foreach ($plain as $value) {
-            $this->assertStringNotContainsString($value, $stored);
-        }
+        return [
+            'name missing' => [['name' => null], 'name', 'The emergency contact name field is required.'],
+            'email missing' => [['email' => null], 'email', 'The emergency contact email field is required.'],
+            'phone missing' => [['phone' => null], 'phone', 'The emergency contact phone field is required.'],
+            'relationship missing' => [['relationship' => null], 'relationship', 'The emergency contact relationship field is required.'],
+            'email not an address' => [['email' => 'not-an-email'], 'email', 'The emergency contact email must be a valid email address.'],
+            'phone not a number' => [['phone' => '12345'], 'phone', 'The emergency contact phone must be a valid phone number.'],
+            'phone outside Sri Lanka' => [['phone' => '+447911123456'], 'phone', 'The emergency contact phone must be a valid phone number.'],
+            'relationship not on the list' => [['relationship' => 'sister'], 'relationship', 'The selected emergency contact relationship is invalid.'],
+            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The emergency contact name field must not be greater than 255 characters.'],
+        ];
     }
 
     /**
@@ -366,5 +317,54 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
             $this->assertSame($plain, Crypt::decryptString($encrypted));
         }
         $this->assertSame($expected, $this->storedContact($company, $owner));
+    }
+
+    /**
+     * @param  array<string, string>  $old
+     * @param  array<string, string>  $new
+     * @return array<string, array{from: ?string, to: ?string}>
+     */
+    protected function changesBetween(array $old, array $new): array
+    {
+        $changes = [];
+
+        foreach ($new as $field => $to) {
+            $changes[$field] = ['from' => $old[$field] ?? null, 'to' => $to];
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideLocalPhoneForms(): array
+    {
+        return [
+            'leading zero' => ['0712345678'],
+            'leading zero with spaces' => ['071 234 5678'],
+            'country code with spaces' => ['+94 71 234 5678'],
+        ];
+    }
+
+    /**
+     * The one contact event recorded beyond the $eventsBefore $company held, read
+     * past its model, contains none of the $plain values.
+     *
+     * @param  array<string, string>  $plain
+     */
+    protected function assertEventHoldsNoPlainText(Company $company, array $plain, int $eventsBefore): void
+    {
+        $builder = DB::table('stored_events')
+            ->where('company_id', $company->getKey())
+            ->where('event_class', UserMembershipEmergencyContactSet::class);
+        $this->assertSame($eventsBefore + 1, $builder->count());
+        $stored = $builder->orderByDesc('id')->value('event_properties');
+
+        $this->assertIsString($stored);
+        $this->assertCount(4, $plain);
+        foreach ($plain as $value) {
+            $this->assertStringNotContainsString($value, $stored);
+        }
     }
 }

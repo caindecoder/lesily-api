@@ -33,19 +33,6 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
     protected const int COMMANDS_AT_LEAST = 75;
 
     #[Test]
-    public function when_the_commands_are_walked_then_no_property_is_untyped(): void
-    {
-        // Given every Data class under app/**/UseCases/Commands
-        $commands = $this->commandClasses();
-
-        // When their public properties are walked
-        $untyped = $this->untypedProperties($commands);
-
-        // Then the walk read the commands and found no untyped property
-        $this->assertWalkedAndTyped($commands, $untyped);
-    }
-
-    #[Test]
     public function when_the_marked_strings_are_walked_without_their_markers_then_the_string_checks_fire(): void
     {
         // Given every Data class under app/**/UseCases/Commands
@@ -56,6 +43,19 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 
         // Then both string checks fire on real marked properties
         $this->assertSame(['a closed set kept as a string', 'a string reference'], $fired);
+    }
+
+    #[Test]
+    public function when_the_commands_are_walked_then_no_property_is_untyped(): void
+    {
+        // Given every Data class under app/**/UseCases/Commands
+        $commands = $this->commandClasses();
+
+        // When their public properties are walked
+        $untyped = $this->untypedProperties($commands);
+
+        // Then the walk read the commands and found no untyped property
+        $this->assertWalkedAndTyped($commands, $untyped);
     }
 
     /**
@@ -108,19 +108,28 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
      * @param  list<class-string<Data>>  $commands
      * @return list<string>
      */
-    protected function untypedProperties(array $commands): array
+    protected function stringChecksFiredUnderMarkers(array $commands): array
     {
-        $untyped = [];
+        $fired = [];
 
         foreach ($commands as $command) {
             $rules = $this->rulesOf($command);
 
             foreach (app(DataConfig::class)->getDataClass($command)->properties as $dataProperty) {
-                array_push($untyped, ...$this->breachesOf($command, $dataProperty, $rules));
+                $reflectionProperty = new ReflectionProperty($command, $dataProperty->name);
+                $reflectionType = $reflectionProperty->getType();
+
+                if ($this->markerReasonOf($reflectionProperty) !== null && $reflectionType instanceof ReflectionNamedType) {
+                    $parsed = $this->parsedRules($rules[$dataProperty->inputMappedName ?? $dataProperty->name] ?? []);
+                    array_push($fired, ...$this->stringChecksOf($dataProperty, $reflectionType->getName(), $parsed));
+                }
             }
         }
 
-        return $untyped;
+        $fired = array_values(array_unique($fired));
+        sort($fired);
+
+        return $fired;
     }
 
     /**
@@ -138,6 +147,98 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
         return $reflectionMethod->getNumberOfParameters() === 0
             ? $reflectionMethod->invoke(null)
             : $reflectionMethod->invoke(null, new ValidationContext([], [], ValidationPath::create()));
+    }
+
+    protected function markerReasonOf(ReflectionProperty $reflectionProperty): ?string
+    {
+        $markers = $reflectionProperty->getAttributes(OpaqueString::class);
+
+        return $markers === [] ? null : trim($markers[0]->newInstance()->reason);
+    }
+
+    /**
+     * @return list<array<mixed>>
+     */
+    protected function parsedRules(mixed $entry): array
+    {
+        $parsed = [];
+
+        foreach (is_array($entry) ? $entry : [$entry] as $item) {
+            if ($item instanceof Enum) {
+                $parsed[] = ['Enum', []];
+            } elseif (is_string($item) || $item instanceof Stringable) {
+                foreach (explode('|', (string) $item) as $text) {
+                    $parsed[] = ValidationRuleParser::parse($text);
+                }
+            }
+        }
+
+        return $parsed;
+    }
+
+    /**
+     * @param  list<array<mixed>>  $parsed
+     * @return list<string>
+     */
+    protected function stringChecksOf(DataProperty $dataProperty, string $typeName, array $parsed): array
+    {
+        return array_keys(array_filter([
+            'a string reference' => $typeName === 'string'
+                && (preg_match('/(Id|By)$/', $dataProperty->name) === 1 || $this->holdsRule('Exists', $parsed)),
+            'a closed set kept as a string' => $typeName === 'string' && $this->holdsAClosedSet($parsed),
+        ]));
+    }
+
+    /**
+     * @param  list<array<mixed>>  $parsed
+     */
+    protected function holdsRule(string $name, array $parsed): bool
+    {
+        return array_filter($parsed, fn (array $rule): bool => $rule[0] === $name) !== [];
+    }
+
+    /**
+     * @param  list<array<mixed>>  $parsed
+     */
+    protected function holdsAClosedSet(array $parsed): bool
+    {
+        foreach ($parsed as [$name, $values]) {
+            if ($name === 'Enum' || ($name === 'In' && ! $this->isTrueFalse($values))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function isTrueFalse(mixed $values): bool
+    {
+        if (! is_array($values)) {
+            return false;
+        }
+
+        sort($values);
+
+        return $values === ['false', 'true'];
+    }
+
+    /**
+     * @param  list<class-string<Data>>  $commands
+     * @return list<string>
+     */
+    protected function untypedProperties(array $commands): array
+    {
+        $untyped = [];
+
+        foreach ($commands as $command) {
+            $rules = $this->rulesOf($command);
+
+            foreach (app(DataConfig::class)->getDataClass($command)->properties as $dataProperty) {
+                array_push($untyped, ...$this->breachesOf($command, $dataProperty, $rules));
+            }
+        }
+
+        return $untyped;
     }
 
     /**
@@ -175,80 +276,29 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 
     /**
      * @param  list<array<mixed>>  $parsed
-     * @return list<string>
      */
-    protected function stringChecksOf(DataProperty $dataProperty, string $typeName, array $parsed): array
+    protected function holdsAFlag(array $parsed): bool
     {
-        return array_keys(array_filter([
-            'a string reference' => $typeName === 'string'
-                && (preg_match('/(Id|By)$/', $dataProperty->name) === 1 || $this->holdsRule('Exists', $parsed)),
-            'a closed set kept as a string' => $typeName === 'string' && $this->holdsAClosedSet($parsed),
-        ]));
-    }
-
-    /**
-     * @param  list<class-string<Data>>  $commands
-     * @return list<string>
-     */
-    protected function stringChecksFiredUnderMarkers(array $commands): array
-    {
-        $fired = [];
-
-        foreach ($commands as $command) {
-            $rules = $this->rulesOf($command);
-
-            foreach (app(DataConfig::class)->getDataClass($command)->properties as $dataProperty) {
-                $reflectionProperty = new ReflectionProperty($command, $dataProperty->name);
-                $reflectionType = $reflectionProperty->getType();
-
-                if ($this->markerReasonOf($reflectionProperty) !== null && $reflectionType instanceof ReflectionNamedType) {
-                    $parsed = $this->parsedRules($rules[$dataProperty->inputMappedName ?? $dataProperty->name] ?? []);
-                    array_push($fired, ...$this->stringChecksOf($dataProperty, $reflectionType->getName(), $parsed));
-                }
+        foreach ($parsed as [$name, $values]) {
+            if ($name === 'Boolean' || ($name === 'In' && $this->isTrueFalse($values))) {
+                return true;
             }
         }
 
-        $fired = array_values(array_unique($fired));
-        sort($fired);
-
-        return $fired;
-    }
-
-    protected function markerReasonOf(ReflectionProperty $reflectionProperty): ?string
-    {
-        $markers = $reflectionProperty->getAttributes(OpaqueString::class);
-
-        return $markers === [] ? null : trim($markers[0]->newInstance()->reason);
+        return false;
     }
 
     /**
-     * @param  class-string  $command
+     * @param  list<array<mixed>>  $parsed
      */
-    protected function holdsAModelWithoutCast(string $command, DataProperty $dataProperty, string $typeName): bool
+    protected function holdsADate(array $parsed): bool
     {
-        return method_exists($command, 'rules')
-            && is_subclass_of($typeName, Model::class)
-            && ! $dataProperty->cast instanceof ModelCast;
+        return $this->holdsRule('Date', $parsed) || $this->holdsRule('DateFormat', $parsed);
     }
 
-    /**
-     * @return list<array<mixed>>
-     */
-    protected function parsedRules(mixed $entry): array
+    protected function isCarbon(string $typeName): bool
     {
-        $parsed = [];
-
-        foreach (is_array($entry) ? $entry : [$entry] as $item) {
-            if ($item instanceof Enum) {
-                $parsed[] = ['Enum', []];
-            } elseif (is_string($item) || $item instanceof Stringable) {
-                foreach (explode('|', (string) $item) as $text) {
-                    $parsed[] = ValidationRuleParser::parse($text);
-                }
-            }
-        }
-
-        return $parsed;
+        return in_array($typeName, [CarbonImmutable::class, CarbonPeriod::class], true);
     }
 
     /**
@@ -287,64 +337,14 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
         return $reflectionType instanceof ReflectionNamedType ? $reflectionType->getName() : '';
     }
 
-    protected function isCarbon(string $typeName): bool
-    {
-        return in_array($typeName, [CarbonImmutable::class, CarbonPeriod::class], true);
-    }
-
     /**
-     * @param  list<array<mixed>>  $parsed
+     * @param  class-string  $command
      */
-    protected function holdsRule(string $name, array $parsed): bool
+    protected function holdsAModelWithoutCast(string $command, DataProperty $dataProperty, string $typeName): bool
     {
-        return array_filter($parsed, fn (array $rule): bool => $rule[0] === $name) !== [];
-    }
-
-    /**
-     * @param  list<array<mixed>>  $parsed
-     */
-    protected function holdsAClosedSet(array $parsed): bool
-    {
-        foreach ($parsed as [$name, $values]) {
-            if ($name === 'Enum' || ($name === 'In' && ! $this->isTrueFalse($values))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  list<array<mixed>>  $parsed
-     */
-    protected function holdsAFlag(array $parsed): bool
-    {
-        foreach ($parsed as [$name, $values]) {
-            if ($name === 'Boolean' || ($name === 'In' && $this->isTrueFalse($values))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  list<array<mixed>>  $parsed
-     */
-    protected function holdsADate(array $parsed): bool
-    {
-        return $this->holdsRule('Date', $parsed) || $this->holdsRule('DateFormat', $parsed);
-    }
-
-    protected function isTrueFalse(mixed $values): bool
-    {
-        if (! is_array($values)) {
-            return false;
-        }
-
-        sort($values);
-
-        return $values === ['false', 'true'];
+        return method_exists($command, 'rules')
+            && is_subclass_of($typeName, Model::class)
+            && ! $dataProperty->cast instanceof ModelCast;
     }
 
     /**

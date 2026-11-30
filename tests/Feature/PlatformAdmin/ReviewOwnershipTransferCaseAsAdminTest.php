@@ -68,6 +68,21 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
     }
 
     #[Test]
+    public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
+    {
+        // Given a case closed rejected
+        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
+
+        // When the platform admin opens it
+        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
+
+        // Then the closed state carries its outcome
+        $response->assertOk();
+        $response->assertJsonPath('data.status', 'closed');
+        $response->assertJsonPath('data.closed_outcome', 'rejected');
+    }
+
+    #[Test]
     public function when_the_admin_opens_a_case_then_the_case_is_returned_and_the_read_is_recorded(): void
     {
         // Given a VERIFIED case proposing Alex (the UC scenario's Given —
@@ -98,20 +113,5 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
         $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertCaseUnchanged($ownershipTransferCase);
-    }
-
-    #[Test]
-    public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
-    {
-        // Given a case closed rejected
-        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
-
-        // When the platform admin opens it
-        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
-
-        // Then the closed state carries its outcome
-        $response->assertOk();
-        $response->assertJsonPath('data.status', 'closed');
-        $response->assertJsonPath('data.closed_outcome', 'rejected');
     }
 }

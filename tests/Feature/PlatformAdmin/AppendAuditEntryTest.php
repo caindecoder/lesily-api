@@ -51,17 +51,6 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         }
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownCodes(): array
-    {
-        return [
-            'an unknown action' => ['action'],
-            'an unknown subject type' => ['subject_type'],
-        ];
-    }
-
     #[Test, DataProvider('provideUnknownCodes')]
     public function when_an_entry_names_an_unknown_code_then_it_is_refused(string $field): void
     {
@@ -149,6 +138,17 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
 
         // Then the row persists append-only with the DB-default severity
         $this->assertAppendOnlyPersistence($auditEntry);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUnknownCodes(): array
+    {
+        return [
+            'an unknown action' => ['action'],
+            'an unknown subject type' => ['subject_type'],
+        ];
     }
 
     /**

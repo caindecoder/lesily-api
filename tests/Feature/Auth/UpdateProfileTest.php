@@ -86,26 +86,6 @@ class UpdateProfileTest extends AuthTestCase
         $this->assertDatabaseHas('users', ['id' => $otherUser->getKey(), 'name' => 'Bob Silva', 'locale' => 'ta']);
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>, array<string, string>}>
-     */
-    public static function provideInvalidUpdateProfilePayloads(): array
-    {
-        return [
-            'missing name' => [['locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
-            'null name' => [['name' => null, 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
-            'non-string name' => [['name' => 12345, 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must be a string.']],
-            'one-character name' => [['name' => 'A', 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must be at least 2 characters.']],
-            'name over the length cap' => [['name' => str_repeat('a', 256), 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must not be greater than 255 characters.']],
-            'missing locale (the full-PUT pin)' => [['name' => self::CURRENT_NAME], ['locale' => 'The locale field is required.']],
-            'null locale' => [['name' => self::CURRENT_NAME, 'locale' => null], ['locale' => 'The locale field is required.']],
-            'empty locale' => [['name' => self::CURRENT_NAME, 'locale' => ''], ['locale' => 'The locale field is required.']],
-            'non-string locale' => [['name' => self::CURRENT_NAME, 'locale' => 123], ['locale' => 'The locale field must be a string.']],
-            'whitespace-only name' => [['name' => '   ', 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
-            'empty payload' => [[], ['name' => 'The name field is required.', 'locale' => 'The locale field is required.']],
-        ];
-    }
-
     #[Test]
     public function when_the_profile_projection_fails_then_the_profile_is_unchanged(): void
     {
@@ -289,16 +269,6 @@ class UpdateProfileTest extends AuthTestCase
     }
 
     /**
-     * The users-row shape a rejected or no-op update must leave untouched.
-     *
-     * @return array<string, string>
-     */
-    protected function unchangedProfileOf(User $user): array
-    {
-        return ['id' => $user->getKey(), 'name' => self::CURRENT_NAME, 'locale' => self::CURRENT_LOCALE];
-    }
-
-    /**
      * PUT the authenticated user's own profile (UC-1-015) — no X-Company-Context,
      * the me/ surface is account-level (viewProfile precedent).
      *
@@ -309,6 +279,71 @@ class UpdateProfileTest extends AuthTestCase
         Sanctum::actingAs($actor);
 
         return $this->putJson('/api/v1/me', $payload);
+    }
+
+    /**
+     * The update was refused as a 422 §S21 validation error naming the offending
+     * field(s), the users row still carries its before-update values, and no
+     * profile-change record was produced (the full Minimal Guarantee — goes RED if
+     * any write or event leaks past a rejected update).
+     *
+     * @param  array<string, string>  $expectedErrors
+     * @param  array<string, mixed>  $before
+     */
+    protected function assertUpdateRejectedAndProfileUnchanged(
+        TestResponse $response,
+        array $expectedErrors,
+        array $before,
+    ): void {
+        $response->assertUnprocessable();
+        $response->assertJsonPath('error_code', 'VALIDATION_FAILED');
+        $response->assertJsonValidationErrors($expectedErrors);
+        $this->assertDatabaseHas('users', $before);
+        $this->assertNoProfileEventRecorded();
+    }
+
+    /**
+     * A no-op submit must leave the event store silent for this stream — the audit
+     * trail records applied changes only (slice-profile B5; an unconditional record
+     * would fabricate an audit row for a change that never happened).
+     */
+    protected function assertNoProfileEventRecorded(): void
+    {
+        $this->assertSame(
+            0,
+            LesilyStoredEvent::query()->where('event_class', UserProfileUpdated::class)->count(),
+            'An identical submit must record no UserProfileUpdated event.',
+        );
+    }
+
+    /**
+     * The users-row shape a rejected or no-op update must leave untouched.
+     *
+     * @return array<string, string>
+     */
+    protected function unchangedProfileOf(User $user): array
+    {
+        return ['id' => $user->getKey(), 'name' => self::CURRENT_NAME, 'locale' => self::CURRENT_LOCALE];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<string, string>}>
+     */
+    public static function provideInvalidUpdateProfilePayloads(): array
+    {
+        return [
+            'missing name' => [['locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
+            'null name' => [['name' => null, 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
+            'non-string name' => [['name' => 12345, 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must be a string.']],
+            'one-character name' => [['name' => 'A', 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must be at least 2 characters.']],
+            'name over the length cap' => [['name' => str_repeat('a', 256), 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field must not be greater than 255 characters.']],
+            'missing locale (the full-PUT pin)' => [['name' => self::CURRENT_NAME], ['locale' => 'The locale field is required.']],
+            'null locale' => [['name' => self::CURRENT_NAME, 'locale' => null], ['locale' => 'The locale field is required.']],
+            'empty locale' => [['name' => self::CURRENT_NAME, 'locale' => ''], ['locale' => 'The locale field is required.']],
+            'non-string locale' => [['name' => self::CURRENT_NAME, 'locale' => 123], ['locale' => 'The locale field must be a string.']],
+            'whitespace-only name' => [['name' => '   ', 'locale' => self::CURRENT_LOCALE], ['name' => 'The name field is required.']],
+            'empty payload' => [[], ['name' => 'The name field is required.', 'locale' => 'The locale field is required.']],
+        ];
     }
 
     /**
@@ -333,34 +368,6 @@ class UpdateProfileTest extends AuthTestCase
         Sanctum::actingAs($actor);
 
         return $this->putJson("/api/v1/users/{$otherUser->getKey()}/profile", $payload);
-    }
-
-    /**
-     * The update succeeded end-to-end: the response is EXACTLY the ten-field envelope
-     * built from the refreshed row (the promoted leak-guard) AND the row now carries the
-     * new values — the value pins go RED if the write never lands (the envelope alone
-     * would self-consistently echo the old row).
-     *
-     * @param  array<string, string>  $expected
-     */
-    protected function assertProfileUpdatedEverywhere(TestResponse $response, User $user, array $expected): void
-    {
-        $this->assertExactProfileEnvelope($response, $user);
-        $this->assertDatabaseHas('users', ['id' => $user->getKey(), ...$expected]);
-    }
-
-    /**
-     * A no-op submit must leave the event store silent for this stream — the audit
-     * trail records applied changes only (slice-profile B5; an unconditional record
-     * would fabricate an audit row for a change that never happened).
-     */
-    protected function assertNoProfileEventRecorded(): void
-    {
-        $this->assertSame(
-            0,
-            LesilyStoredEvent::query()->where('event_class', UserProfileUpdated::class)->count(),
-            'An identical submit must record no UserProfileUpdated event.',
-        );
     }
 
     /**
@@ -395,23 +402,16 @@ class UpdateProfileTest extends AuthTestCase
     }
 
     /**
-     * The update was refused as a 422 §S21 validation error naming the offending
-     * field(s), the users row still carries its before-update values, and no
-     * profile-change record was produced (the full Minimal Guarantee — goes RED if
-     * any write or event leaks past a rejected update).
+     * The update succeeded end-to-end: the response is EXACTLY the ten-field envelope
+     * built from the refreshed row (the promoted leak-guard) AND the row now carries the
+     * new values — the value pins go RED if the write never lands (the envelope alone
+     * would self-consistently echo the old row).
      *
-     * @param  array<string, string>  $expectedErrors
-     * @param  array<string, mixed>  $before
+     * @param  array<string, string>  $expected
      */
-    protected function assertUpdateRejectedAndProfileUnchanged(
-        TestResponse $response,
-        array $expectedErrors,
-        array $before,
-    ): void {
-        $response->assertUnprocessable();
-        $response->assertJsonPath('error_code', 'VALIDATION_FAILED');
-        $response->assertJsonValidationErrors($expectedErrors);
-        $this->assertDatabaseHas('users', $before);
-        $this->assertNoProfileEventRecorded();
+    protected function assertProfileUpdatedEverywhere(TestResponse $response, User $user, array $expected): void
+    {
+        $this->assertExactProfileEnvelope($response, $user);
+        $this->assertDatabaseHas('users', ['id' => $user->getKey(), ...$expected]);
     }
 }

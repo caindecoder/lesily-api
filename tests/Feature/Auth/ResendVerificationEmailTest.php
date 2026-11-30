@@ -112,19 +112,6 @@ class ResendVerificationEmailTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_an_unverified_owner_asks_for_a_new_link_then_a_fresh_link_is_sent(): void
-    {
-        // Given the owner has not verified their email
-        Notification::fake();
-
-        // When they ask for a new verification link
-        $response = $this->askForNewLinkAs($this->owner);
-
-        // Then a fresh link is sent to them
-        $this->assertNewLinkSentTo($response, $this->owner, 1);
-    }
-
-    #[Test]
     public function when_an_unverified_owner_asks_for_a_new_link_then_the_email_is_queued_not_sent_inline(): void
     {
         // Given the email can only go out through the queue
@@ -135,6 +122,19 @@ class ResendVerificationEmailTest extends AuthTestCase
 
         // Then the link waits on the queue instead of being sent inside the request
         $this->assertNewLinkQueuedFor($response, $this->owner);
+    }
+
+    #[Test]
+    public function when_an_unverified_owner_asks_for_a_new_link_then_a_fresh_link_is_sent(): void
+    {
+        // Given the owner has not verified their email
+        Notification::fake();
+
+        // When they ask for a new verification link
+        $response = $this->askForNewLinkAs($this->owner);
+
+        // Then a fresh link is sent to them
+        $this->assertNewLinkSentTo($response, $this->owner, 1);
     }
 
     protected function askForNewLinkWithoutSigningIn(): TestResponse

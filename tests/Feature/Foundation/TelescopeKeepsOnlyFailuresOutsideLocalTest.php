@@ -45,6 +45,19 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         $this->assertFalse($recorded);
     }
 
+    #[Test]
+    public function when_running_locally_then_a_successful_request_is_recorded(): void
+    {
+        // Given a request that succeeded, on a developer's machine
+        $incomingEntry = IncomingEntry::make(['response_status' => 200])->type(EntryType::REQUEST);
+
+        // When Telescope's filter judges it
+        $recorded = $this->filterRecords($incomingEntry, 'local');
+
+        // Then it is kept
+        $this->assertTrue($recorded);
+    }
+
     /**
      * @param  array<string, mixed>  $content
      */
@@ -62,18 +75,6 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         $this->assertTrue($recorded);
     }
 
-    /**
-     * @return array<string, array{string, array<string, mixed>}>
-     */
-    public static function provideFailures(): array
-    {
-        return [
-            'a failed request' => [EntryType::REQUEST, ['response_status' => 500]],
-            'a failed job' => [EntryType::JOB, ['status' => 'failed']],
-            'a scheduled task' => [EntryType::SCHEDULED_TASK, []],
-        ];
-    }
-
     #[Test]
     public function when_a_reportable_exception_is_seen_outside_local_then_it_is_recorded(): void
     {
@@ -88,19 +89,6 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         $this->assertTrue($recorded);
     }
 
-    #[Test]
-    public function when_running_locally_then_a_successful_request_is_recorded(): void
-    {
-        // Given a request that succeeded, on a developer's machine
-        $incomingEntry = IncomingEntry::make(['response_status' => 200])->type(EntryType::REQUEST);
-
-        // When Telescope's filter judges it
-        $recorded = $this->filterRecords($incomingEntry, 'local');
-
-        // Then it is kept
-        $this->assertTrue($recorded);
-    }
-
     protected function filterRecords(IncomingEntry $incomingEntry, string $environment): bool
     {
         $this->app->detectEnvironment(fn (): string => $environment);
@@ -110,5 +98,17 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         assert($filter instanceof Closure);
 
         return $filter($incomingEntry) === true;
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function provideFailures(): array
+    {
+        return [
+            'a failed request' => [EntryType::REQUEST, ['response_status' => 500]],
+            'a failed job' => [EntryType::JOB, ['status' => 'failed']],
+            'a scheduled task' => [EntryType::SCHEDULED_TASK, []],
+        ];
     }
 }

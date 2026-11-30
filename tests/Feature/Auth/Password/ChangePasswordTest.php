@@ -106,35 +106,6 @@ class ChangePasswordTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_the_confirmation_reactor_fails_after_the_change_commits_then_the_change_and_the_revocation_survive(): void
-    {
-        // Given an authenticated user on two devices and a confirmation reactor that fails at delivery time
-        $user = $this->aRegisteredUser();
-        $currentNewAccessToken = $this->aSessionFor($user, 'web');
-        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
-        Queue::fake();
-        $this->bindThrowingPasswordChangedReactor();
-
-        // When they change their password and the deferred confirmation is drained
-        $response = $this->changePassword($currentNewAccessToken->plainTextToken, [
-            'currentPassword' => self::LOGIN_PASSWORD,
-            'newPassword' => self::NEW_PASSWORD,
-        ]);
-        $response->assertNoContent();
-
-        try {
-            $this->runQueuedHandlersFor(UserPasswordChanged::class);
-            $this->fail('Draining the queued reactor should surface the induced failure.');
-        } catch (AssertionFailedError $assertionFailedError) {
-            throw $assertionFailedError;
-        } catch (RuntimeException $runtimeException) {
-            // Then the committed change and the revocation of the other device survived the delivery failure
-            $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
-            $this->assertChangeSurvivedReactorFailure($user, $runtimeException);
-        }
-    }
-
-    #[Test]
     public function when_the_password_projection_fails_then_the_password_and_sessions_are_untouched(): void
     {
         // Given an authenticated user on two devices and a users projection that fails mid-change
@@ -193,27 +164,6 @@ class ChangePasswordTest extends AuthTestCase
         $this->assertNothingAudited();
     }
 
-    // --- Edge ---
-
-    #[Test]
-    public function when_the_password_is_changed_then_the_other_sessions_are_revoked(): void
-    {
-        // Given an authenticated user signed in on two devices — the current one plus one other
-        $user = $this->aRegisteredUser();
-        $currentNewAccessToken = $this->aSessionFor($user, 'web');
-        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
-
-        // When they change their password from the current device with the correct current password
-        $response = $this->changePassword($currentNewAccessToken->plainTextToken, [
-            'currentPassword' => self::LOGIN_PASSWORD,
-            'newPassword' => self::NEW_PASSWORD,
-        ]);
-
-        // Then the change succeeds, the other device no longer authenticates, and the current session survives
-        $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
-        $this->assertSame(1, $user->tokens()->count(), 'Only the current session must remain after a change.');
-    }
-
     #[Test]
     public function when_too_many_attempts_are_made_then_the_request_is_throttled(): void
     {
@@ -244,6 +194,56 @@ class ChangePasswordTest extends AuthTestCase
 
         // Then the mutation is refused before any work — the route requires the key (idempotency-key:required)
         $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::IdempotencyKeyRequired);
+    }
+
+    #[Test]
+    public function when_the_confirmation_reactor_fails_after_the_change_commits_then_the_change_and_the_revocation_survive(): void
+    {
+        // Given an authenticated user on two devices and a confirmation reactor that fails at delivery time
+        $user = $this->aRegisteredUser();
+        $currentNewAccessToken = $this->aSessionFor($user, 'web');
+        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
+        Queue::fake();
+        $this->bindThrowingPasswordChangedReactor();
+
+        // When they change their password and the deferred confirmation is drained
+        $response = $this->changePassword($currentNewAccessToken->plainTextToken, [
+            'currentPassword' => self::LOGIN_PASSWORD,
+            'newPassword' => self::NEW_PASSWORD,
+        ]);
+        $response->assertNoContent();
+
+        try {
+            $this->runQueuedHandlersFor(UserPasswordChanged::class);
+            $this->fail('Draining the queued reactor should surface the induced failure.');
+        } catch (AssertionFailedError $assertionFailedError) {
+            throw $assertionFailedError;
+        } catch (RuntimeException $runtimeException) {
+            // Then the committed change and the revocation of the other device survived the delivery failure
+            $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
+            $this->assertChangeSurvivedReactorFailure($user, $runtimeException);
+        }
+    }
+
+    // --- Edge ---
+
+    #[Test]
+    public function when_the_password_is_changed_then_the_other_sessions_are_revoked(): void
+    {
+        // Given an authenticated user signed in on two devices — the current one plus one other
+        $user = $this->aRegisteredUser();
+        $currentNewAccessToken = $this->aSessionFor($user, 'web');
+        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
+
+        // When they change their password from the current device with the correct current password
+        $response = $this->changePassword($currentNewAccessToken->plainTextToken, [
+            'currentPassword' => self::LOGIN_PASSWORD,
+            'newPassword' => self::NEW_PASSWORD,
+        ]);
+
+        // Then the change succeeds, the other device no longer authenticates, and the current session survives
+        $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
+        $this->assertSame(1, $user->tokens()->count(), 'Only the current session must remain after a change.');
     }
 
     #[Test]
@@ -369,19 +369,6 @@ class ChangePasswordTest extends AuthTestCase
     }
 
     /**
-     * @return array<string, array{array<string, string>, string, string}>
-     */
-    public static function provideInvalidChangePasswordPayloads(): array
-    {
-        return [
-            'missing new password' => [['currentPassword' => self::LOGIN_PASSWORD], 'newPassword', 'The new password field is required.'],
-            'new password under eight characters' => [['currentPassword' => self::LOGIN_PASSWORD, 'newPassword' => 'Sh0rt!'], 'newPassword', 'The new password field must be at least 8 characters.'],
-            'new password over the length cap' => [['currentPassword' => self::LOGIN_PASSWORD, 'newPassword' => str_repeat('a', 256)], 'newPassword', 'The new password field must not be greater than 255 characters.'],
-            'missing current password' => [['newPassword' => self::NEW_PASSWORD], 'currentPassword', 'The current password field is required.'],
-        ];
-    }
-
-    /**
      * The change was refused: the original password still authenticates, the attempted new
      * password was NOT stored, and not a single session was revoked (the Minimal Guarantee —
      * goes RED if any write or revoke leaks past a refused change).
@@ -392,6 +379,19 @@ class ChangePasswordTest extends AuthTestCase
         $this->assertTrue(Hash::check(self::LOGIN_PASSWORD, $user->password), 'The original password must still authenticate.');
         $this->assertFalse(Hash::check(self::NEW_PASSWORD, $user->password), 'A rejected new password must not be stored.');
         $this->assertSame($expectedSessions, $user->tokens()->count(), 'A rejected change must revoke no sessions.');
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string, string}>
+     */
+    public static function provideInvalidChangePasswordPayloads(): array
+    {
+        return [
+            'missing new password' => [['currentPassword' => self::LOGIN_PASSWORD], 'newPassword', 'The new password field is required.'],
+            'new password under eight characters' => [['currentPassword' => self::LOGIN_PASSWORD, 'newPassword' => 'Sh0rt!'], 'newPassword', 'The new password field must be at least 8 characters.'],
+            'new password over the length cap' => [['currentPassword' => self::LOGIN_PASSWORD, 'newPassword' => str_repeat('a', 256)], 'newPassword', 'The new password field must not be greater than 255 characters.'],
+            'missing current password' => [['newPassword' => self::NEW_PASSWORD], 'currentPassword', 'The current password field is required.'],
+        ];
     }
 
     /**

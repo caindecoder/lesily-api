@@ -31,19 +31,6 @@ class SharedTestHelpersAreDefinedOnceTest extends FoundationTestCase
     }
 
     /**
-     * @param  array<string, class-string>  $files
-     * @param  array<string, list<string>>  $declaredIn
-     */
-    protected function assertWalkedAndNoneDefinedTwice(array $files, array $declaredIn): void
-    {
-        $this->assertGreaterThanOrEqual(self::SHARED_FILES_AT_LEAST, count($files));
-        $this->assertArrayHasKey('tests/TestCase.php', $files);
-        $this->assertSame(['tests/TestCase.php'], $declaredIn['seededrole'] ?? []);
-        $this->assertSame(['tests/Feature/Companies/Memberships/CreatesMemberships.php'], $declaredIn['attachmember'] ?? []);
-        $this->assertSame([], array_filter($declaredIn, fn (array $paths): bool => count($paths) > 1));
-    }
-
-    /**
      * The root test case, every *TestCase.php and every trait under tests/, keyed by path.
      *
      * @return array<string, class-string>
@@ -65,6 +52,16 @@ class SharedTestHelpersAreDefinedOnceTest extends FoundationTestCase
         ksort($files);
 
         return $files;
+    }
+
+    protected function isModuleBase(string $path): bool
+    {
+        return $path !== 'tests/TestCase.php' && str_ends_with($path, 'TestCase.php');
+    }
+
+    protected function declaresATrait(string $contents): bool
+    {
+        return preg_match('/^trait\s+\w+/m', $contents) === 1;
     }
 
     /**
@@ -101,13 +98,16 @@ class SharedTestHelpersAreDefinedOnceTest extends FoundationTestCase
             && ! in_array(strtolower($reflectionMethod->getName()), self::LIFECYCLE_METHODS, true);
     }
 
-    protected function isModuleBase(string $path): bool
+    /**
+     * @param  array<string, class-string>  $files
+     * @param  array<string, list<string>>  $declaredIn
+     */
+    protected function assertWalkedAndNoneDefinedTwice(array $files, array $declaredIn): void
     {
-        return $path !== 'tests/TestCase.php' && str_ends_with($path, 'TestCase.php');
-    }
-
-    protected function declaresATrait(string $contents): bool
-    {
-        return preg_match('/^trait\s+\w+/m', $contents) === 1;
+        $this->assertGreaterThanOrEqual(self::SHARED_FILES_AT_LEAST, count($files));
+        $this->assertArrayHasKey('tests/TestCase.php', $files);
+        $this->assertSame(['tests/TestCase.php'], $declaredIn['seededrole'] ?? []);
+        $this->assertSame(['tests/Feature/Companies/Memberships/CreatesMemberships.php'], $declaredIn['attachmember'] ?? []);
+        $this->assertSame([], array_filter($declaredIn, fn (array $paths): bool => count($paths) > 1));
     }
 }

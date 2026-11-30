@@ -130,17 +130,6 @@ class ListInvoicesTest extends BillingTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function provideInvoicelessCompanyKinds(): array
-    {
-        return [
-            'free company - no invoices ever' => ['free'],
-            'trial company - pre-conversion' => ['trial'],
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $query
      */
     #[Test]
@@ -158,17 +147,6 @@ class ListInvoicesTest extends BillingTestCase
         // zero-result query, not a validation error (UC-1-120 alt 4a; declared
         // divergence from LeaveDates' reversed-range auto-swap)
         $this->assertEmptyInvoiceCollection($response);
-    }
-
-    /**
-     * @return array<string, array{array<string, mixed>}>
-     */
-    public static function provideZeroMatchFilters(): array
-    {
-        return [
-            'status matching no rows' => [['status' => 'paid']],
-            'min_amount above max_amount' => [['min_amount' => 60001, 'max_amount' => 59999]],
-        ];
     }
 
     #[Test]
@@ -292,6 +270,39 @@ class ListInvoicesTest extends BillingTestCase
         );
     }
 
+    #[Test]
+    public function when_filtering_by_amount_range_then_only_invoices_within_bounds_returned(): void
+    {
+        // Given invoices at LKR 400.00, 500.00, 600.00 and 700.00
+        $subscription = $this->subscriptionOf($this->company);
+        $this->anIssuedInvoiceFor($this->company, $subscription, [
+            'invoiceNumber' => 'INV-2026-000004',
+            'amountCents' => 40000,
+            'lineItems' => [self::planLineItem(40000)],
+        ]);
+        $atFloorInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
+            'invoiceNumber' => 'INV-2026-000001',
+            'amountCents' => 50000,
+            'lineItems' => [self::planLineItem(50000)],
+        ]);
+        $atCeilingInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
+            'invoiceNumber' => 'INV-2026-000002',
+            'amountCents' => 60000,
+            'lineItems' => [self::planLineItem(60000)],
+        ]);
+        $this->anIssuedInvoiceFor($this->company, $subscription, [
+            'invoiceNumber' => 'INV-2026-000003',
+            'amountCents' => 70000,
+            'lineItems' => [self::planLineItem(70000)],
+        ]);
+
+        // When they filter by the 50000–60000 cents range
+        $response = $this->listInvoicesAs($this->owner, $this->company, ['min_amount' => 50000, 'max_amount' => 60000]);
+
+        // Then both boundary invoices come back — the bounds are inclusive
+        $this->assertInvoiceIdsExactly($response, [$atFloorInvoice->getKey(), $atCeilingInvoice->getKey()]);
+    }
+
     // --- Happy ---
 
     #[Test]
@@ -308,20 +319,6 @@ class ListInvoicesTest extends BillingTestCase
         // Then exactly the matching invoice comes back (E28 — the full
         // filter-value × invoice-state table, one row per provider case)
         $this->assertInvoiceIdsInOrder($response, [$invoicesByState[$status]->getKey()]);
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideStoredStatuses(): array
-    {
-        return [
-            'pending' => ['pending'],
-            'paid' => ['paid'],
-            'failed' => ['failed'],
-            'refunded' => ['refunded'],
-            'voided' => ['voided'],
-        ];
     }
 
     #[Test]
@@ -372,39 +369,6 @@ class ListInvoicesTest extends BillingTestCase
         // Then only the open-dispute invoice comes back — disputed is the
         // has_dispute modifier, not a stored status (SM-1-04 §4; s129 R4 / F8)
         $this->assertInvoiceIdsInOrder($response, [$invoice->getKey()]);
-    }
-
-    #[Test]
-    public function when_filtering_by_amount_range_then_only_invoices_within_bounds_returned(): void
-    {
-        // Given invoices at LKR 400.00, 500.00, 600.00 and 700.00
-        $subscription = $this->subscriptionOf($this->company);
-        $this->anIssuedInvoiceFor($this->company, $subscription, [
-            'invoiceNumber' => 'INV-2026-000004',
-            'amountCents' => 40000,
-            'lineItems' => [self::planLineItem(40000)],
-        ]);
-        $atFloorInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
-            'invoiceNumber' => 'INV-2026-000001',
-            'amountCents' => 50000,
-            'lineItems' => [self::planLineItem(50000)],
-        ]);
-        $atCeilingInvoice = $this->anIssuedInvoiceFor($this->company, $subscription, [
-            'invoiceNumber' => 'INV-2026-000002',
-            'amountCents' => 60000,
-            'lineItems' => [self::planLineItem(60000)],
-        ]);
-        $this->anIssuedInvoiceFor($this->company, $subscription, [
-            'invoiceNumber' => 'INV-2026-000003',
-            'amountCents' => 70000,
-            'lineItems' => [self::planLineItem(70000)],
-        ]);
-
-        // When they filter by the 50000–60000 cents range
-        $response = $this->listInvoicesAs($this->owner, $this->company, ['min_amount' => 50000, 'max_amount' => 60000]);
-
-        // Then both boundary invoices come back — the bounds are inclusive
-        $this->assertInvoiceIdsExactly($response, [$atFloorInvoice->getKey(), $atCeilingInvoice->getKey()]);
     }
 
     #[Test]
@@ -474,47 +438,6 @@ class ListInvoicesTest extends BillingTestCase
             fn (string $seedKey) => $seeds[$seedKey]->getKey(),
             $expectedSeedOrder,
         ));
-    }
-
-    /**
-     * @return array<string, array{?string, array<int, string>}>
-     */
-    public static function provideSortOrders(): array
-    {
-        return [
-            'absent - newest issued first' => [null, ['march-60000', 'february-50000', 'january-70000']],
-            'issued_at - oldest first' => ['issued_at', ['january-70000', 'february-50000', 'march-60000']],
-            'amount - cheapest first' => ['amount', ['february-50000', 'march-60000', 'january-70000']],
-            '-amount - dearest first' => ['-amount', ['january-70000', 'march-60000', 'february-50000']],
-        ];
-    }
-
-    /**
-     * Three pending invoices whose issue months and amounts deliberately
-     * disagree, so every sort token produces a distinct order.
-     *
-     * @return array<string, InvoiceReadModel>
-     */
-    protected function threeInvoicesVaryingDateAndAmount(Company $company, SubscriptionReadModel $subscription): array
-    {
-        $rows = [
-            'january-70000' => ['2026-01-10 09:00:00', 70000, 'INV-2026-000001'],
-            'february-50000' => ['2026-02-10 09:00:00', 50000, 'INV-2026-000002'],
-            'march-60000' => ['2026-03-10 09:00:00', 60000, 'INV-2026-000003'],
-        ];
-
-        $seeds = [];
-        foreach ($rows as $seedKey => [$issuedAt, $amountCents, $invoiceNumber]) {
-            $this->travelTo(CarbonImmutable::parse($issuedAt));
-            $seeds[$seedKey] = $this->anIssuedInvoiceFor($company, $subscription, [
-                'invoiceNumber' => $invoiceNumber,
-                'amountCents' => $amountCents,
-                'lineItems' => [self::planLineItem($amountCents)],
-            ]);
-        }
-        $this->travelBack();
-
-        return $seeds;
     }
 
     #[Test]
@@ -595,68 +518,6 @@ class ListInvoicesTest extends BillingTestCase
     }
 
     /**
-     * The drift-sensitive shape of an invoices row: every column's filled/null
-     * state plus the status discriminator by value — identity, tenant, and
-     * clock columns excluded (they legitimately differ per row).
-     *
-     * @return array<string, bool|string>
-     */
-    protected function projectedRowShape(InvoiceReadModel $invoice): array
-    {
-        $attributes = $invoice->refresh()->getAttributes();
-
-        $shape = collect($attributes)
-            ->except(['id', 'company_id', 'subscription_id', 'invoice_number', 'created_at', 'updated_at'])
-            ->map(fn (mixed $value): bool => $value !== null)
-            ->all();
-        $shape['status'] = $attributes['status'];
-        ksort($shape);
-
-        return $shape;
-    }
-
-    /**
-     * A single plan line item whose amount matches the invoice total — the
-     * aggregate validates SUM(lineItems) == amountCents at issue time.
-     *
-     * @return array<string, mixed>
-     */
-    protected static function planLineItem(int $amountCents): array
-    {
-        return [
-            'description' => 'Pro Plan — Monthly',
-            'quantity' => 1,
-            'unitPriceCents' => $amountCents,
-            'amountCents' => $amountCents,
-            'lineType' => 'plan_subscription',
-            'sortOrder' => 0,
-        ];
-    }
-
-    /**
-     * One seam-seeded invoice per stored SM-1-04 state, keyed by state — unique
-     * invoice numbers per row (the shared fixture pins a fixed number).
-     *
-     * @return array<string, InvoiceReadModel>
-     */
-    protected function oneInvoicePerStoredState(Company $company, SubscriptionReadModel $subscription): array
-    {
-        // The pending seed deliberately carries an open dispute: a stored-status
-        // filter must ignore the has_dispute modifier (SM-1-04 §4 orthogonality).
-        $invoices = ['pending' => $this->aDisputedInvoiceFor($company, $subscription, [
-            'invoiceNumber' => 'INV-2026-000001',
-        ])];
-
-        foreach (['paid', 'failed', 'refunded', 'voided'] as $index => $state) {
-            $invoices[$state] = $this->anInvoiceInState($state, $subscription, [
-                'invoiceNumber' => sprintf('INV-2026-%06d', $index + 2),
-            ]);
-        }
-
-        return $invoices;
-    }
-
-    /**
      * @return array<string, array{array<string, mixed>, string, string}>
      */
     public static function provideInvalidQueryInputs(): array
@@ -701,5 +562,144 @@ class ListInvoicesTest extends BillingTestCase
             'ascii whitespace per_page' => ['per_page', ' '],
             'ascii whitespace status' => ['status', ' '],
         ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideInvoicelessCompanyKinds(): array
+    {
+        return [
+            'free company - no invoices ever' => ['free'],
+            'trial company - pre-conversion' => ['trial'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function provideZeroMatchFilters(): array
+    {
+        return [
+            'status matching no rows' => [['status' => 'paid']],
+            'min_amount above max_amount' => [['min_amount' => 60001, 'max_amount' => 59999]],
+        ];
+    }
+
+    /**
+     * The drift-sensitive shape of an invoices row: every column's filled/null
+     * state plus the status discriminator by value — identity, tenant, and
+     * clock columns excluded (they legitimately differ per row).
+     *
+     * @return array<string, bool|string>
+     */
+    protected function projectedRowShape(InvoiceReadModel $invoice): array
+    {
+        $attributes = $invoice->refresh()->getAttributes();
+
+        $shape = collect($attributes)
+            ->except(['id', 'company_id', 'subscription_id', 'invoice_number', 'created_at', 'updated_at'])
+            ->map(fn (mixed $value): bool => $value !== null)
+            ->all();
+        $shape['status'] = $attributes['status'];
+        ksort($shape);
+
+        return $shape;
+    }
+
+    /**
+     * A single plan line item whose amount matches the invoice total — the
+     * aggregate validates SUM(lineItems) == amountCents at issue time.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function planLineItem(int $amountCents): array
+    {
+        return [
+            'description' => 'Pro Plan — Monthly',
+            'quantity' => 1,
+            'unitPriceCents' => $amountCents,
+            'amountCents' => $amountCents,
+            'lineType' => 'plan_subscription',
+            'sortOrder' => 0,
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideStoredStatuses(): array
+    {
+        return [
+            'pending' => ['pending'],
+            'paid' => ['paid'],
+            'failed' => ['failed'],
+            'refunded' => ['refunded'],
+            'voided' => ['voided'],
+        ];
+    }
+
+    /**
+     * One seam-seeded invoice per stored SM-1-04 state, keyed by state — unique
+     * invoice numbers per row (the shared fixture pins a fixed number).
+     *
+     * @return array<string, InvoiceReadModel>
+     */
+    protected function oneInvoicePerStoredState(Company $company, SubscriptionReadModel $subscription): array
+    {
+        // The pending seed deliberately carries an open dispute: a stored-status
+        // filter must ignore the has_dispute modifier (SM-1-04 §4 orthogonality).
+        $invoices = ['pending' => $this->aDisputedInvoiceFor($company, $subscription, [
+            'invoiceNumber' => 'INV-2026-000001',
+        ])];
+
+        foreach (['paid', 'failed', 'refunded', 'voided'] as $index => $state) {
+            $invoices[$state] = $this->anInvoiceInState($state, $subscription, [
+                'invoiceNumber' => sprintf('INV-2026-%06d', $index + 2),
+            ]);
+        }
+
+        return $invoices;
+    }
+
+    /**
+     * @return array<string, array{?string, array<int, string>}>
+     */
+    public static function provideSortOrders(): array
+    {
+        return [
+            'absent - newest issued first' => [null, ['march-60000', 'february-50000', 'january-70000']],
+            'issued_at - oldest first' => ['issued_at', ['january-70000', 'february-50000', 'march-60000']],
+            'amount - cheapest first' => ['amount', ['february-50000', 'march-60000', 'january-70000']],
+            '-amount - dearest first' => ['-amount', ['january-70000', 'march-60000', 'february-50000']],
+        ];
+    }
+
+    /**
+     * Three pending invoices whose issue months and amounts deliberately
+     * disagree, so every sort token produces a distinct order.
+     *
+     * @return array<string, InvoiceReadModel>
+     */
+    protected function threeInvoicesVaryingDateAndAmount(Company $company, SubscriptionReadModel $subscription): array
+    {
+        $rows = [
+            'january-70000' => ['2026-01-10 09:00:00', 70000, 'INV-2026-000001'],
+            'february-50000' => ['2026-02-10 09:00:00', 50000, 'INV-2026-000002'],
+            'march-60000' => ['2026-03-10 09:00:00', 60000, 'INV-2026-000003'],
+        ];
+
+        $seeds = [];
+        foreach ($rows as $seedKey => [$issuedAt, $amountCents, $invoiceNumber]) {
+            $this->travelTo(CarbonImmutable::parse($issuedAt));
+            $seeds[$seedKey] = $this->anIssuedInvoiceFor($company, $subscription, [
+                'invoiceNumber' => $invoiceNumber,
+                'amountCents' => $amountCents,
+                'lineItems' => [self::planLineItem($amountCents)],
+            ]);
+        }
+        $this->travelBack();
+
+        return $seeds;
     }
 }

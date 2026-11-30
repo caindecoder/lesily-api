@@ -69,6 +69,15 @@ class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
         }
     }
 
+    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
+    {
+        return MarkBreachFalseAlarmCommand::from([
+            'breachId' => $breachId,
+            'reason' => 'monitoring misconfiguration',
+            'findings' => 'The alert fired on the company\'s own test export.',
+        ]);
+    }
+
     /**
      * @return array<string, array{Closure(self, string): BreachIncident, class-string<DomainException>, string}>
      */
@@ -141,14 +150,5 @@ class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)->markFalseAlarm($this->aFalseAlarmFor($breachId), $this->platformAdmin)->persist();
 
         return $breachId;
-    }
-
-    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
-    {
-        return MarkBreachFalseAlarmCommand::from([
-            'breachId' => $breachId,
-            'reason' => 'monitoring misconfiguration',
-            'findings' => 'The alert fired on the company\'s own test export.',
-        ]);
     }
 }

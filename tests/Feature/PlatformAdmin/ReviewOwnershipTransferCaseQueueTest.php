@@ -164,6 +164,48 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     }
 
     #[Test]
+    public function when_the_queue_spans_multiple_pages_then_the_requested_page_is_returned_with_its_own_audit_row(): void
+    {
+        // Given sixteen cases — one more than a default page
+        OwnershipTransferCase::factory()->count(16)->forCompany($this->company)->create();
+
+        // When the second page is requested
+        $response = $this->listCases($this->platformAdmin, ['page' => 2]);
+
+        // Then the page holds the one remaining case, the meta says so exactly,
+        // and the audit row evidences THIS page — one row per page
+        $response->assertOk();
+        $response->assertJsonCount(1, 'data');
+        $this->assertCasePage($response, ['page' => 2, 'per_page' => 15, 'total' => 16, 'last_page' => 2]);
+        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+            'filters' => [],
+            'result_count' => 1,
+            'page' => 2,
+        ]);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    #[Test]
+    public function when_a_page_size_is_requested_then_the_page_honours_it(): void
+    {
+        // Given five cases and a request for pages of two
+        OwnershipTransferCase::factory()->count(5)->forCompany($this->company)->create();
+
+        // When the queue is requested with per_page=2
+        $response = $this->listCases($this->platformAdmin, ['per_page' => 2]);
+
+        // Then exactly two rows come back and the meta reports the requested size
+        $response->assertJsonCount(2, 'data');
+        $this->assertCasePage($response, ['page' => 1, 'per_page' => 2, 'total' => 5, 'last_page' => 3]);
+        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+            'filters' => [],
+            'result_count' => 2,
+            'page' => 1,
+        ]);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    #[Test]
     public function when_cases_exist_across_tenants_then_the_queue_lists_every_company_newest_first(): void
     {
         // Given three cases across two tenants, minted at distinct instants
@@ -262,48 +304,6 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     }
 
     #[Test]
-    public function when_the_queue_spans_multiple_pages_then_the_requested_page_is_returned_with_its_own_audit_row(): void
-    {
-        // Given sixteen cases — one more than a default page
-        OwnershipTransferCase::factory()->count(16)->forCompany($this->company)->create();
-
-        // When the second page is requested
-        $response = $this->listCases($this->platformAdmin, ['page' => 2]);
-
-        // Then the page holds the one remaining case, the meta says so exactly,
-        // and the audit row evidences THIS page — one row per page
-        $response->assertOk();
-        $response->assertJsonCount(1, 'data');
-        $this->assertCasePage($response, ['page' => 2, 'per_page' => 15, 'total' => 16, 'last_page' => 2]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
-            'filters' => [],
-            'result_count' => 1,
-            'page' => 2,
-        ]);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-    }
-
-    #[Test]
-    public function when_a_page_size_is_requested_then_the_page_honours_it(): void
-    {
-        // Given five cases and a request for pages of two
-        OwnershipTransferCase::factory()->count(5)->forCompany($this->company)->create();
-
-        // When the queue is requested with per_page=2
-        $response = $this->listCases($this->platformAdmin, ['per_page' => 2]);
-
-        // Then exactly two rows come back and the meta reports the requested size
-        $response->assertJsonCount(2, 'data');
-        $this->assertCasePage($response, ['page' => 1, 'per_page' => 2, 'total' => 5, 'last_page' => 3]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
-            'filters' => [],
-            'result_count' => 2,
-            'page' => 1,
-        ]);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-    }
-
-    #[Test]
     public function when_the_admin_lists_the_queue_then_the_page_carries_exactly_the_admin_contract(): void
     {
         // Given one closed-executed case — every contract key meaningful
@@ -337,18 +337,6 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function statusFilterProvider(): array
-    {
-        return [
-            'open cases' => ['open'],
-            'verified cases' => ['verified'],
-            'closed cases' => ['closed'],
-        ];
-    }
-
-    /**
      * @return array<string, array{array<string, mixed>, string, string}>
      */
     public static function invalidQueryProvider(): array
@@ -377,6 +365,18 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
             'empty per_page' => ['per_page', ''],
             'ascii whitespace per_page' => ['per_page', ' '],
             'ascii whitespace company_id' => ['company_id', ' '],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function statusFilterProvider(): array
+    {
+        return [
+            'open cases' => ['open'],
+            'verified cases' => ['verified'],
+            'closed cases' => ['closed'],
         ];
     }
 }

@@ -174,12 +174,6 @@ class ApiErrorResponseTest extends FoundationTestCase
         $this->assertSame($correlationId, $response->headers->get('Correlation-Id'));
     }
 
-    protected function assertErrorCarriesCorrelationId(TestResponse $response, string $expectedId): void
-    {
-        $response->assertJsonPath('correlation_id', $expectedId);
-        $this->assertSame($expectedId, $response->headers->get('Correlation-Id'));
-    }
-
     protected function assertFieldValidationErrors(TestResponse $response, string $field, string $message): void
     {
         $response->assertUnprocessable();
@@ -202,5 +196,11 @@ class ApiErrorResponseTest extends FoundationTestCase
         $response->assertJsonPath('message', 'An unexpected error occurred.');
         $response->assertDontSee('boom', false);
         $response->assertDontSee('.php', false);
+    }
+
+    protected function assertErrorCarriesCorrelationId(TestResponse $response, string $expectedId): void
+    {
+        $response->assertJsonPath('correlation_id', $expectedId);
+        $this->assertSame($expectedId, $response->headers->get('Correlation-Id'));
     }
 }

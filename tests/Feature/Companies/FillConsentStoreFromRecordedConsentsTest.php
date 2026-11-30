@@ -84,6 +84,17 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         ], $this->storedConsents());
     }
 
+    protected function runFillMigration(): void
+    {
+        $migration = require database_path('migrations/'.self::FILL_MIGRATION);
+
+        if (! $migration instanceof Migration || ! method_exists($migration, 'up')) {
+            $this->fail('The fill migration must return a migration with up().');
+        }
+
+        $migration->up();
+    }
+
     /**
      * @return array{User, Company}
      */
@@ -94,6 +105,18 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         $owner = $this->aCompanyMember($company, 'owner');
 
         return [$owner, $company];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function consentRowsWithIds(): array
+    {
+        return ConsentRecord::query()
+            ->orderBy('stored_event_id')
+            ->get()
+            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
+            ->all();
     }
 
     /**
@@ -126,28 +149,5 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
                 $consent->consented_at->toDateTimeString(),
             ])
             ->all();
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function consentRowsWithIds(): array
-    {
-        return ConsentRecord::query()
-            ->orderBy('stored_event_id')
-            ->get()
-            ->map(fn (ConsentRecord $consent): array => $consent->getAttributes())
-            ->all();
-    }
-
-    protected function runFillMigration(): void
-    {
-        $migration = require database_path('migrations/'.self::FILL_MIGRATION);
-
-        if (! $migration instanceof Migration || ! method_exists($migration, 'up')) {
-            $this->fail('The fill migration must return a migration with up().');
-        }
-
-        $migration->up();
     }
 }

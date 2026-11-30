@@ -67,23 +67,6 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->assertMembershipRoleUnchanged($membershipId, $this->seededRole('employee'));
     }
 
-    /**
-     * Roles WITHOUT users.change-role — only Owner/Admin hold it (matrix D4;
-     * hr_officer may invite/revoke-invitation but NOT change roles).
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function provideDeniedChangeRoleRoles(): array
-    {
-        return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'auditor' => ['auditor'],
-            'manager' => ['manager'],
-        ];
-    }
-
     #[Test]
     public function when_membership_belongs_to_another_company_then_change_is_refused_as_not_found(): void
     {
@@ -114,26 +97,6 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         // Then
         $this->assertValidationRejected($response, 'roleCode', $message);
         $this->assertMembershipRoleUnchanged($membershipId, $this->seededRole('employee'));
-    }
-
-    /**
-     * Role codes the whitelist must reject — owner is never change-role-assignable
-     * (ownership transfer only, R-A s112), platform_super_admin is not a company
-     * role, manager is seeded is_assignable=false, unknown codes don't exist, and
-     * a missing field fails required. The chunk-1 Enterprise custom-role gate is a
-     * declared deferral (R-F s112) — this whitelist IS today's buildable edge.
-     *
-     * @return array<string, array{0: ?string, 1: string}>
-     */
-    public static function provideNonAssignableRoleCodes(): array
-    {
-        return [
-            'owner' => ['owner', 'The selected role code is invalid.'],
-            'platform super admin' => ['platform_super_admin', 'The selected role code is invalid.'],
-            'manager' => ['manager', 'The selected role code is invalid.'],
-            'unknown code' => ['ninja', 'The selected role code is invalid.'],
-            'missing' => [null, 'The role code field is required.'],
-        ];
     }
 
     #[Test]
@@ -330,38 +293,6 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     }
 
     #[Test]
-    #[DataProvider('provideAllowedChangeRoleRoles')]
-    public function when_authorized_actor_changes_member_role_then_role_is_updated(string $actorRole): void
-    {
-        // Given
-        $actor = $this->memberWithRole($actorRole);
-        [, $membershipId] = $this->anAcceptedMembership($this->company, $actor, 'bob@contoso.lk');
-
-        // When
-        $response = $this->changeRole($actor, $this->company, $membershipId);
-
-        // Then
-        $this->assertRoleChangeEnvelope($response, $this->seededRole('hr_officer'), $membershipId);
-        $this->assertMembershipRoleChanged($membershipId, $actor, $this->seededRole('hr_officer'));
-    }
-
-    #[Test]
-    public function when_an_authorized_actor_changes_a_role_then_the_change_is_audited_from_and_to(): void
-    {
-        // Given Bob, an employee of Contoso, and an admin on a known device
-        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $this->fromADevice();
-
-        // When the admin makes Bob an HR officer
-        $response = $this->changeRole($this->admin, $this->company, $membershipId);
-
-        // Then the change is audited from employee to HR officer, by the admin
-        $response->assertOk();
-        $this->assertRoleChangeAudited($response, CompanyUser::query()->findOrFail($membershipId), 'employee');
-        $this->assertActedBy(AuditAction::RoleChanged, $this->admin, 'admin');
-    }
-
-    #[Test]
     public function when_admin_changes_another_admins_role_then_change_succeeds(): void
     {
         // Given a second admin, promoted through the endpoint (arrange via the
@@ -436,17 +367,36 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->assertOwnerGuardDecidedUnderLock($capture, 'company_user');
     }
 
-    /**
-     * Roles WITH users.change-role (matrix D4) — owner and admin only.
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function provideAllowedChangeRoleRoles(): array
+    #[Test]
+    #[DataProvider('provideAllowedChangeRoleRoles')]
+    public function when_authorized_actor_changes_member_role_then_role_is_updated(string $actorRole): void
     {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-        ];
+        // Given
+        $actor = $this->memberWithRole($actorRole);
+        [, $membershipId] = $this->anAcceptedMembership($this->company, $actor, 'bob@contoso.lk');
+
+        // When
+        $response = $this->changeRole($actor, $this->company, $membershipId);
+
+        // Then
+        $this->assertRoleChangeEnvelope($response, $this->seededRole('hr_officer'), $membershipId);
+        $this->assertMembershipRoleChanged($membershipId, $actor, $this->seededRole('hr_officer'));
+    }
+
+    #[Test]
+    public function when_an_authorized_actor_changes_a_role_then_the_change_is_audited_from_and_to(): void
+    {
+        // Given Bob, an employee of Contoso, and an admin on a known device
+        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $this->fromADevice();
+
+        // When the admin makes Bob an HR officer
+        $response = $this->changeRole($this->admin, $this->company, $membershipId);
+
+        // Then the change is audited from employee to HR officer, by the admin
+        $response->assertOk();
+        $this->assertRoleChangeAudited($response, CompanyUser::query()->findOrFail($membershipId), 'employee');
+        $this->assertActedBy(AuditAction::RoleChanged, $this->admin, 'admin');
     }
 
     /**
@@ -464,6 +414,88 @@ class ChangeMemberRoleTest extends MembershipsTestCase
             $this->roleCode === null ? [] : ['roleCode' => $this->roleCode],
             ['X-Company-Context' => $company->getKey()]
         );
+    }
+
+    /**
+     * No UserMembershipRoleChanged event was ever recorded — the sad path was
+     * rejected before any state change (for sads with no target row to inspect).
+     */
+    protected function assertNoRoleChangeRecorded(): void
+    {
+        $this->assertSame(0, LesilyStoredEvent::query()
+            ->where('event_class', UserMembershipRoleChanged::class)
+            ->count());
+    }
+
+    /**
+     * Roles WITHOUT users.change-role — only Owner/Admin hold it (matrix D4;
+     * hr_officer may invite/revoke-invitation but NOT change roles).
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function provideDeniedChangeRoleRoles(): array
+    {
+        return [
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'auditor' => ['auditor'],
+            'manager' => ['manager'],
+        ];
+    }
+
+    /**
+     * The membership still holds $role and no UserMembershipRoleChanged event
+     * was ever recorded for it — sad paths change nothing (the LD state-unchanged
+     * discipline). withTrashed so removed-membership sads can assert too.
+     */
+    protected function assertMembershipRoleUnchanged(string $membershipId, Role $role): void
+    {
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+
+        $this->assertSame($role->getKey(), $companyUser->role_id);
+        $this->assertSame(0, LesilyStoredEvent::query()
+            ->where('event_class', UserMembershipRoleChanged::class)
+            ->where('event_properties->membershipId', $membershipId)
+            ->count());
+    }
+
+    /**
+     * Role codes the whitelist must reject — owner is never change-role-assignable
+     * (ownership transfer only, R-A s112), platform_super_admin is not a company
+     * role, manager is seeded is_assignable=false, unknown codes don't exist, and
+     * a missing field fails required. The chunk-1 Enterprise custom-role gate is a
+     * declared deferral (R-F s112) — this whitelist IS today's buildable edge.
+     *
+     * @return array<string, array{0: ?string, 1: string}>
+     */
+    public static function provideNonAssignableRoleCodes(): array
+    {
+        return [
+            'owner' => ['owner', 'The selected role code is invalid.'],
+            'platform super admin' => ['platform_super_admin', 'The selected role code is invalid.'],
+            'manager' => ['manager', 'The selected role code is invalid.'],
+            'unknown code' => ['ninja', 'The selected role code is invalid.'],
+            'missing' => [null, 'The role code field is required.'],
+        ];
+    }
+
+    /**
+     * The role change landed on a membership removed before the response
+     * echoed it: the trashed pivot holds $role under its removal stamp, and
+     * exactly one UserMembershipRoleChanged stored event names it with $role.
+     */
+    protected function assertRoleChangeStoodOnRemovedMembership(string $membershipId, Role $role): void
+    {
+        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
+
+        $this->assertSame($role->getKey(), $companyUser->role_id);
+        $this->assertNotNull($companyUser->deleted_at);
+        $this->assertSame(1, LesilyStoredEvent::query()
+            ->where('event_class', UserMembershipRoleChanged::class)
+            ->where('event_properties->membershipId', $membershipId)
+            ->where('event_properties->toRoleId', $role->getKey())
+            ->count());
     }
 
     /**
@@ -503,47 +535,15 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     }
 
     /**
-     * The role change landed on a membership removed before the response
-     * echoed it: the trashed pivot holds $role under its removal stamp, and
-     * exactly one UserMembershipRoleChanged stored event names it with $role.
+     * Roles WITH users.change-role (matrix D4) — owner and admin only.
+     *
+     * @return array<string, array{0: string}>
      */
-    protected function assertRoleChangeStoodOnRemovedMembership(string $membershipId, Role $role): void
+    public static function provideAllowedChangeRoleRoles(): array
     {
-        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
-
-        $this->assertSame($role->getKey(), $companyUser->role_id);
-        $this->assertNotNull($companyUser->deleted_at);
-        $this->assertSame(1, LesilyStoredEvent::query()
-            ->where('event_class', UserMembershipRoleChanged::class)
-            ->where('event_properties->membershipId', $membershipId)
-            ->where('event_properties->toRoleId', $role->getKey())
-            ->count());
-    }
-
-    /**
-     * No UserMembershipRoleChanged event was ever recorded — the sad path was
-     * rejected before any state change (for sads with no target row to inspect).
-     */
-    protected function assertNoRoleChangeRecorded(): void
-    {
-        $this->assertSame(0, LesilyStoredEvent::query()
-            ->where('event_class', UserMembershipRoleChanged::class)
-            ->count());
-    }
-
-    /**
-     * The membership still holds $role and no UserMembershipRoleChanged event
-     * was ever recorded for it — sad paths change nothing (the LD state-unchanged
-     * discipline). withTrashed so removed-membership sads can assert too.
-     */
-    protected function assertMembershipRoleUnchanged(string $membershipId, Role $role): void
-    {
-        $companyUser = CompanyUser::withTrashed()->whereKey($membershipId)->sole();
-
-        $this->assertSame($role->getKey(), $companyUser->role_id);
-        $this->assertSame(0, LesilyStoredEvent::query()
-            ->where('event_class', UserMembershipRoleChanged::class)
-            ->where('event_properties->membershipId', $membershipId)
-            ->count());
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+        ];
     }
 }

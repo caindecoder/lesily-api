@@ -171,19 +171,26 @@ class RemoveMemberTest extends MembershipsTestCase
         $this->assertNotAudited(AuditAction::MemberRemoved);
     }
 
+    /**
+     * @param  array{sqlstate: string, code: int, message: string}  $failure
+     */
     #[Test]
-    public function when_a_member_with_active_sessions_is_removed_then_their_sessions_are_revoked(): void
-    {
-        // Given a member with two active sessions
-        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $newAccessToken = $this->aSessionFor($member, 'web');
-        $this->aSessionFor($member, 'mobile');
+    #[DataProvider('contentionProvider')]
+    public function when_the_removal_hits_lock_contention_then_it_is_refused_as_a_conflict(
+        array $failure,
+        int $expectedStatus,
+        ApiErrorCode $apiErrorCode,
+    ): void {
+        // Given — a member to remove and a write inside the locked
+        // transaction that dies the way the driver reports it
+        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $this->induceProjectorFailureFor(UserRemovedFromCompany::class, $this->syntheticQueryException($failure));
 
-        // When the member is removed
-        $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent();
+        // When — the admin removes the member
+        $response = $this->removeMember($this->admin, $this->company, $membershipId);
 
-        // Then every one of their sessions is revoked — none authenticates
-        $this->assertMemberSessionsRevoked($member, $newAccessToken);
+        // Then — contention answers as a conflict; anything else passes through
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
     #[Test]
@@ -227,6 +234,36 @@ class RemoveMemberTest extends MembershipsTestCase
     }
 
     #[Test]
+    public function when_the_removal_reads_the_membership_it_will_write_then_it_locks_it(): void
+    {
+        // Given
+        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+
+        // When
+        $capture = $this->recordedQueriesDuring(
+            fn () => $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent()
+        );
+
+        // Then
+        $this->assertOwnerGuardDecidedUnderLock($capture, 'company_user');
+    }
+
+    #[Test]
+    public function when_a_member_with_active_sessions_is_removed_then_their_sessions_are_revoked(): void
+    {
+        // Given a member with two active sessions
+        [$member, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        $newAccessToken = $this->aSessionFor($member, 'web');
+        $this->aSessionFor($member, 'mobile');
+
+        // When the member is removed
+        $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent();
+
+        // Then every one of their sessions is revoked — none authenticates
+        $this->assertMemberSessionsRevoked($member, $newAccessToken);
+    }
+
+    #[Test]
     #[DataProvider('provideAuthorizedActors')]
     public function when_an_authorized_actor_removes_a_member_then_the_member_is_removed(string $actorRole): void
     {
@@ -260,43 +297,6 @@ class RemoveMemberTest extends MembershipsTestCase
     }
 
     /**
-     * @param  array{sqlstate: string, code: int, message: string}  $failure
-     */
-    #[Test]
-    #[DataProvider('contentionProvider')]
-    public function when_the_removal_hits_lock_contention_then_it_is_refused_as_a_conflict(
-        array $failure,
-        int $expectedStatus,
-        ApiErrorCode $apiErrorCode,
-    ): void {
-        // Given — a member to remove and a write inside the locked
-        // transaction that dies the way the driver reports it
-        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-        $this->induceProjectorFailureFor(UserRemovedFromCompany::class, $this->syntheticQueryException($failure));
-
-        // When — the admin removes the member
-        $response = $this->removeMember($this->admin, $this->company, $membershipId);
-
-        // Then — contention answers as a conflict; anything else passes through
-        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
-    }
-
-    #[Test]
-    public function when_the_removal_reads_the_membership_it_will_write_then_it_locks_it(): void
-    {
-        // Given
-        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
-
-        // When
-        $capture = $this->recordedQueriesDuring(
-            fn () => $this->removeMember($this->admin, $this->company, $membershipId)->assertNoContent()
-        );
-
-        // Then
-        $this->assertOwnerGuardDecidedUnderLock($capture, 'company_user');
-    }
-
-    /**
      * Roles WITHOUT users.remove — only Owner/Admin hold it (matrix D4/D10;
      * hr_officer may invite/revoke-invitation but NOT remove members).
      *
@@ -311,6 +311,31 @@ class RemoveMemberTest extends MembershipsTestCase
             'auditor' => ['auditor'],
             'manager' => ['manager'],
         ];
+    }
+
+    protected function assertMemberSessionStands(User $member, NewAccessToken $newAccessToken): void
+    {
+        $this->assertTrue($member->tokens()->whereKey($newAccessToken->accessToken->getKey())->exists());
+
+        Auth::forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
+            ->getJson('/api/_test/authenticated-probe')
+            ->assertOk();
+    }
+
+    /**
+     * The removed member holds no session and a previously-valid token no longer
+     * authenticates (D6 inline coarse account-level kill; forgetGuards forces a
+     * fresh DB re-check — amendment P).
+     */
+    protected function assertMemberSessionsRevoked(User $member, NewAccessToken $newAccessToken): void
+    {
+        $this->assertSame(0, $member->tokens()->count());
+
+        Auth::forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
+            ->getJson('/api/_test/authenticated-probe')
+            ->assertUnauthorized();
     }
 
     /**
@@ -356,30 +381,5 @@ class RemoveMemberTest extends MembershipsTestCase
     {
         $response->assertOk();
         $this->assertNotContains($member->getKey(), $response->collect('data')->pluck('user.id')->all());
-    }
-
-    /**
-     * The removed member holds no session and a previously-valid token no longer
-     * authenticates (D6 inline coarse account-level kill; forgetGuards forces a
-     * fresh DB re-check — amendment P).
-     */
-    protected function assertMemberSessionsRevoked(User $member, NewAccessToken $newAccessToken): void
-    {
-        $this->assertSame(0, $member->tokens()->count());
-
-        Auth::forgetGuards();
-        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
-            ->getJson('/api/_test/authenticated-probe')
-            ->assertUnauthorized();
-    }
-
-    protected function assertMemberSessionStands(User $member, NewAccessToken $newAccessToken): void
-    {
-        $this->assertTrue($member->tokens()->whereKey($newAccessToken->accessToken->getKey())->exists());
-
-        Auth::forgetGuards();
-        $this->withHeader('Authorization', "Bearer {$newAccessToken->plainTextToken}")
-            ->getJson('/api/_test/authenticated-probe')
-            ->assertOk();
     }
 }

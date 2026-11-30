@@ -135,6 +135,41 @@ class ViewSubscriptionTest extends BillingTestCase
         ]);
     }
 
+    // Happy — tenant isolation (UC-1-041 Gherkin): a user owning two companies
+    // sees ONLY the context company's subscription. Company B's row is projected
+    // FIRST so an unscoped fetch would surface B — the isolation is what keeps
+    // this green. Payload identity proves nothing of B leaks.
+    #[Test]
+    public function when_user_belongs_to_multiple_companies_then_only_context_company_is_reported(): void
+    {
+        // Given a user owning trial Company A and the ready-made Company B (B's subscription projected first)
+        $this->travelTo('2026-06-01 00:00:00');
+        $otherCompany = Company::factory()->withoutPlan()->create();
+        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
+        $this->aConsentRecordedBy($this->owner, $otherCompany);
+        $otherSubscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(10));
+
+        // When they request the subscription state under Company A's context
+        $response = $this->viewSubscriptionAs($this->owner, $otherCompany);
+
+        // Then only Company A's subscription state is reported
+        $this->assertExactSubscriptionContract($response, [
+            'id' => $otherSubscription->getKey(),
+            'status' => 'trial',
+            'plan' => null,
+            'trial_ends_at' => '2026-06-11T00:00:00.000000Z',
+            'add_ons' => [],
+            'cancelled_at' => null,
+            'ended_source' => null,
+            'billing_cycle' => null,
+            'period_start' => null,
+            'period_end' => null,
+            'next_charge_at' => null,
+            'payment_method_summary' => null,
+            'past_due_status' => null,
+        ]);
+    }
+
     // Happy — every role the 2026-05-24 matrix grants billing.view (owner ✅,
     // admin ✅ view-only, auditor 👁️ read-only — R2 s129) reads the same
     // 13-key subscription shape.
@@ -175,41 +210,6 @@ class ViewSubscriptionTest extends BillingTestCase
             'plan' => 'pro',
             'trial_ends_at' => '2026-06-13T00:00:00.000000Z',
             'add_ons' => ['template_engine'],
-            'cancelled_at' => null,
-            'ended_source' => null,
-            'billing_cycle' => null,
-            'period_start' => null,
-            'period_end' => null,
-            'next_charge_at' => null,
-            'payment_method_summary' => null,
-            'past_due_status' => null,
-        ]);
-    }
-
-    // Happy — tenant isolation (UC-1-041 Gherkin): a user owning two companies
-    // sees ONLY the context company's subscription. Company B's row is projected
-    // FIRST so an unscoped fetch would surface B — the isolation is what keeps
-    // this green. Payload identity proves nothing of B leaks.
-    #[Test]
-    public function when_user_belongs_to_multiple_companies_then_only_context_company_is_reported(): void
-    {
-        // Given a user owning trial Company A and the ready-made Company B (B's subscription projected first)
-        $this->travelTo('2026-06-01 00:00:00');
-        $otherCompany = Company::factory()->withoutPlan()->create();
-        $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
-        $this->aConsentRecordedBy($this->owner, $otherCompany);
-        $otherSubscription = $this->aTrialSubscriptionFor($otherCompany, CarbonImmutable::now()->addDays(10));
-
-        // When they request the subscription state under Company A's context
-        $response = $this->viewSubscriptionAs($this->owner, $otherCompany);
-
-        // Then only Company A's subscription state is reported
-        $this->assertExactSubscriptionContract($response, [
-            'id' => $otherSubscription->getKey(),
-            'status' => 'trial',
-            'plan' => null,
-            'trial_ends_at' => '2026-06-11T00:00:00.000000Z',
-            'add_ons' => [],
             'cancelled_at' => null,
             'ended_source' => null,
             'billing_cycle' => null,

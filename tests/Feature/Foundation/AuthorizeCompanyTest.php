@@ -48,17 +48,6 @@ class AuthorizeCompanyTest extends FoundationTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
-    /**
-     * @return array<string, array{?string}>
-     */
-    public static function provideAbsentCompanyContexts(): array
-    {
-        return [
-            'header omitted' => [null],
-            'header blank' => [''],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideUnknownCompanyContexts')]
     public function when_the_requested_company_is_unknown_then_the_resource_is_not_found(string $companyContext): void
@@ -73,6 +62,23 @@ class AuthorizeCompanyTest extends FoundationTestCase
 
         // Then the resource is not found (per OQ-1-101(c) + api-conventions §6)
         $this->assertResourceNotFound($response);
+    }
+
+    #[Test]
+    public function when_a_members_membership_is_soft_deleted_then_company_access_is_denied(): void
+    {
+        // Given Contoso's employee whose membership was soft-deleted (removed
+        // per UC-1-024) but whose session is still valid (R7 defense-in-depth)
+        $this->softDeleteMembership($this->company, $this->member);
+        Sanctum::actingAs($this->member);
+
+        // When they hit a company-scoped route with that session
+        $response = $this->getJson('/api/_test/company-context-probe', [
+            'X-Company-Context' => $this->company->getKey(),
+        ]);
+
+        // Then the soft-deleted membership no longer grants company access
+        $this->assertCompanyAccessDenied($response);
     }
 
     #[Test]
@@ -91,21 +97,15 @@ class AuthorizeCompanyTest extends FoundationTestCase
         $response->assertJsonPath('company_id', $this->company->getKey());
     }
 
-    #[Test]
-    public function when_a_members_membership_is_soft_deleted_then_company_access_is_denied(): void
+    /**
+     * @return array<string, array{?string}>
+     */
+    public static function provideAbsentCompanyContexts(): array
     {
-        // Given Contoso's employee whose membership was soft-deleted (removed
-        // per UC-1-024) but whose session is still valid (R7 defense-in-depth)
-        $this->softDeleteMembership($this->company, $this->member);
-        Sanctum::actingAs($this->member);
-
-        // When they hit a company-scoped route with that session
-        $response = $this->getJson('/api/_test/company-context-probe', [
-            'X-Company-Context' => $this->company->getKey(),
-        ]);
-
-        // Then the soft-deleted membership no longer grants company access
-        $this->assertCompanyAccessDenied($response);
+        return [
+            'header omitted' => [null],
+            'header blank' => [''],
+        ];
     }
 
     /**

@@ -67,18 +67,6 @@ class DefaultCompanyTest extends AuthTestCase
         $this->assertSetRefusedAsInvalid($response, $this->member, $expectedMessage);
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>, string}>
-     */
-    public static function malformedCompanyIdProvider(): array
-    {
-        return [
-            'missing' => [[], 'The company id field is required.'],
-            'numeric' => [['companyId' => 123], 'The company id field must be a valid UUID.'],
-            'not a uuid' => [['companyId' => 'not-a-uuid'], 'The company id field must be a valid UUID.'],
-        ];
-    }
-
     #[Test, DataProvider('nonLiveMembershipProvider')]
     public function when_target_company_is_not_a_live_membership_then_set_refused(string $case): void
     {
@@ -104,17 +92,20 @@ class DefaultCompanyTest extends AuthTestCase
         $this->assertSetRefusedLeavingDefault($response, $this->member, null);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function nonLiveMembershipProvider(): array
+    #[Test]
+    public function when_set_is_refused_then_the_existing_default_is_retained(): void
     {
-        return [
-            'not a member' => ['not a member'],
-            'another user\'s company' => ['another user\'s company'],
-            'unknown company id' => ['unknown company id'],
-            'removed membership' => ['removed membership'],
-        ];
+        // Given the employee whose default is Contoso (set through the endpoint)
+        $this->setDefaultCompany($this->member, ['companyId' => $this->company->getKey()]);
+
+        // When they attempt to set a company they are not a member of
+        $response = $this->setDefaultCompany($this->member, [
+            'companyId' => Company::factory()->named('Other')->create()->getKey(),
+        ]);
+
+        // Then — the refusal leaves the existing non-null default intact
+        // (UC-1-139 Minimal Guarantee against a write-before-guard reorder)
+        $this->assertSetRefusedLeavingDefault($response, $this->member, $this->company->getKey());
     }
 
     #[Test]
@@ -157,22 +148,6 @@ class DefaultCompanyTest extends AuthTestCase
         // and the list re-flags exactly Beta (Contoso is not flagged)
         $this->assertDefaultStored($response, $this->member, $betaCompany->getKey());
         $this->assertListFlagsDefault($this->member, $betaCompany->getKey());
-    }
-
-    #[Test]
-    public function when_set_is_refused_then_the_existing_default_is_retained(): void
-    {
-        // Given the employee whose default is Contoso (set through the endpoint)
-        $this->setDefaultCompany($this->member, ['companyId' => $this->company->getKey()]);
-
-        // When they attempt to set a company they are not a member of
-        $response = $this->setDefaultCompany($this->member, [
-            'companyId' => Company::factory()->named('Other')->create()->getKey(),
-        ]);
-
-        // Then — the refusal leaves the existing non-null default intact
-        // (UC-1-139 Minimal Guarantee against a write-before-guard reorder)
-        $this->assertSetRefusedLeavingDefault($response, $this->member, $this->company->getKey());
     }
 
     #[Test]
@@ -248,16 +223,15 @@ class DefaultCompanyTest extends AuthTestCase
     }
 
     /**
-     * The successful write oracle: the 204 AND the stored users.default_company_id
-     * value (set target or null after clear).
+     * @return array<string, array{array<string, mixed>, string}>
      */
-    protected function assertDefaultStored(TestResponse $response, User $user, ?string $companyId): void
+    public static function malformedCompanyIdProvider(): array
     {
-        $response->assertNoContent();
-        $this->assertDatabaseHas('users', [
-            'id' => $user->getKey(),
-            'default_company_id' => $companyId,
-        ]);
+        return [
+            'missing' => [[], 'The company id field is required.'],
+            'numeric' => [['companyId' => 123], 'The company id field must be a valid UUID.'],
+            'not a uuid' => [['companyId' => 'not-a-uuid'], 'The company id field must be a valid UUID.'],
+        ];
     }
 
     /**
@@ -272,6 +246,19 @@ class DefaultCompanyTest extends AuthTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function nonLiveMembershipProvider(): array
+    {
+        return [
+            'not a member' => ['not a member'],
+            'another user\'s company' => ['another user\'s company'],
+            'unknown company id' => ['unknown company id'],
+            'removed membership' => ['removed membership'],
+        ];
+    }
+
+    /**
      * The membership-refused set: the §S21 422 VALIDATION_FAILED envelope keyed on
      * companyId, collapsed to one message for every non-live target (no
      * company-id-existence leak) AND the stored default untouched (UC-1-139
@@ -282,5 +269,18 @@ class DefaultCompanyTest extends AuthTestCase
         $this->assertValidationRejected($response, 'companyId', 'The selected company is invalid.');
         $response->assertJsonCount(1, 'errors.companyId');
         $this->assertSame($expectedDefault, $user->refresh()->default_company_id);
+    }
+
+    /**
+     * The successful write oracle: the 204 AND the stored users.default_company_id
+     * value (set target or null after clear).
+     */
+    protected function assertDefaultStored(TestResponse $response, User $user, ?string $companyId): void
+    {
+        $response->assertNoContent();
+        $this->assertDatabaseHas('users', [
+            'id' => $user->getKey(),
+            'default_company_id' => $companyId,
+        ]);
     }
 }

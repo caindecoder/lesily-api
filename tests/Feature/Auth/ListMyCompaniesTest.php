@@ -220,6 +220,17 @@ class ListMyCompaniesTest extends AuthTestCase
     }
 
     /**
+     * The list responded with exactly the expected companies, in order: 200, one
+     * row per expected name, data.*.name matching $expectedNames verbatim.
+     */
+    protected function assertCompaniesListed(TestResponse $response, array $expectedNames): void
+    {
+        $response->assertOk();
+        $response->assertJsonCount(count($expectedNames), 'data');
+        $this->assertSame($expectedNames, $response->json('data.*.name'));
+    }
+
+    /**
      * Mark the user's membership in $company as having skipped the onboarding
      * wizard — the counterpart flag to completedOnboardingIn.
      */
@@ -270,16 +281,5 @@ class ListMyCompaniesTest extends AuthTestCase
             ],
             'joined_at' => now()->toISOString(),
         ];
-    }
-
-    /**
-     * The list responded with exactly the expected companies, in order: 200, one
-     * row per expected name, data.*.name matching $expectedNames verbatim.
-     */
-    protected function assertCompaniesListed(TestResponse $response, array $expectedNames): void
-    {
-        $response->assertOk();
-        $response->assertJsonCount(count($expectedNames), 'data');
-        $this->assertSame($expectedNames, $response->json('data.*.name'));
     }
 }

@@ -18,11 +18,6 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
 {
     private const string MESSAGE = 'Read a model key with getKey(), not ->id (coding-conventions §2.21).';
 
-    protected function getRule(): Rule
-    {
-        return new ModelKeyReadRule;
-    }
-
     #[Test]
     public function when_a_model_key_is_read_with_id_then_the_read_is_flagged(): void
     {
@@ -112,13 +107,18 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         );
     }
 
+    protected function fixturePath(string $fixture): string
+    {
+        return __DIR__.'/Fixtures/ModelKeyReads/'.$fixture;
+    }
+
     protected function assertPasses(string $fixture): void
     {
         $this->analyse([$this->fixturePath($fixture)], []);
     }
 
-    protected function fixturePath(string $fixture): string
+    protected function getRule(): Rule
     {
-        return __DIR__.'/Fixtures/ModelKeyReads/'.$fixture;
+        return new ModelKeyReadRule;
     }
 }

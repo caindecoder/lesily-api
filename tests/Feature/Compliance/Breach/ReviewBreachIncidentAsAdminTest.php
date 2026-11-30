@@ -113,22 +113,6 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_an_admin_opens_an_incident_then_every_company_and_the_sum_are_shown_and_the_read_is_audited(): void
-    {
-        // Given an incident whose companies were notified — company A's owner has asked Lesily to file
-        $breachIncident = $this->anIncident()->companiesNotified()->createOne();
-        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->withFigures(['pii'], 40)->filingRequested($this->owner->getKey())->createOne();
-        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->otherCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
-
-        // When the platform admin opens the incident
-        $response = $this->showIncident($this->platformAdmin, $breachIncident->getKey());
-
-        // Then every fact of the incident and of each company is shown with the sum, and the read left its evidence
-        $this->assertIncidentShown($response, $breachIncident);
-        $this->assertDetailReadAudited($response, $breachIncident);
-    }
-
-    #[Test]
     public function when_a_resolved_incident_is_opened_then_its_resolution_missed_deadline_and_filing_are_shown(): void
     {
         // Given an incident that missed its deadline, was filed with the regulator for company A, then was resolved
@@ -197,16 +181,34 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
         ], $response->json('data.amendments'));
     }
 
-    /**
-     * @return array<string, array{?int, ?int, ?int}>
-     */
-    public static function provideCompanyCounts(): array
+    #[Test]
+    public function when_an_admin_opens_an_incident_then_every_company_and_the_sum_are_shown_and_the_read_is_audited(): void
     {
-        return [
-            'one count unknown' => [40, null, 40],
-            'every count unknown' => [null, null, null],
-            'a known zero' => [0, null, 0],
-        ];
+        // Given an incident whose companies were notified — company A's owner has asked Lesily to file
+        $breachIncident = $this->anIncident()->companiesNotified()->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->withFigures(['pii'], 40)->filingRequested($this->owner->getKey())->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->otherCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
+
+        // When the platform admin opens the incident
+        $response = $this->showIncident($this->platformAdmin, $breachIncident->getKey());
+
+        // Then every fact of the incident and of each company is shown with the sum, and the read left its evidence
+        $this->assertIncidentShown($response, $breachIncident);
+        $this->assertDetailReadAudited($response, $breachIncident);
+    }
+
+    protected function showIncident(?User $actor, string $breachId): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->getJson('/api/v1/admin/breach-incidents/'.$breachId);
+    }
+
+    protected function assertNoDetailReadRecorded(): void
+    {
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
     }
 
     /**
@@ -220,13 +222,16 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function showIncident(?User $actor, string $breachId): TestResponse
+    /**
+     * @return array<string, array{?int, ?int, ?int}>
+     */
+    public static function provideCompanyCounts(): array
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson('/api/v1/admin/breach-incidents/'.$breachId);
+        return [
+            'one count unknown' => [40, null, 40],
+            'every count unknown' => [null, null, null],
+            'a known zero' => [0, null, 0],
+        ];
     }
 
     protected function assertIncidentShown(TestResponse $response, BreachIncidentRecord $breachIncident): void
@@ -296,10 +301,5 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
             'metadata' => null,
             'severity' => 'info',
         ]);
-    }
-
-    protected function assertNoDetailReadRecorded(): void
-    {
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
     }
 }

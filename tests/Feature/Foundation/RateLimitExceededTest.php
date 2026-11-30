@@ -54,19 +54,6 @@ class RateLimitExceededTest extends FoundationTestCase
         }
     }
 
-    protected function exhaustAndConfirmTenantThrottled(string $tenant): void
-    {
-        $this->sendTenantRequest($tenant)->assertOk();
-        $this->sendTenantRequest($tenant)->assertOk();
-        $this->sendTenantRequest($tenant)->assertTooManyRequests();
-    }
-
-    protected function sendTenantRequest(string $tenant): TestResponse
-    {
-        return $this->withHeader('X-Tenant-Id', $tenant)
-            ->getJson('/api/_test/rate-limit-tenant-probe');
-    }
-
     protected function assertRejectedWithRetryGuidance(TestResponse $response): void
     {
         $response->assertTooManyRequests();
@@ -86,5 +73,18 @@ class RateLimitExceededTest extends FoundationTestCase
             'X-RateLimit-Reset must be the epoch when the window resets.'
         );
         $this->assertNotEmpty($response->json('correlation_id'));
+    }
+
+    protected function exhaustAndConfirmTenantThrottled(string $tenant): void
+    {
+        $this->sendTenantRequest($tenant)->assertOk();
+        $this->sendTenantRequest($tenant)->assertOk();
+        $this->sendTenantRequest($tenant)->assertTooManyRequests();
+    }
+
+    protected function sendTenantRequest(string $tenant): TestResponse
+    {
+        return $this->withHeader('X-Tenant-Id', $tenant)
+            ->getJson('/api/_test/rate-limit-tenant-probe');
     }
 }

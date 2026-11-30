@@ -101,6 +101,22 @@ class DisableTwoFactorTest extends AuthTestCase
         $this->assertDisableRolledBack($response, $user, $other);
     }
 
+    #[Test]
+    public function when_disabling_past_the_rate_limit_then_it_is_throttled(): void
+    {
+        // Given an authenticated user hammering the disable endpoint (the password-guessing surface)
+        $token = $this->aSessionFor($this->aTwoFactorUser())->plainTextToken;
+
+        // When the shared per-IP auth-tier allowance is exhausted on wrong-password attempts
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->withToken($token)->deleteJson('/api/v1/auth/2fa', ['password' => 'wrong-password']);
+        }
+        $response = $this->withToken($token)->deleteJson('/api/v1/auth/2fa', ['password' => 'wrong-password']);
+
+        // Then the over-limit attempt is throttled — the brute-force surface is bounded
+        $this->assertThrottled($response);
+    }
+
     // Sad — disabling resets the enrollment flag, so a later re-enable is recorded rather
     // than swallowed by confirmTwoFactor's already-enabled guard (proves applyUser2FADisabled).
     #[Test]
@@ -116,6 +132,21 @@ class DisableTwoFactorTest extends AuthTestCase
 
         // Then a second enable marker is recorded — the disable reset the flag
         $this->assertSame(2, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
+    }
+
+    #[Test]
+    public function when_two_factor_is_disabled_then_the_users_other_sessions_are_revoked(): void
+    {
+        // Given a 2FA user signed in on two devices — the current one plus one other
+        $user = $this->aTwoFactorUser();
+        $currentNewAccessToken = $this->aSessionFor($user, 'web');
+        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
+
+        // When they disable 2FA with the correct password on the current device
+        $response = $this->withToken($currentNewAccessToken->plainTextToken)->deleteJson('/api/v1/auth/2fa', ['password' => self::LOGIN_PASSWORD]);
+
+        // Then the disable succeeds, the other device no longer authenticates, and the current session survives
+        $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
     }
 
     #[Test]
@@ -153,21 +184,6 @@ class DisableTwoFactorTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_two_factor_is_disabled_then_the_users_other_sessions_are_revoked(): void
-    {
-        // Given a 2FA user signed in on two devices — the current one plus one other
-        $user = $this->aTwoFactorUser();
-        $currentNewAccessToken = $this->aSessionFor($user, 'web');
-        $otherNewAccessToken = $this->aSessionFor($user, 'mobile');
-
-        // When they disable 2FA with the correct password on the current device
-        $response = $this->withToken($currentNewAccessToken->plainTextToken)->deleteJson('/api/v1/auth/2fa', ['password' => self::LOGIN_PASSWORD]);
-
-        // Then the disable succeeds, the other device no longer authenticates, and the current session survives
-        $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
-    }
-
-    #[Test]
     public function when_two_factor_is_disabled_then_each_company_of_the_user_records_it(): void
     {
         // Given a 2FA user who enrolled earlier, owns one company and works for another, signed in from a known device
@@ -185,22 +201,6 @@ class DisableTwoFactorTest extends AuthTestCase
         $this->assertDatabaseCount('audit_trail', 2);
     }
 
-    #[Test]
-    public function when_disabling_past_the_rate_limit_then_it_is_throttled(): void
-    {
-        // Given an authenticated user hammering the disable endpoint (the password-guessing surface)
-        $token = $this->aSessionFor($this->aTwoFactorUser())->plainTextToken;
-
-        // When the shared per-IP auth-tier allowance is exhausted on wrong-password attempts
-        for ($attempt = 0; $attempt < 10; $attempt++) {
-            $this->withToken($token)->deleteJson('/api/v1/auth/2fa', ['password' => 'wrong-password']);
-        }
-        $response = $this->withToken($token)->deleteJson('/api/v1/auth/2fa', ['password' => 'wrong-password']);
-
-        // Then the over-limit attempt is throttled — the brute-force surface is bounded
-        $this->assertThrottled($response);
-    }
-
     /**
      * @return array<string, array{array<string, mixed>, string}>
      */
@@ -212,14 +212,6 @@ class DisableTwoFactorTest extends AuthTestCase
         ];
     }
 
-    protected function assertDisableRolledBack(TestResponse $response, User $user, string $otherToken): void
-    {
-        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertTwoFactorStillEnabled($user);
-        $this->probeWith($otherToken)->assertOk();
-        $this->assertNothingAudited();
-    }
-
     protected function assertTwoFactorStillEnabled(User $user): void
     {
         $user = User::query()->whereKey($user->getKey())->firstOrFail();
@@ -227,6 +219,14 @@ class DisableTwoFactorTest extends AuthTestCase
         $this->assertNotNull($user->two_factor_recovery_codes, 'Recovery codes must survive a refused disable.');
         $this->assertNotNull($user->two_factor_confirmed_at, '2FA must remain enabled after a refused disable.');
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', User2FADisabled::class)->count(), 'A refused disable records no marker.');
+    }
+
+    protected function assertDisableRolledBack(TestResponse $response, User $user, string $otherToken): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $this->assertTwoFactorStillEnabled($user);
+        $this->probeWith($otherToken)->assertOk();
+        $this->assertNothingAudited();
     }
 
     protected function assertTwoFactorDisabled(TestResponse $response, User $user): void

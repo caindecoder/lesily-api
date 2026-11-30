@@ -82,18 +82,23 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
         $this->assertResourceNotFoundNoLeak($response);
     }
 
-    /**
-     * The two empty shapes the middleware can meet: the REAL absent-env shape
-     * (explode(',', '') === ['']) and an explicitly empty array.
-     *
-     * @return array<string, array{array<int, string>}>
-     */
-    public static function provideEmptyAllowlists(): array
+    // Sad — a guest reaching the gate ITSELF (the bare probe mounts
+    // platform.admin without upstream auth) under the blank default-env
+    // allowlist is denied: the gate's blank-entry filter must never let the
+    // guest's blank key match the blank allowlist entry (fail closed —
+    // independent-review finding TA-3.1; teeth proven by the lap-10
+    // revert-check: deleting the filter arm REDs this at 200).
+    #[Test]
+    public function when_guest_reaches_the_gate_without_upstream_auth_then_denied(): void
     {
-        return [
-            'absent env (explode yields [""])' => [['']],
-            'explicit empty list' => [[]],
-        ];
+        // Given the blank default-env allowlist and no authenticated session
+        $this->allowlist(['']);
+
+        // When a guest probes the bare-mounted gate
+        $response = $this->getJson('/api/_test/platform-admin-bare-probe');
+
+        // Then the gate itself denies with the generic no-leak envelope
+        $this->assertResourceNotFoundNoLeak($response);
     }
 
     // Edge — a hand-edited env value arrives with padding, trailing commas, or
@@ -115,40 +120,6 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
         $this->assertProbePassed($response);
     }
 
-    /**
-     * Raw post-explode shapes a hand-edited PLATFORM_ADMIN_IDS produces —
-     * each shaper receives the member id at runtime (DP rows are static).
-     *
-     * @return array<string, array{callable(string): array<int, string>}>
-     */
-    public static function provideMalformedAllowlists(): array
-    {
-        return [
-            'padded entry' => [fn (string $id): array => [" {$id} "]],
-            'trailing comma yields a blank segment' => [fn (string $id): array => [$id, '']],
-            'mid-list padding among other entries' => [fn (string $id): array => ['other-uuid', " {$id} ", '']],
-        ];
-    }
-
-    // Sad — a guest reaching the gate ITSELF (the bare probe mounts
-    // platform.admin without upstream auth) under the blank default-env
-    // allowlist is denied: the gate's blank-entry filter must never let the
-    // guest's blank key match the blank allowlist entry (fail closed —
-    // independent-review finding TA-3.1; teeth proven by the lap-10
-    // revert-check: deleting the filter arm REDs this at 200).
-    #[Test]
-    public function when_guest_reaches_the_gate_without_upstream_auth_then_denied(): void
-    {
-        // Given the blank default-env allowlist and no authenticated session
-        $this->allowlist(['']);
-
-        // When a guest probes the bare-mounted gate
-        $response = $this->getJson('/api/_test/platform-admin-bare-probe');
-
-        // Then the gate itself denies with the generic no-leak envelope
-        $this->assertResourceNotFoundNoLeak($response);
-    }
-
     // Happy — an allowlisted user passes through to the admin surface, whether
     // theirs is the only entry or one among several (the multi-entry row kills
     // any first-element-only membership shortcut).
@@ -165,20 +136,6 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
 
         // Then the gate passes them through
         $this->assertProbePassed($response);
-    }
-
-    /**
-     * Clean allowlist shapes — the caller as sole entry, and mid-list among
-     * other platform admins.
-     *
-     * @return array<string, array{callable(string): array<int, string>}>
-     */
-    public static function provideAllowlistShapes(): array
-    {
-        return [
-            'sole entry' => [fn (string $id): array => [$id]],
-            'mid-list among other entries' => [fn (string $id): array => ['first-admin-uuid', $id, 'third-admin-uuid']],
-        ];
     }
 
     /**
@@ -199,6 +156,49 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
             'employee' => ['employee'],
             'auditor' => ['auditor'],
             'platform_super_admin role without allowlist entry' => ['platform_super_admin'],
+        ];
+    }
+
+    /**
+     * The two empty shapes the middleware can meet: the REAL absent-env shape
+     * (explode(',', '') === ['']) and an explicitly empty array.
+     *
+     * @return array<string, array{array<int, string>}>
+     */
+    public static function provideEmptyAllowlists(): array
+    {
+        return [
+            'absent env (explode yields [""])' => [['']],
+            'explicit empty list' => [[]],
+        ];
+    }
+
+    /**
+     * Raw post-explode shapes a hand-edited PLATFORM_ADMIN_IDS produces —
+     * each shaper receives the member id at runtime (DP rows are static).
+     *
+     * @return array<string, array{callable(string): array<int, string>}>
+     */
+    public static function provideMalformedAllowlists(): array
+    {
+        return [
+            'padded entry' => [fn (string $id): array => [" {$id} "]],
+            'trailing comma yields a blank segment' => [fn (string $id): array => [$id, '']],
+            'mid-list padding among other entries' => [fn (string $id): array => ['other-uuid', " {$id} ", '']],
+        ];
+    }
+
+    /**
+     * Clean allowlist shapes — the caller as sole entry, and mid-list among
+     * other platform admins.
+     *
+     * @return array<string, array{callable(string): array<int, string>}>
+     */
+    public static function provideAllowlistShapes(): array
+    {
+        return [
+            'sole entry' => [fn (string $id): array => [$id]],
+            'mid-list among other entries' => [fn (string $id): array => ['first-admin-uuid', $id, 'third-admin-uuid']],
         ];
     }
 }

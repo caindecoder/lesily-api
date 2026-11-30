@@ -236,45 +236,6 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_a_locked_fact_is_sent_unchanged_beside_an_open_one_after_the_notices_then_only_the_open_one_is_amended(): void
-    {
-        // Given an incident discovered 2026-05-04 14:00 UTC with severity high, whose company A was notified
-        $breachId = $this->aNotifiedIncident($this->contosoCompany);
-
-        // When the platform admin sends the same discovery moment and severity beside a new description
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
-            'dateDiscovered' => '2026-05-04T14:00:00Z',
-            'severity' => 'high',
-            'description' => 'Payroll and bank export left on a shared drive',
-        ]));
-
-        // Then only the description is amended
-        $response->assertOk();
-        $this->assertAmendedOnce($breachId, [
-            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
-        ]);
-    }
-
-    #[Test]
-    public function when_only_some_values_sent_differ_then_only_those_are_recorded(): void
-    {
-        // Given a recorded incident with severity high
-        $breachId = $this->aRecordedIncident();
-
-        // When the platform admin sends the same severity beside new measures
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
-            'severity' => 'high',
-            'measures' => 'The shared drive was locked and its access log is being reviewed.',
-        ]));
-
-        // Then only the measures are recorded as changed
-        $response->assertOk();
-        $this->assertHistory($breachId, [
-            ['measures', null, 'The recipient was asked to delete the file; exports now need a second check.', 'The shared drive was locked and its access log is being reviewed.'],
-        ]);
-    }
-
-    #[Test]
     public function when_the_same_discovery_moment_is_sent_with_an_offset_then_nothing_differs(): void
     {
         // Given a recorded incident discovered 2026-05-04 14:00 UTC
@@ -308,74 +269,6 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Then it is refused as nothing to amend
         $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
         $this->assertNothingAmended($breachId, $before);
-    }
-
-    #[Test]
-    public function when_a_company_count_is_cleared_then_it_is_recorded_as_unknown(): void
-    {
-        // Given a recorded incident affecting company A, about 40 people
-        $breachId = $this->aRecordedIncident();
-
-        // When the platform admin clears company A's count
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
-            ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => null],
-        ]]));
-
-        // Then the count is recorded as unknown, on the company row and in the history
-        $response->assertOk();
-        $this->assertNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->sole()->estimated_count);
-        $this->assertHistory($breachId, [['estimated_count', $this->contosoCompany->getKey(), 40, null]]);
-    }
-
-    #[Test]
-    public function when_the_discovery_date_is_corrected_then_the_deadline_moves_with_it(): void
-    {
-        // Given a recorded incident discovered 2026-05-04 14:00 UTC, due 2026-05-07 14:00 UTC
-        $breachId = $this->aRecordedIncident();
-
-        // When the platform admin corrects the discovery moment to 2026-05-03 20:00 UTC
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z']));
-
-        // Then the deadline is 2026-05-06 20:00 UTC on the record and in the event, and the change is in the history
-        $response->assertOk();
-        $this->assertSame(['2026-05-03T20:00:00.000000Z', '2026-05-06T20:00:00.000000Z'], [$response->json('data.date_discovered'), $response->json('data.deadline')]);
-        $this->assertTrue(CarbonImmutable::parse('2026-05-06T20:00:00Z')->equalTo(BreachIncidentRecord::query()->findOrFail($breachId)->deadline));
-        $this->assertHistory($breachId, [['date_discovered', null, '2026-05-04T14:00:00Z', '2026-05-03T20:00:00Z']]);
-    }
-
-    #[Test, DataProvider('provideNewDeadlineEdges')]
-    public function when_a_flagged_incident_s_new_deadline_is_ahead_then_the_missed_flag_is_cleared(string $correctedDiscovery, bool $cleared): void
-    {
-        // Given a recorded incident due 2026-05-07 14:00 UTC, flagged as missed by the run at 2026-05-08 00:00 UTC
-        $breachId = $this->aRecordedIncident();
-        $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
-        BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
-
-        // When the platform admin corrects the discovery moment so the new deadline falls at or just after now
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => $correctedDiscovery]));
-
-        // Then the flag is cleared only when the new deadline is still ahead
-        $response->assertOk();
-        $this->assertSame($cleared, BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at === null);
-        $this->assertSame($cleared, $response->json('data.deadline_missed_at') === null);
-    }
-
-    #[Test]
-    public function when_a_flag_kept_by_one_correction_meets_a_deadline_moved_ahead_by_the_next_then_it_is_cleared(): void
-    {
-        // Given a recorded incident flagged as missed at 2026-05-08 00:00 UTC, whose discovery was first corrected
-        // to 2026-05-04 20:00 UTC - due 2026-05-07 20:00, still behind, so the flag stayed
-        $breachId = $this->aRecordedIncident();
-        $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
-        BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T20:00:00Z']));
-
-        // When the platform admin corrects the discovery moment again, to the recording moment 2026-05-05 09:00 UTC - due 2026-05-08 09:00, ahead
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T09:00:00Z']));
-
-        // Then the flag the first correction kept is cleared
-        $response->assertOk();
-        $this->assertNull(BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
     }
 
     #[Test]
@@ -430,6 +323,97 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_a_locked_fact_is_sent_unchanged_beside_an_open_one_after_the_notices_then_only_the_open_one_is_amended(): void
+    {
+        // Given an incident discovered 2026-05-04 14:00 UTC with severity high, whose company A was notified
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+
+        // When the platform admin sends the same discovery moment and severity beside a new description
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+            'dateDiscovered' => '2026-05-04T14:00:00Z',
+            'severity' => 'high',
+            'description' => 'Payroll and bank export left on a shared drive',
+        ]));
+
+        // Then only the description is amended
+        $response->assertOk();
+        $this->assertAmendedOnce($breachId, [
+            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
+        ]);
+    }
+
+    #[Test]
+    public function when_only_some_values_sent_differ_then_only_those_are_recorded(): void
+    {
+        // Given a recorded incident with severity high
+        $breachId = $this->aRecordedIncident();
+
+        // When the platform admin sends the same severity beside new measures
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+            'severity' => 'high',
+            'measures' => 'The shared drive was locked and its access log is being reviewed.',
+        ]));
+
+        // Then only the measures are recorded as changed
+        $response->assertOk();
+        $this->assertHistory($breachId, [
+            ['measures', null, 'The recipient was asked to delete the file; exports now need a second check.', 'The shared drive was locked and its access log is being reviewed.'],
+        ]);
+    }
+
+    #[Test]
+    public function when_a_company_count_is_cleared_then_it_is_recorded_as_unknown(): void
+    {
+        // Given a recorded incident affecting company A, about 40 people
+        $breachId = $this->aRecordedIncident();
+
+        // When the platform admin clears company A's count
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+            ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => null],
+        ]]));
+
+        // Then the count is recorded as unknown, on the company row and in the history
+        $response->assertOk();
+        $this->assertNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->sole()->estimated_count);
+        $this->assertHistory($breachId, [['estimated_count', $this->contosoCompany->getKey(), 40, null]]);
+    }
+
+    #[Test, DataProvider('provideNewDeadlineEdges')]
+    public function when_a_flagged_incident_s_new_deadline_is_ahead_then_the_missed_flag_is_cleared(string $correctedDiscovery, bool $cleared): void
+    {
+        // Given a recorded incident due 2026-05-07 14:00 UTC, flagged as missed by the run at 2026-05-08 00:00 UTC
+        $breachId = $this->aRecordedIncident();
+        $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
+        BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
+
+        // When the platform admin corrects the discovery moment so the new deadline falls at or just after now
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => $correctedDiscovery]));
+
+        // Then the flag is cleared only when the new deadline is still ahead
+        $response->assertOk();
+        $this->assertSame($cleared, BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at === null);
+        $this->assertSame($cleared, $response->json('data.deadline_missed_at') === null);
+    }
+
+    #[Test]
+    public function when_a_flag_kept_by_one_correction_meets_a_deadline_moved_ahead_by_the_next_then_it_is_cleared(): void
+    {
+        // Given a recorded incident flagged as missed at 2026-05-08 00:00 UTC, whose discovery was first corrected
+        // to 2026-05-04 20:00 UTC - due 2026-05-07 20:00, still behind, so the flag stayed
+        $breachId = $this->aRecordedIncident();
+        $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
+        BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
+        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T20:00:00Z']));
+
+        // When the platform admin corrects the discovery moment again, to the recording moment 2026-05-05 09:00 UTC - due 2026-05-08 09:00, ahead
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T09:00:00Z']));
+
+        // Then the flag the first correction kept is cleared
+        $response->assertOk();
+        $this->assertNull(BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
+    }
+
+    #[Test]
     public function when_an_incident_is_corrected_twice_then_each_audit_row_cites_its_own_correction(): void
     {
         // Given a recorded incident whose description was corrected once
@@ -444,33 +428,6 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachAmended::class)->orderBy('id')->pluck('id')->all(),
             AuditEntry::query()->where('action', 'breach_amended')->orderBy('id')->pluck('stored_event_id')->all(),
         );
-    }
-
-    #[Test]
-    public function when_several_facts_change_in_one_request_then_one_event_carries_them_and_the_history_rows_share_its_reason_and_moment(): void
-    {
-        // Given a recorded incident affecting company A (pii)
-        $breachId = $this->aRecordedIncident();
-
-        // When the platform admin sends company A's data types before the severity and the description in one correction
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
-            'companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 40]],
-            'severity' => 'medium',
-            'description' => 'Payroll and bank export left on a shared drive',
-        ]));
-
-        // Then one event carries the three changes in the field order, and three history rows share its reason and moment
-        $response->assertOk();
-        $this->assertAmendedOnce($breachId, [
-            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
-            ['field' => 'severity', 'companyId' => null, 'old' => 'high', 'new' => 'medium'],
-            ['field' => 'data_types', 'companyId' => $this->contosoCompany->getKey(), 'old' => ['pii'], 'new' => ['payroll']],
-        ]);
-        $this->assertHistory($breachId, [
-            ['data_types', $this->contosoCompany->getKey(), ['pii'], ['payroll']],
-            ['description', null, 'A payroll export was emailed to the wrong recipient.', 'Payroll and bank export left on a shared drive'],
-            ['severity', null, 'high', 'medium'],
-        ]);
     }
 
     #[Test, DataProvider('provideOpenFacts')]
@@ -595,6 +552,49 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_the_discovery_date_is_corrected_then_the_deadline_moves_with_it(): void
+    {
+        // Given a recorded incident discovered 2026-05-04 14:00 UTC, due 2026-05-07 14:00 UTC
+        $breachId = $this->aRecordedIncident();
+
+        // When the platform admin corrects the discovery moment to 2026-05-03 20:00 UTC
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z']));
+
+        // Then the deadline is 2026-05-06 20:00 UTC on the record and in the event, and the change is in the history
+        $response->assertOk();
+        $this->assertSame(['2026-05-03T20:00:00.000000Z', '2026-05-06T20:00:00.000000Z'], [$response->json('data.date_discovered'), $response->json('data.deadline')]);
+        $this->assertTrue(CarbonImmutable::parse('2026-05-06T20:00:00Z')->equalTo(BreachIncidentRecord::query()->findOrFail($breachId)->deadline));
+        $this->assertHistory($breachId, [['date_discovered', null, '2026-05-04T14:00:00Z', '2026-05-03T20:00:00Z']]);
+    }
+
+    #[Test]
+    public function when_several_facts_change_in_one_request_then_one_event_carries_them_and_the_history_rows_share_its_reason_and_moment(): void
+    {
+        // Given a recorded incident affecting company A (pii)
+        $breachId = $this->aRecordedIncident();
+
+        // When the platform admin sends company A's data types before the severity and the description in one correction
+        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+            'companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 40]],
+            'severity' => 'medium',
+            'description' => 'Payroll and bank export left on a shared drive',
+        ]));
+
+        // Then one event carries the three changes in the field order, and three history rows share its reason and moment
+        $response->assertOk();
+        $this->assertAmendedOnce($breachId, [
+            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
+            ['field' => 'severity', 'companyId' => null, 'old' => 'high', 'new' => 'medium'],
+            ['field' => 'data_types', 'companyId' => $this->contosoCompany->getKey(), 'old' => ['pii'], 'new' => ['payroll']],
+        ]);
+        $this->assertHistory($breachId, [
+            ['data_types', $this->contosoCompany->getKey(), ['pii'], ['payroll']],
+            ['description', null, 'A payroll export was emailed to the wrong recipient.', 'Payroll and bank export left on a shared drive'],
+            ['severity', null, 'high', 'medium'],
+        ]);
+    }
+
+    #[Test]
     public function when_facts_are_corrected_before_the_notices_then_they_are_recorded_projected_audited_and_the_current_facts_are_returned(): void
     {
         // Given a recorded incident affecting company A (pii)
@@ -631,112 +631,26 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame(['data_types', 'description', 'measures', 'severity'], $response->json('data.amendments.*.field'));
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>}>
-     */
-    public static function provideNoChanges(): array
+    protected function amendIncident(?User $actor, string $breachId, array $body): TestResponse
     {
-        return [
-            'only a reason' => [[]],
-            'the same description' => [['description' => 'A payroll export was emailed to the wrong recipient.']],
-            'the same severity' => [['severity' => 'high']],
-            'the same likely consequences, measures and discovery moment' => [[
-                'likelyConsequences' => 'Salary and bank details may be read by one outside person.',
-                'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
-                'dateDiscovered' => '2026-05-04T14:00:00Z',
-            ]],
-        ];
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->patchJson("/api/v1/admin/breach-incidents/{$breachId}", $body);
     }
 
-    /**
-     * @return array<string, array{Closure}>
-     */
-    public static function provideCorrectionsToResend(): array
+    protected function aCorrection(array $changes): array
     {
-        return [
-            'a severity' => [fn (self $amendBreachIncidentTest): array => ['severity' => 'medium']],
-            'a company added' => [fn (self $amendBreachIncidentTest): array => ['companies' => [$amendBreachIncidentTest->aNotifiedPartOf($amendBreachIncidentTest->contosoCompany), ['companyId' => $amendBreachIncidentTest->otherCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 7]]]],
-            'a company\'s data types' => [fn (self $amendBreachIncidentTest): array => ['companies' => [['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 40]]]],
-            'a company\'s count' => [fn (self $amendBreachIncidentTest): array => ['companies' => [['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 55]]]],
-        ];
+        return ['reason' => self::REASON, ...$changes];
     }
 
-    /**
-     * @return array<string, array{Closure, Closure, Closure}>
-     */
-    public static function provideOpenFacts(): array
+    protected function assertNothingAmended(string $breachId, array $before): void
     {
-        return [
-            'the description' => [
-                fn (self $amendBreachIncidentTest): array => ['description' => 'Payroll and bank export left on a shared drive'],
-                fn (self $amendBreachIncidentTest): array => ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.description'),
-            ],
-            'the likely consequences' => [
-                fn (self $amendBreachIncidentTest): array => ['likelyConsequences' => 'Bank details may be used to attempt payment fraud.'],
-                fn (self $amendBreachIncidentTest): array => ['field' => 'likely_consequences', 'companyId' => null, 'old' => 'Salary and bank details may be read by one outside person.', 'new' => 'Bank details may be used to attempt payment fraud.'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.likely_consequences'),
-            ],
-            'the measures' => [
-                fn (self $amendBreachIncidentTest): array => ['measures' => 'The shared drive was locked and its access log is being reviewed.'],
-                fn (self $amendBreachIncidentTest): array => ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The shared drive was locked and its access log is being reviewed.'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.measures'),
-            ],
-            'a company\'s data types' => [
-                fn (self $amendBreachIncidentTest): array => ['companies' => [
-                    ['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 40],
-                    $amendBreachIncidentTest->aNotifiedPartOf($amendBreachIncidentTest->otherCompany),
-                ]],
-                fn (self $amendBreachIncidentTest): array => ['field' => 'data_types', 'companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'old' => ['pii'], 'new' => ['pii', 'banking']],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->collect('data.companies')->firstWhere('company_id', $amendBreachIncidentTest->contosoCompany->getKey())['data_types'],
-            ],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string, bool}>
-     */
-    public static function provideNewDeadlineEdges(): array
-    {
-        return [
-            'the new deadline is now' => ['2026-05-05T00:00:00Z', false],
-            'the new deadline is a second ahead' => ['2026-05-05T00:00:01Z', true],
-        ];
-    }
-
-    /**
-     * @return array<string, array{array<string, string>, string}>
-     */
-    public static function provideLockedFacts(): array
-    {
-        return [
-            'an earlier discovery moment' => [['dateDiscovered' => '2026-05-03T14:00:00Z'], 'The discovery date is locked once the companies are notified.'],
-            'a higher severity' => [['severity' => 'critical'], 'The severity is locked once the companies are notified.'],
-            'a higher severity beside a new description' => [['description' => 'Payroll and bank export left on a shared drive', 'severity' => 'critical'], 'The severity is locked once the companies are notified.'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{Closure, string}>
-     */
-    public static function provideClosedStages(): array
-    {
-        return [
-            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A resolved breach incident cannot be amended.'],
-            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A breach incident marked as a false alarm cannot be amended.'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideFieldsThatCannotBeAmended(): array
-    {
-        return [
-            'the stage' => ['stage', 'resolved'],
-            'the deadline' => ['deadline', '2026-05-30T14:00:00Z'],
-            'the recording moment' => ['recordedAt', '2026-05-01T09:00:00Z'],
-        ];
+        $this->assertSame($before, $this->snapshotOf($breachId));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachAmended::class)->count());
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_amended']);
+        $this->assertDatabaseCount('breach_amendments', 0);
     }
 
     /**
@@ -775,36 +689,6 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function amendIncident(?User $actor, string $breachId, array $body): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->patchJson("/api/v1/admin/breach-incidents/{$breachId}", $body);
-    }
-
-    protected function aCorrection(array $changes): array
-    {
-        return ['reason' => self::REASON, ...$changes];
-    }
-
-    protected function aNotifiedIncidentWith(array $companies): string
-    {
-        $breachId = $this->aRecordedIncident(['companies' => $companies]);
-        $parts = collect($companies)->mapWithKeys(fn (array $company): array => [
-            $company['companyId'] => ['description' => 'A payroll export was emailed to the wrong recipient.'],
-        ])->all();
-        BreachIncident::retrieve($breachId)->notifyCompanies($this->platformAdmin, $parts)->persist();
-
-        return $breachId;
-    }
-
-    protected function aNotifiedPartOf(Company $company): array
-    {
-        return ['companyId' => $company->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40];
-    }
-
     protected function correctionWith(array $changes): array
     {
         $correction = $this->aCorrection(['companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40]]]);
@@ -818,6 +702,76 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         }
 
         return $correction;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideFieldsThatCannotBeAmended(): array
+    {
+        return [
+            'the stage' => ['stage', 'resolved'],
+            'the deadline' => ['deadline', '2026-05-30T14:00:00Z'],
+            'the recording moment' => ['recordedAt', '2026-05-01T09:00:00Z'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function provideNoChanges(): array
+    {
+        return [
+            'only a reason' => [[]],
+            'the same description' => [['description' => 'A payroll export was emailed to the wrong recipient.']],
+            'the same severity' => [['severity' => 'high']],
+            'the same likely consequences, measures and discovery moment' => [[
+                'likelyConsequences' => 'Salary and bank details may be read by one outside person.',
+                'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
+                'dateDiscovered' => '2026-05-04T14:00:00Z',
+            ]],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure, string}>
+     */
+    public static function provideClosedStages(): array
+    {
+        return [
+            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A resolved breach incident cannot be amended.'],
+            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A breach incident marked as a false alarm cannot be amended.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string}>
+     */
+    public static function provideLockedFacts(): array
+    {
+        return [
+            'an earlier discovery moment' => [['dateDiscovered' => '2026-05-03T14:00:00Z'], 'The discovery date is locked once the companies are notified.'],
+            'a higher severity' => [['severity' => 'critical'], 'The severity is locked once the companies are notified.'],
+            'a higher severity beside a new description' => [['description' => 'Payroll and bank export left on a shared drive', 'severity' => 'critical'], 'The severity is locked once the companies are notified.'],
+        ];
+    }
+
+    protected function aNotifiedPartOf(Company $company): array
+    {
+        return ['companyId' => $company->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40];
+    }
+
+    /**
+     * @return array<string, array{Closure}>
+     */
+    public static function provideCorrectionsToResend(): array
+    {
+        return [
+            'a severity' => [fn (self $amendBreachIncidentTest): array => ['severity' => 'medium']],
+            'a company added' => [fn (self $amendBreachIncidentTest): array => ['companies' => [$amendBreachIncidentTest->aNotifiedPartOf($amendBreachIncidentTest->contosoCompany), ['companyId' => $amendBreachIncidentTest->otherCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 7]]]],
+            'a company\'s data types' => [fn (self $amendBreachIncidentTest): array => ['companies' => [['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 40]]]],
+            'a company\'s count' => [fn (self $amendBreachIncidentTest): array => ['companies' => [['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 55]]]],
+        ];
     }
 
     protected function assertAmendedOnce(string $breachId, array $changes): int
@@ -844,6 +798,60 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         );
     }
 
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function provideNewDeadlineEdges(): array
+    {
+        return [
+            'the new deadline is now' => ['2026-05-05T00:00:00Z', false],
+            'the new deadline is a second ahead' => ['2026-05-05T00:00:01Z', true],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure, Closure, Closure}>
+     */
+    public static function provideOpenFacts(): array
+    {
+        return [
+            'the description' => [
+                fn (self $amendBreachIncidentTest): array => ['description' => 'Payroll and bank export left on a shared drive'],
+                fn (self $amendBreachIncidentTest): array => ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
+                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.description'),
+            ],
+            'the likely consequences' => [
+                fn (self $amendBreachIncidentTest): array => ['likelyConsequences' => 'Bank details may be used to attempt payment fraud.'],
+                fn (self $amendBreachIncidentTest): array => ['field' => 'likely_consequences', 'companyId' => null, 'old' => 'Salary and bank details may be read by one outside person.', 'new' => 'Bank details may be used to attempt payment fraud.'],
+                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.likely_consequences'),
+            ],
+            'the measures' => [
+                fn (self $amendBreachIncidentTest): array => ['measures' => 'The shared drive was locked and its access log is being reviewed.'],
+                fn (self $amendBreachIncidentTest): array => ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The shared drive was locked and its access log is being reviewed.'],
+                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.measures'),
+            ],
+            'a company\'s data types' => [
+                fn (self $amendBreachIncidentTest): array => ['companies' => [
+                    ['companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 40],
+                    $amendBreachIncidentTest->aNotifiedPartOf($amendBreachIncidentTest->otherCompany),
+                ]],
+                fn (self $amendBreachIncidentTest): array => ['field' => 'data_types', 'companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'old' => ['pii'], 'new' => ['pii', 'banking']],
+                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->collect('data.companies')->firstWhere('company_id', $amendBreachIncidentTest->contosoCompany->getKey())['data_types'],
+            ],
+        ];
+    }
+
+    protected function aNotifiedIncidentWith(array $companies): string
+    {
+        $breachId = $this->aRecordedIncident(['companies' => $companies]);
+        $parts = collect($companies)->mapWithKeys(fn (array $company): array => [
+            $company['companyId'] => ['description' => 'A payroll export was emailed to the wrong recipient.'],
+        ])->all();
+        BreachIncident::retrieve($breachId)->notifyCompanies($this->platformAdmin, $parts)->persist();
+
+        return $breachId;
+    }
+
     protected function assertAmendAudited(TestResponse $response, string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
@@ -868,13 +876,5 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
         $this->assertSame('Symfony', $auditEntry->user_agent);
-    }
-
-    protected function assertNothingAmended(string $breachId, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachAmended::class)->count());
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_amended']);
-        $this->assertDatabaseCount('breach_amendments', 0);
     }
 }

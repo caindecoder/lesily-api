@@ -67,18 +67,6 @@ class ViewRolesTest extends MembershipsTestCase
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::RoleInsufficient);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideRolesWithoutRolesView(): array
-    {
-        return [
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-        ];
-    }
-
     #[Test]
     public function when_members_are_removed_or_in_another_company_then_they_are_not_counted(): void
     {
@@ -171,23 +159,45 @@ class ViewRolesTest extends MembershipsTestCase
         $this->assertRoleCodesInOrder($response, ['owner', 'admin', 'hr_officer', 'payroll_officer', 'auditor', 'employee']);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideRolesWithRolesView(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
     protected function viewRoles(User $actor, Company $company): TestResponse
     {
         Sanctum::actingAs($actor);
 
         return $this->getJson('/api/v1/roles', ['X-Company-Context' => $company->getKey()]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithoutRolesView(): array
+    {
+        return [
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+        ];
+    }
+
+    /**
+     * @param  array<string, array{int, int}>  $expected  role code => [permissions_count, members_count], in display order
+     */
+    protected function assertRoleSummaries(TestResponse $response, array $expected): void
+    {
+        $response->assertOk();
+        $roles = $response->json('data');
+        $this->assertIsArray($roles);
+        $this->assertSame($expected, collect($roles)
+            ->mapWithKeys(fn (array $role): array => [$role['code'] => [$role['permissions_count'], $role['members_count']]])
+            ->all());
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    protected function assertRoleCodesInOrder(TestResponse $response, array $codes): void
+    {
+        $response->assertOk();
+        $this->assertSame($codes, $response->json('data.*.code'));
     }
 
     /**
@@ -210,19 +220,6 @@ class ViewRolesTest extends MembershipsTestCase
         $this->assertCount(6, $response->json('data'));
         $this->assertGreaterThan(0, $permissionQueries);
         $this->assertLessThan(6, $permissionQueries);
-    }
-
-    /**
-     * @param  array<string, array{int, int}>  $expected  role code => [permissions_count, members_count], in display order
-     */
-    protected function assertRoleSummaries(TestResponse $response, array $expected): void
-    {
-        $response->assertOk();
-        $roles = $response->json('data');
-        $this->assertIsArray($roles);
-        $this->assertSame($expected, collect($roles)
-            ->mapWithKeys(fn (array $role): array => [$role['code'] => [$role['permissions_count'], $role['members_count']]])
-            ->all());
     }
 
     /**
@@ -256,11 +253,14 @@ class ViewRolesTest extends MembershipsTestCase
     }
 
     /**
-     * @param  list<string>  $codes
+     * @return array<string, array{string}>
      */
-    protected function assertRoleCodesInOrder(TestResponse $response, array $codes): void
+    public static function provideRolesWithRolesView(): array
     {
-        $response->assertOk();
-        $this->assertSame($codes, $response->json('data.*.code'));
+        return [
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'auditor' => ['auditor'],
+        ];
     }
 }

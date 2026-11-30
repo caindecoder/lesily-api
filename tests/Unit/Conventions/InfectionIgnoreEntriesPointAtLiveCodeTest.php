@@ -110,23 +110,6 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         );
     }
 
-    /**
-     * @return array<string, array{string, int}>
-     */
-    public static function constructLines(): array
-    {
-        return [
-            'an array' => ['ArrayItemRemoval', 19],
-            'a coalescing assignment' => ['AssignCoalesce', 15],
-            'an int cast' => ['CastInt', 20],
-            'a string cast' => ['CastString', 21],
-            'an integer to decrement' => ['DecrementInteger', 15],
-            'an integer to increment' => ['IncrementInteger', 15],
-            'a method-call statement' => ['MethodCallRemoval', 17],
-            'a nullsafe method call' => ['NullSafeMethodCall', 16],
-        ];
-    }
-
     #[Test]
     public function when_the_project_ledger_is_checked_then_every_entry_points_at_live_code(): void
     {
@@ -142,5 +125,22 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
     protected function assertReported(array $ignoresByMutator, string ...$expected): void
     {
         $this->assertSame(array_values($expected), $this->deadIgnoreEntries->among($ignoresByMutator));
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function constructLines(): array
+    {
+        return [
+            'an array' => ['ArrayItemRemoval', 19],
+            'a coalescing assignment' => ['AssignCoalesce', 15],
+            'an int cast' => ['CastInt', 20],
+            'a string cast' => ['CastString', 21],
+            'an integer to decrement' => ['DecrementInteger', 15],
+            'an integer to increment' => ['IncrementInteger', 15],
+            'a method-call statement' => ['MethodCallRemoval', 17],
+            'a nullsafe method call' => ['NullSafeMethodCall', 16],
+        ];
     }
 }

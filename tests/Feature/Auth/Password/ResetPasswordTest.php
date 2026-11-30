@@ -137,38 +137,6 @@ class ResetPasswordTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_the_confirmation_reactor_fails_after_the_reset_commits_then_the_reset_revocation_and_token_consumption_survive(): void
-    {
-        // Given a user on two devices with a valid reset token and a confirmation reactor that fails at delivery time
-        $user = $this->aRegisteredUser();
-        $webNewAccessToken = $this->aSessionFor($user, 'web');
-        $mobileNewAccessToken = $this->aSessionFor($user, 'mobile');
-        $token = $this->aResetTokenFor($user);
-        Queue::fake();
-        $this->bindThrowingPasswordChangedReactor();
-
-        // When they reset their password and the deferred confirmation is drained
-        $response = $this->resetPassword([
-            'token' => $token,
-            'email' => $user->email,
-            'password' => self::NEW_PASSWORD,
-        ]);
-        $response->assertNoContent();
-
-        try {
-            $this->runQueuedHandlersFor(UserPasswordReset::class);
-            $this->fail('Draining the queued reactor should surface the induced failure.');
-        } catch (AssertionFailedError $assertionFailedError) {
-            throw $assertionFailedError;
-        } catch (RuntimeException $runtimeException) {
-            // Then the committed reset, the revocation of every session and the token consumption
-            // survived the delivery failure
-            $this->assertAllSessionsRevoked($response, $user, [$webNewAccessToken->plainTextToken, $mobileNewAccessToken->plainTextToken]);
-            $this->assertResetSurvivedReactorFailure($user, $runtimeException);
-        }
-    }
-
-    #[Test]
     public function when_the_reset_projection_fails_then_the_password_sessions_and_link_are_untouched(): void
     {
         // Given a user on two devices with a valid reset token and a users projection that fails mid-reset
@@ -247,6 +215,59 @@ class ResetPasswordTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_the_confirmation_reactor_fails_after_the_reset_commits_then_the_reset_revocation_and_token_consumption_survive(): void
+    {
+        // Given a user on two devices with a valid reset token and a confirmation reactor that fails at delivery time
+        $user = $this->aRegisteredUser();
+        $webNewAccessToken = $this->aSessionFor($user, 'web');
+        $mobileNewAccessToken = $this->aSessionFor($user, 'mobile');
+        $token = $this->aResetTokenFor($user);
+        Queue::fake();
+        $this->bindThrowingPasswordChangedReactor();
+
+        // When they reset their password and the deferred confirmation is drained
+        $response = $this->resetPassword([
+            'token' => $token,
+            'email' => $user->email,
+            'password' => self::NEW_PASSWORD,
+        ]);
+        $response->assertNoContent();
+
+        try {
+            $this->runQueuedHandlersFor(UserPasswordReset::class);
+            $this->fail('Draining the queued reactor should surface the induced failure.');
+        } catch (AssertionFailedError $assertionFailedError) {
+            throw $assertionFailedError;
+        } catch (RuntimeException $runtimeException) {
+            // Then the committed reset, the revocation of every session and the token consumption
+            // survived the delivery failure
+            $this->assertAllSessionsRevoked($response, $user, [$webNewAccessToken->plainTextToken, $mobileNewAccessToken->plainTextToken]);
+            $this->assertResetSurvivedReactorFailure($user, $runtimeException);
+        }
+    }
+
+    #[Test]
+    public function when_the_password_is_reset_then_each_company_of_the_user_records_it(): void
+    {
+        // Given a user who owns one company and works for another, resetting from a known device
+        $user = $this->aRegisteredUser();
+        $this->inTwoCompanies($user);
+        $token = $this->aResetTokenFor($user);
+        $this->fromADevice();
+
+        // When they reset their password
+        $response = $this->resetPassword([
+            'token' => $token,
+            'email' => $user->email,
+            'password' => self::NEW_PASSWORD,
+        ]);
+
+        // Then each company's audit trail records the reset, with the role the user holds there
+        $this->assertAuditedInEachCompany($response, $user, AuditAction::PasswordReset);
+        $this->assertDatabaseCount('audit_trail', 2);
+    }
+
+    #[Test]
     public function when_a_valid_reset_is_submitted_then_the_password_is_replaced(): void
     {
         // Given a registered user and a valid reset token issued for them
@@ -284,27 +305,6 @@ class ResetPasswordTest extends AuthTestCase
 
         // Then the reset succeeds and every one of their sessions is revoked (they re-log in with the new pw)
         $this->assertAllSessionsRevoked($response, $user, [$webNewAccessToken->plainTextToken, $mobileNewAccessToken->plainTextToken]);
-    }
-
-    #[Test]
-    public function when_the_password_is_reset_then_each_company_of_the_user_records_it(): void
-    {
-        // Given a user who owns one company and works for another, resetting from a known device
-        $user = $this->aRegisteredUser();
-        $this->inTwoCompanies($user);
-        $token = $this->aResetTokenFor($user);
-        $this->fromADevice();
-
-        // When they reset their password
-        $response = $this->resetPassword([
-            'token' => $token,
-            'email' => $user->email,
-            'password' => self::NEW_PASSWORD,
-        ]);
-
-        // Then each company's audit trail records the reset, with the role the user holds there
-        $this->assertAuditedInEachCompany($response, $user, AuditAction::PasswordReset);
-        $this->assertDatabaseCount('audit_trail', 2);
     }
 
     /**
@@ -349,21 +349,6 @@ class ResetPasswordTest extends AuthTestCase
     }
 
     /**
-     * The reset write was event-sourced, not a direct read-model save: exactly one UserPasswordReset was
-     * stored and it carries the NEW password's hash. Goes RED if the interactor writes users.password
-     * directly — the behavioural tests cannot catch that (a direct write yields identical read-model state),
-     * yet it would be silently reverted on a projection replay (amendment R).
-     */
-    protected function assertResetWasEventSourced(string $newPassword): void
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()->where('event_class', UserPasswordReset::class)->sole();
-        $this->assertTrue(
-            Hash::check($newPassword, $eloquentStoredEvent->event_properties['passwordHash']),
-            'The stored UserPasswordReset must carry the new password hash (event-sourced write, not a direct save).',
-        );
-    }
-
-    /**
      * The reset succeeded (204) and revoked ALL of the user's sessions — every prior token no longer
      * authenticates (forgetGuards forces a fresh DB re-check) and not one token row remains. Goes RED if
      * the revoke-all is a no-op — the TokenRevoker null (revoke-all) branch.
@@ -390,5 +375,20 @@ class ResetPasswordTest extends AuthTestCase
         $this->assertSame('Induced delivery-time reactor failure.', $runtimeException->getMessage());
         $this->assertPasswordReplaced($user, self::LOGIN_PASSWORD, self::NEW_PASSWORD);
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+    }
+
+    /**
+     * The reset write was event-sourced, not a direct read-model save: exactly one UserPasswordReset was
+     * stored and it carries the NEW password's hash. Goes RED if the interactor writes users.password
+     * directly — the behavioural tests cannot catch that (a direct write yields identical read-model state),
+     * yet it would be silently reverted on a projection replay (amendment R).
+     */
+    protected function assertResetWasEventSourced(string $newPassword): void
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()->where('event_class', UserPasswordReset::class)->sole();
+        $this->assertTrue(
+            Hash::check($newPassword, $eloquentStoredEvent->event_properties['passwordHash']),
+            'The stored UserPasswordReset must carry the new password hash (event-sourced write, not a direct save).',
+        );
     }
 }

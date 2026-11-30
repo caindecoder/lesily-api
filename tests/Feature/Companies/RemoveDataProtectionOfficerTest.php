@@ -92,20 +92,6 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideRolesWithoutThePermission(): array
-    {
-        return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-        ];
-    }
-
     #[Test]
     public function when_the_removal_cannot_be_projected_then_the_dpo_is_kept(): void
     {
@@ -219,11 +205,14 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
     /**
      * @return array<string, array{string}>
      */
-    public static function provideRolesWithThePermission(): array
+    public static function provideRolesWithoutThePermission(): array
     {
         return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
         ];
     }
 
@@ -234,5 +223,16 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
             ->where('event_class', CompanyDataProtectionOfficerRemoved::class)
             ->count());
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithThePermission(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+        ];
     }
 }

@@ -148,21 +148,6 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertNull(Cache::get("2fa-setup:{$user->getKey()}"), 'A rejected re-enrollment must stage no pending secret.');
     }
 
-    // Sad — 2FA confirm is idempotent on the aggregate: re-confirming records no second marker.
-    #[Test]
-    public function when_two_factor_is_already_confirmed_then_re_confirming_records_no_further_change(): void
-    {
-        // Given a user who has already confirmed 2FA
-        $userId = (string) Str::uuid();
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
-
-        // When 2FA is confirmed again
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
-
-        // Then only one enable marker was ever recorded
-        $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
-    }
-
     #[Test]
     public function when_confirmation_attempts_exceed_the_limit_then_they_are_throttled(): void
     {
@@ -177,6 +162,21 @@ class EnableTwoFactorTest extends AuthTestCase
 
         // Then the over-limit attempt is throttled
         $this->assertThrottled($response);
+    }
+
+    // Sad — 2FA confirm is idempotent on the aggregate: re-confirming records no second marker.
+    #[Test]
+    public function when_two_factor_is_already_confirmed_then_re_confirming_records_no_further_change(): void
+    {
+        // Given a user who has already confirmed 2FA
+        $userId = (string) Str::uuid();
+        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
+
+        // When 2FA is confirmed again
+        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
+
+        // Then only one enable marker was ever recorded
+        $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
     }
 
     #[Test]
@@ -215,20 +215,6 @@ class EnableTwoFactorTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_enrollment_starts_then_a_provisioning_uri_and_secret_are_returned_without_persisting(): void
-    {
-        // Given (a Pro member who has not yet enabled 2FA)
-        $this->putOnPlan($this->company, BillingPlan::Pro);
-        $this->fakeTotpVerifier();
-
-        // When they start enrollment
-        $response = $this->enable($this->member, $this->company);
-
-        // Then a TOTP secret + provisioning URI are returned, but nothing is persisted yet
-        $this->assertProvisioningReturnedWithoutPersisting($response, $this->member);
-    }
-
-    #[Test]
     public function when_enrollment_is_confirmed_then_ten_unique_recovery_codes_are_returned_hashed(): void
     {
         // Given (a Pro member completing enrollment)
@@ -262,22 +248,6 @@ class EnableTwoFactorTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_a_pro_user_completes_enrollment_then_two_factor_is_enabled(): void
-    {
-        // Given (a Pro member mid-enrollment whose authenticator code verifies)
-        $this->putOnPlan($this->company, BillingPlan::Pro);
-        $this->fakeTotpVerifier(verifies: true);
-        $stagedSecret = $this->enable($this->member, $this->company)->json('data.secret');
-
-        // When they confirm with a valid code
-        $response = $this->confirm($this->member, $this->company, '123456');
-
-        // Then 2FA is enabled and the secret is stored encrypted
-        $this->assertIsString($stagedSecret);
-        $this->assertTwoFactorEnabled($response, $this->member, $stagedSecret);
-    }
-
-    #[Test]
     public function when_a_pro_user_completes_enrollment_then_each_company_of_the_user_records_it(): void
     {
         // Given a user who owns a Pro company and works for another, enrolling from a known device
@@ -295,15 +265,34 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
-    /**
-     * @return array<string, array{BillingPlan}>
-     */
-    public static function provideSubProPlans(): array
+    #[Test]
+    public function when_enrollment_starts_then_a_provisioning_uri_and_secret_are_returned_without_persisting(): void
     {
-        return [
-            'free' => [BillingPlan::Free],
-            'starter' => [BillingPlan::Starter],
-        ];
+        // Given (a Pro member who has not yet enabled 2FA)
+        $this->putOnPlan($this->company, BillingPlan::Pro);
+        $this->fakeTotpVerifier();
+
+        // When they start enrollment
+        $response = $this->enable($this->member, $this->company);
+
+        // Then a TOTP secret + provisioning URI are returned, but nothing is persisted yet
+        $this->assertProvisioningReturnedWithoutPersisting($response, $this->member);
+    }
+
+    #[Test]
+    public function when_a_pro_user_completes_enrollment_then_two_factor_is_enabled(): void
+    {
+        // Given (a Pro member mid-enrollment whose authenticator code verifies)
+        $this->putOnPlan($this->company, BillingPlan::Pro);
+        $this->fakeTotpVerifier(verifies: true);
+        $stagedSecret = $this->enable($this->member, $this->company)->json('data.secret');
+
+        // When they confirm with a valid code
+        $response = $this->confirm($this->member, $this->company, '123456');
+
+        // Then 2FA is enabled and the secret is stored encrypted
+        $this->assertIsString($stagedSecret);
+        $this->assertTwoFactorEnabled($response, $this->member, $stagedSecret);
     }
 
     protected function enable(User $user, Company $company): TestResponse
@@ -315,11 +304,6 @@ class EnableTwoFactorTest extends AuthTestCase
             [],
             ['X-Company-Context' => $company->getKey()],
         );
-    }
-
-    protected function confirm(User $user, Company $company, string $code): TestResponse
-    {
-        return $this->confirmWith($user, $company, ['code' => $code]);
     }
 
     /**
@@ -336,11 +320,15 @@ class EnableTwoFactorTest extends AuthTestCase
         );
     }
 
-    protected function assertSetupExpired(TestResponse $response, User $user): void
+    /**
+     * @return array<string, array{BillingPlan}>
+     */
+    public static function provideSubProPlans(): array
     {
-        $response->assertUnprocessable();
-        $response->assertJsonPath('error_code', 'TWO_FACTOR_SETUP_NOT_STARTED');
-        $this->assertNoTwoFactorPersisted($user);
+        return [
+            'free' => [BillingPlan::Free],
+            'starter' => [BillingPlan::Starter],
+        ];
     }
 
     protected function assertFeatureUnavailable(TestResponse $response, User $user): void
@@ -351,17 +339,35 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertNull(Cache::get("2fa-setup:{$user->getKey()}"), 'A blocked enrollment must stage no pending secret.');
     }
 
-    protected function assertProvisioningReturnedWithoutPersisting(TestResponse $response, User $user): void
+    protected function confirm(User $user, Company $company, string $code): TestResponse
     {
-        $response->assertOk();
-        $secret = $response->json('data.secret');
-        $this->assertIsString($secret);
-        $uri = $response->json('data.otpauth_uri');
-        $this->assertIsString($uri);
-        $this->assertNotSame('', $secret, 'Enrollment must return a TOTP secret to provision the authenticator.');
-        $this->assertStringStartsWith('otpauth://', $uri);
-        $this->assertStringContainsString($secret, $uri);
+        return $this->confirmWith($user, $company, ['code' => $code]);
+    }
+
+    protected function assertNoTwoFactorPersisted(User $user): void
+    {
+        $this->assertDatabaseHas('users', [
+            'id' => $user->getKey(),
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+        ]);
+    }
+
+    protected function assertSetupExpired(TestResponse $response, User $user): void
+    {
+        $response->assertUnprocessable();
+        $response->assertJsonPath('error_code', 'TWO_FACTOR_SETUP_NOT_STARTED');
         $this->assertNoTwoFactorPersisted($user);
+    }
+
+    protected function assertEnrollmentRolledBack(TestResponse $response, User $user): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $this->assertNoTwoFactorPersisted($user);
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
+        $this->assertIsString(Cache::get("2fa-setup:{$user->getKey()}"), 'A rolled-back confirm must keep the staged secret.');
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
     protected function assertTwoFactorEnabled(TestResponse $response, User $user, string $stagedSecret): void
@@ -384,21 +390,6 @@ class EnableTwoFactorTest extends AuthTestCase
     }
 
     /**
-     * @param  list<string>  $returnedCodes
-     */
-    protected function assertRecoveryCodesHashed(User $user, array $returnedCodes): void
-    {
-        $stored = User::query()->whereKey($user->getKey())->firstOrFail()->two_factor_recovery_codes ?? [];
-        $this->assertSame(range(0, 9), array_keys($returnedCodes), 'Ten recovery codes come back as a list.');
-        $this->assertCount(10, array_unique($returnedCodes), 'Recovery codes must be distinct.');
-        $this->assertSame([], array_intersect($returnedCodes, $stored), 'No plaintext code may appear in storage.');
-        foreach ($returnedCodes as $index => $code) {
-            $this->assertMatchesRegularExpression('/^[A-Z0-9]{4}-[A-Z0-9]{4}$/', $code, 'Every recovery code takes the XXXX-XXXX shape.');
-            $this->assertTrue(Hash::check($code, $stored[$index]), 'Every returned code must verify against its stored hash.');
-        }
-    }
-
-    /**
      * Scripts the four-character draws so the second code repeats the first, and
      * returns the ten distinct codes a confirm should hand back. Only the generator
      * draws four characters; every other draw (the validator's placeholder, once
@@ -418,6 +409,21 @@ class EnableTwoFactorTest extends AuthTestCase
         return $codes;
     }
 
+    /**
+     * @param  list<string>  $returnedCodes
+     */
+    protected function assertRecoveryCodesHashed(User $user, array $returnedCodes): void
+    {
+        $stored = User::query()->whereKey($user->getKey())->firstOrFail()->two_factor_recovery_codes ?? [];
+        $this->assertSame(range(0, 9), array_keys($returnedCodes), 'Ten recovery codes come back as a list.');
+        $this->assertCount(10, array_unique($returnedCodes), 'Recovery codes must be distinct.');
+        $this->assertSame([], array_intersect($returnedCodes, $stored), 'No plaintext code may appear in storage.');
+        foreach ($returnedCodes as $index => $code) {
+            $this->assertMatchesRegularExpression('/^[A-Z0-9]{4}-[A-Z0-9]{4}$/', $code, 'Every recovery code takes the XXXX-XXXX shape.');
+            $this->assertTrue(Hash::check($code, $stored[$index]), 'Every returned code must verify against its stored hash.');
+        }
+    }
+
     protected function assertEnableMarkerCarriesNoSecret(string $stagedSecret): void
     {
         $eloquentStoredEvent = LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->sole();
@@ -426,22 +432,16 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertStringNotContainsString($stagedSecret, (string) json_encode($properties), 'The TOTP secret must never enter the event store.');
     }
 
-    protected function assertEnrollmentRolledBack(TestResponse $response, User $user): void
+    protected function assertProvisioningReturnedWithoutPersisting(TestResponse $response, User $user): void
     {
-        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $response->assertOk();
+        $secret = $response->json('data.secret');
+        $this->assertIsString($secret);
+        $uri = $response->json('data.otpauth_uri');
+        $this->assertIsString($uri);
+        $this->assertNotSame('', $secret, 'Enrollment must return a TOTP secret to provision the authenticator.');
+        $this->assertStringStartsWith('otpauth://', $uri);
+        $this->assertStringContainsString($secret, $uri);
         $this->assertNoTwoFactorPersisted($user);
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
-        $this->assertIsString(Cache::get("2fa-setup:{$user->getKey()}"), 'A rolled-back confirm must keep the staged secret.');
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    protected function assertNoTwoFactorPersisted(User $user): void
-    {
-        $this->assertDatabaseHas('users', [
-            'id' => $user->getKey(),
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-        ]);
     }
 }

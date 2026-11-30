@@ -119,18 +119,6 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNothingExecuted($ownershipTransferCase, $this->company->owner_id);
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function nonVerifiedCaseProvider(): array
-    {
-        return [
-            'still open' => ['open', 'open'],
-            'closed executed' => ['closedExecuted', 'closed'],
-            'closed rejected' => ['closedRejected', 'closed'],
-        ];
-    }
-
     #[Test]
     public function when_the_case_is_unverified_and_the_member_is_gone_then_the_state_refusal_wins(): void
     {
@@ -390,6 +378,47 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     /**
+     * Nothing was executed — the case row is exactly as arranged, the
+     * company's stream carries no CompanyOwnershipTransferred event, no audit
+     * row exists beyond the ready-made company's, the company's owner column still names $ownerUserId, and
+     * nobody else was promoted to an owner-role pivot (the split-brain arm:
+     * a half-applied swap must fail here even if everything else rolls back).
+     */
+    protected function assertNothingExecuted(OwnershipTransferCase $ownershipTransferCase, string $ownerUserId): void
+    {
+        $this->assertCaseUnchanged($ownershipTransferCase);
+
+        $this->assertSame(0, LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('event_class', CompanyOwnershipTransferred::class)
+            ->count());
+
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+
+        $this->assertSame($ownerUserId, Company::query()->whereKey($ownershipTransferCase->company_id)->sole()->owner_id);
+
+        $this->assertSame(0, CompanyUser::query()
+            ->where('company_id', $ownershipTransferCase->company_id)
+            ->where('role_id', $this->seededRole('owner')->getKey())
+            ->where('user_id', '!=', $ownerUserId)
+            ->withTrashed()
+            ->count());
+    }
+
+    /**
+     * The execute endpoint called WITHOUT any Idempotency-Key header — the
+     * row-4 omission form of executeCase.
+     */
+    protected function executeCaseWithoutIdempotencyKey(?User $actor, string $caseId): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->patchJson("/api/v1/admin/ownership-transfer-cases/{$caseId}/execute");
+    }
+
+    /**
      * The §13.2 REQUIRED mount refused the keyless mutation — 422 naming the
      * missing key in the §S21 envelope (the EnsureIdempotencyKeyTest contract;
      * this row pins only that THIS route mounts it).
@@ -398,6 +427,18 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     {
         $response->assertUnprocessable();
         $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_REQUIRED');
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function nonVerifiedCaseProvider(): array
+    {
+        return [
+            'still open' => ['open', 'open'],
+            'closed executed' => ['closedExecuted', 'closed'],
+            'closed rejected' => ['closedRejected', 'closed'],
+        ];
     }
 
     /**
@@ -414,16 +455,67 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     /**
-     * The execute endpoint called WITHOUT any Idempotency-Key header — the
-     * row-4 omission form of executeCase.
+     * The duplicate submission did NOT re-run the execution — the second
+     * response is the remembered one (200 + the replay marker header), the
+     * company's stream holds exactly ONE transfer event beside exactly ONE
+     * case_executed audit row, and the case is still closed executed.
      */
-    protected function executeCaseWithoutIdempotencyKey(?User $actor, string $caseId): TestResponse
+    protected function assertExecutedExactlyOnce(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
+        $response->assertOk();
+        $this->assertSame('true', $response->headers->get('Idempotency-Replayed'));
 
-        return $this->patchJson("/api/v1/admin/ownership-transfer-cases/{$caseId}/execute");
+        $this->assertSame(1, LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('event_class', CompanyOwnershipTransferred::class)
+            ->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 3);
+        $this->assertSame(1, AuditEntry::query()->where('action', AuditAction::CaseExecuted)->count());
+
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame('closed', $freshOwnershipTransferCase->status->value);
+        $this->assertSame('executed', $freshOwnershipTransferCase->closed_outcome?->value);
+    }
+
+    /**
+     * The closed case's transfer_event_id resolves by IDENTITY: it equals the
+     * stored event whose payload names THIS case, differs from the older
+     * routine event (caseId NULL), and that cited event carries source=admin.
+     * This arrange kills min/first-order read-backs and a filterless sole();
+     * a max-order read-back is coincidentally equivalent under the company
+     * row lock — the caseId filter, not ordering, is the guard being pinned.
+     */
+    protected function assertClosedCaseCitesItsOwnTransferEvent(OwnershipTransferCase $ownershipTransferCase): void
+    {
+        $ownEloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('event_class', CompanyOwnershipTransferred::class)
+            ->where('event_properties->caseId', $ownershipTransferCase->getKey())
+            ->sole();
+        $routineEloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('event_class', CompanyOwnershipTransferred::class)
+            ->whereNull('event_properties->caseId')
+            ->sole();
+
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame((int) $ownEloquentStoredEvent->getKey(), $freshOwnershipTransferCase->transfer_event_id);
+        $this->assertNotSame((int) $routineEloquentStoredEvent->getKey(), $freshOwnershipTransferCase->transfer_event_id);
+        $this->assertSame('admin', $ownEloquentStoredEvent->event_properties['source']);
+    }
+
+    /**
+     * The membership pivot row joining this case's company to $user.
+     */
+    protected function pivotOf(OwnershipTransferCase $ownershipTransferCase, User $user): CompanyUser
+    {
+        return CompanyUser::query()
+            ->where('company_id', $ownershipTransferCase->company_id)
+            ->where('user_id', $user->getKey())
+            ->withTrashed()
+            ->sole();
     }
 
     /**
@@ -561,97 +653,5 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         ]);
         $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $owner->getKey())->count());
         Mail::assertQueued(SystemNotificationMail::class, fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->hasTo($newOwner->email));
-    }
-
-    /**
-     * The membership pivot row joining this case's company to $user.
-     */
-    protected function pivotOf(OwnershipTransferCase $ownershipTransferCase, User $user): CompanyUser
-    {
-        return CompanyUser::query()
-            ->where('company_id', $ownershipTransferCase->company_id)
-            ->where('user_id', $user->getKey())
-            ->withTrashed()
-            ->sole();
-    }
-
-    /**
-     * The closed case's transfer_event_id resolves by IDENTITY: it equals the
-     * stored event whose payload names THIS case, differs from the older
-     * routine event (caseId NULL), and that cited event carries source=admin.
-     * This arrange kills min/first-order read-backs and a filterless sole();
-     * a max-order read-back is coincidentally equivalent under the company
-     * row lock — the caseId filter, not ordering, is the guard being pinned.
-     */
-    protected function assertClosedCaseCitesItsOwnTransferEvent(OwnershipTransferCase $ownershipTransferCase): void
-    {
-        $ownEloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
-            ->where('event_class', CompanyOwnershipTransferred::class)
-            ->where('event_properties->caseId', $ownershipTransferCase->getKey())
-            ->sole();
-        $routineEloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
-            ->where('event_class', CompanyOwnershipTransferred::class)
-            ->whereNull('event_properties->caseId')
-            ->sole();
-
-        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
-        $this->assertSame((int) $ownEloquentStoredEvent->getKey(), $freshOwnershipTransferCase->transfer_event_id);
-        $this->assertNotSame((int) $routineEloquentStoredEvent->getKey(), $freshOwnershipTransferCase->transfer_event_id);
-        $this->assertSame('admin', $ownEloquentStoredEvent->event_properties['source']);
-    }
-
-    /**
-     * The duplicate submission did NOT re-run the execution — the second
-     * response is the remembered one (200 + the replay marker header), the
-     * company's stream holds exactly ONE transfer event beside exactly ONE
-     * case_executed audit row, and the case is still closed executed.
-     */
-    protected function assertExecutedExactlyOnce(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
-    {
-        $response->assertOk();
-        $this->assertSame('true', $response->headers->get('Idempotency-Replayed'));
-
-        $this->assertSame(1, LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
-            ->where('event_class', CompanyOwnershipTransferred::class)
-            ->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 3);
-        $this->assertSame(1, AuditEntry::query()->where('action', AuditAction::CaseExecuted)->count());
-
-        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
-        $this->assertSame('closed', $freshOwnershipTransferCase->status->value);
-        $this->assertSame('executed', $freshOwnershipTransferCase->closed_outcome?->value);
-    }
-
-    /**
-     * Nothing was executed — the case row is exactly as arranged, the
-     * company's stream carries no CompanyOwnershipTransferred event, no audit
-     * row exists beyond the ready-made company's, the company's owner column still names $ownerUserId, and
-     * nobody else was promoted to an owner-role pivot (the split-brain arm:
-     * a half-applied swap must fail here even if everything else rolls back).
-     */
-    protected function assertNothingExecuted(OwnershipTransferCase $ownershipTransferCase, string $ownerUserId): void
-    {
-        $this->assertCaseUnchanged($ownershipTransferCase);
-
-        $this->assertSame(0, LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
-            ->where('event_class', CompanyOwnershipTransferred::class)
-            ->count());
-
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-
-        $this->assertSame($ownerUserId, Company::query()->whereKey($ownershipTransferCase->company_id)->sole()->owner_id);
-
-        $this->assertSame(0, CompanyUser::query()
-            ->where('company_id', $ownershipTransferCase->company_id)
-            ->where('role_id', $this->seededRole('owner')->getKey())
-            ->where('user_id', '!=', $ownerUserId)
-            ->withTrashed()
-            ->count());
     }
 }

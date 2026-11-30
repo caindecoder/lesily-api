@@ -54,6 +54,32 @@ class VoidInvoiceTest extends BillingTestCase
     }
 
     #[Test]
+    public function when_a_failed_invoice_is_voided_then_the_invoice_is_voided(): void
+    {
+        // Given an invoice in dunning whose dispute resolved before any successful retry
+        $subscription = $this->subscriptionOf($this->company);
+        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
+
+        // When it is voided pre-payment
+        Invoice::retrieve($invoice->getKey())
+            ->void($this->voidInvoiceCommand($invoice, [
+                'source' => 'dispute-pre-payment',
+                'reason' => 'Dispute resolved - invoice should not have been issued.',
+            ]))
+            ->persist();
+
+        // Then the void event is stored and the dunning invoice is terminally voided
+        $this->assertInvoiceEventRecorded(InvoiceVoided::class, $invoice->getKey(), [
+            'source' => 'dispute-pre-payment',
+        ]);
+        $this->assertInvoiceRowState($invoice->getKey(), [
+            'status' => 'voided',
+            'void_source' => 'dispute-pre-payment',
+            'failure_count' => 1,
+        ]);
+    }
+
+    #[Test]
     public function when_a_pending_invoice_is_voided_then_the_invoice_is_voided(): void
     {
         // Given a pending invoice and the admin correcting it
@@ -78,32 +104,6 @@ class VoidInvoiceTest extends BillingTestCase
             'void_source' => 'admin-correction',
         ]);
         $this->assertNotNull($invoice->fresh()?->voided_at);
-    }
-
-    #[Test]
-    public function when_a_failed_invoice_is_voided_then_the_invoice_is_voided(): void
-    {
-        // Given an invoice in dunning whose dispute resolved before any successful retry
-        $subscription = $this->subscriptionOf($this->company);
-        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
-
-        // When it is voided pre-payment
-        Invoice::retrieve($invoice->getKey())
-            ->void($this->voidInvoiceCommand($invoice, [
-                'source' => 'dispute-pre-payment',
-                'reason' => 'Dispute resolved - invoice should not have been issued.',
-            ]))
-            ->persist();
-
-        // Then the void event is stored and the dunning invoice is terminally voided
-        $this->assertInvoiceEventRecorded(InvoiceVoided::class, $invoice->getKey(), [
-            'source' => 'dispute-pre-payment',
-        ]);
-        $this->assertInvoiceRowState($invoice->getKey(), [
-            'status' => 'voided',
-            'void_source' => 'dispute-pre-payment',
-            'failure_count' => 1,
-        ]);
     }
 
     /**

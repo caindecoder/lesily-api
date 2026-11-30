@@ -32,6 +32,28 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Happy (downstream chain) — after the scan expires an invitation, its token
+    // is dead: accepting it is rejected by the built accept guard (T5 -> 422),
+    // and nothing is provisioned.
+    #[Test]
+    public function when_an_expired_invitation_token_is_used_to_accept_then_it_is_rejected(): void
+    {
+        // Given a pending invitation the daily scan has since expired
+        $token = $this->aPendingInvitation($this->company, $this->admin, 'invitee@contoso.lk');
+        $this->travel(8)->days();
+        $this->runExpireInvitations()->assertSuccessful();
+        // The scan's effect is load-bearing here: the token is dead because the
+        // window elapsed AND the scan expired the row (event + expired_at stamp).
+        $this->assertInvitationExpired($this->company, 'invitee@contoso.lk');
+
+        // When the invitee tries to accept with the now-dead token
+        $response = $this->acceptInvitation($token, $this->validNewUserBody());
+
+        // Then the accept is rejected and the invitation is never consumed
+        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::InviteInvalid);
+        $this->assertInvitationNotConsumed($this->company, 'invitee@contoso.lk');
+    }
+
     // Sad — a pending invitation still inside its 7-day window is not due, so the
     // daily scan expires nothing (the `expires_at < now()` selection excludes it).
     #[Test]
@@ -93,22 +115,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         // Then the invitation is expired only if its window elapsed before the cutoff
         $expected = $expectExpired ? '1 invitation(s) expired.' : '0 invitation(s) expired.';
         $this->runExpireInvitations()->expectsOutputToContain($expected)->assertSuccessful();
-    }
-
-    /**
-     * expires_at = T0 (2026-07-02 09:00:00) + 7d = 2026-07-09 09:00:00. The
-     * exactly-at row makes `expires_at < now()` strictly false — the row that
-     * kills a `<` -> `<=` mutation.
-     *
-     * @return array<string, array{0: string, 1: bool}>
-     */
-    public static function cutoffBoundaryProvider(): array
-    {
-        return [
-            'a day before the window ends' => ['2026-07-08 09:00:00', false],
-            'exactly when the window ends' => ['2026-07-09 09:00:00', false],
-            'a second after the window ends' => ['2026-07-09 09:00:01', true],
-        ];
     }
 
     // Edge (idempotency) — once a row is expired it carries an expired_at stamp;
@@ -187,28 +193,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationStillPending($this->company, 'fresh@contoso.lk');
     }
 
-    // Happy (downstream chain) — after the scan expires an invitation, its token
-    // is dead: accepting it is rejected by the built accept guard (T5 -> 422),
-    // and nothing is provisioned.
-    #[Test]
-    public function when_an_expired_invitation_token_is_used_to_accept_then_it_is_rejected(): void
-    {
-        // Given a pending invitation the daily scan has since expired
-        $token = $this->aPendingInvitation($this->company, $this->admin, 'invitee@contoso.lk');
-        $this->travel(8)->days();
-        $this->runExpireInvitations()->assertSuccessful();
-        // The scan's effect is load-bearing here: the token is dead because the
-        // window elapsed AND the scan expired the row (event + expired_at stamp).
-        $this->assertInvitationExpired($this->company, 'invitee@contoso.lk');
-
-        // When the invitee tries to accept with the now-dead token
-        $response = $this->acceptInvitation($token, $this->validNewUserBody());
-
-        // Then the accept is rejected and the invitation is never consumed
-        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::InviteInvalid);
-        $this->assertInvitationNotConsumed($this->company, 'invitee@contoso.lk');
-    }
-
     protected function runExpireInvitations(): PendingCommand
     {
         $command = $this->artisan('invitations:expire');
@@ -255,5 +239,21 @@ class ExpireInvitationsTest extends MembershipsTestCase
             ->where('event_class', UserInvitationExpired::class)
             ->where('event_properties->membershipId', $invitation->getKey())
             ->count());
+    }
+
+    /**
+     * expires_at = T0 (2026-07-02 09:00:00) + 7d = 2026-07-09 09:00:00. The
+     * exactly-at row makes `expires_at < now()` strictly false — the row that
+     * kills a `<` -> `<=` mutation.
+     *
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function cutoffBoundaryProvider(): array
+    {
+        return [
+            'a day before the window ends' => ['2026-07-08 09:00:00', false],
+            'exactly when the window ends' => ['2026-07-09 09:00:00', false],
+            'a second after the window ends' => ['2026-07-09 09:00:01', true],
+        ];
     }
 }

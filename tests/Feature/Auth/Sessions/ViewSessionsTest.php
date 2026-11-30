@@ -130,19 +130,6 @@ class ViewSessionsTest extends AuthTestCase
     }
 
     /**
-     * Mint a null-expiry token whose created_at predates the global expiration window —
-     * Sanctum would refuse to authenticate it, so the active-session list must exclude it.
-     */
-    protected function aSessionPredatingTheWindow(User $user, string $name): NewAccessToken
-    {
-        $newAccessToken = $user->createToken($name); // null expires_at — relies on the global window
-        $window = Config::integer('sanctum.expiration');
-        $newAccessToken->accessToken->forceFill(['created_at' => now()->subMinutes($window + 1)])->save();
-
-        return $newAccessToken;
-    }
-
-    /**
      * The list contains exactly the viewer's own tokens and never the foreign one.
      */
     protected function assertOnlyOwnSessions(TestResponse $response, User $viewer, int $foreignTokenId): void
@@ -164,6 +151,19 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertNotEmpty($tokenIds);
         $this->assertNotContains($excludedTokenId, $tokenIds);
         $this->assertCount(1, $tokenIds);
+    }
+
+    /**
+     * Mint a null-expiry token whose created_at predates the global expiration window —
+     * Sanctum would refuse to authenticate it, so the active-session list must exclude it.
+     */
+    protected function aSessionPredatingTheWindow(User $user, string $name): NewAccessToken
+    {
+        $newAccessToken = $user->createToken($name); // null expires_at — relies on the global window
+        $window = Config::integer('sanctum.expiration');
+        $newAccessToken->accessToken->forceFill(['created_at' => now()->subMinutes($window + 1)])->save();
+
+        return $newAccessToken;
     }
 
     /**

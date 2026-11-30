@@ -109,19 +109,6 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertNothingRecorded($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideSettingsThatCannotBeReset(): array
-    {
-        return [
-            'unknown setting' => ['overtime_rate'],
-            'currency' => ['currency'],
-            'default language' => ['locale_default'],
-            'camelCase spelling' => ['workingDaysPerWeek'],
-        ];
-    }
-
     #[Test]
     public function when_setting_already_follows_the_country_then_nothing_is_recorded(): void
     {
@@ -174,19 +161,6 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertOtherOwnValuesKept($this->company, $setting);
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideResettableSettings(): array
-    {
-        return [
-            'owner resets the timezone' => ['timezone', 'owner'],
-            'admin resets the fiscal year start' => ['fiscal_year_start_month', 'admin'],
-            'owner resets the working days' => ['working_days_per_week', 'owner'],
-            'admin resets the work hours' => ['default_work_hours_per_day', 'admin'],
-        ];
-    }
-
     protected function resetCompanySetting(User $user, string $companyId, string $setting): TestResponse
     {
         Sanctum::actingAs($user);
@@ -205,6 +179,37 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertNothingRecorded($company, $eventsBefore);
     }
 
+    protected function assertNothingRecorded(Company $company, int $eventsBefore): void
+    {
+        $this->assertSame($eventsBefore, LesilyStoredEvent::query()->whereForCompany($company->getKey())->where('event_class', '!=', ConsentRecorded::class)->count());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideSettingsThatCannotBeReset(): array
+    {
+        return [
+            'unknown setting' => ['overtime_rate'],
+            'currency' => ['currency'],
+            'default language' => ['locale_default'],
+            'camelCase spelling' => ['workingDaysPerWeek'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideResettableSettings(): array
+    {
+        return [
+            'owner resets the timezone' => ['timezone', 'owner'],
+            'admin resets the fiscal year start' => ['fiscal_year_start_month', 'admin'],
+            'owner resets the working days' => ['working_days_per_week', 'owner'],
+            'admin resets the work hours' => ['default_work_hours_per_day', 'admin'],
+        ];
+    }
+
     protected function assertOtherOwnValuesKept(Company $company, string $resetSetting): void
     {
         $companySettings = CompanySettings::query()->where('company_id', $company->getKey())->sole();
@@ -214,10 +219,5 @@ class ResetCompanySettingTest extends CompaniesTestCase
         foreach ($otherOwnValues as $setting => $ownValue) {
             $this->assertSame($ownValue, $companySettings->getAttribute($setting));
         }
-    }
-
-    protected function assertNothingRecorded(Company $company, int $eventsBefore): void
-    {
-        $this->assertSame($eventsBefore, LesilyStoredEvent::query()->whereForCompany($company->getKey())->where('event_class', '!=', ConsentRecorded::class)->count());
     }
 }

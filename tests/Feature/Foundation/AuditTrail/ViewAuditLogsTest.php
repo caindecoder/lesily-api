@@ -378,15 +378,80 @@ class ViewAuditLogsTest extends AuditTrailTestCase
         $this->assertRowShows($response, 0, ['user_id' => $userId, 'user_name' => null]);
     }
 
-    /**
-     * @return array<string, array{?string}>
-     */
-    public static function provideUnknownUsers(): array
+    #[Test]
+    public function when_the_audit_logs_are_viewed_then_no_audit_entry_is_written(): void
     {
-        return [
-            'no user' => [null],
-            'an id with no account' => ['01970000-0000-7000-8000-000000000001'],
-        ];
+        // Given a sign-in in company A, and its owner
+        $this->anAccessRowOfCompanyAAt('2026-11-15 10:00:00');
+
+        // When the owner views company A's audit logs
+        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany);
+
+        // Then the view leaves no audit-trail row
+        $response->assertOk();
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    #[Test]
+    public function when_a_member_signs_in_then_the_sign_in_reaches_the_company_audit_logs(): void
+    {
+        // Given Alice, a member of company A and of company B, and A's owner
+        $member = User::factory()->named('Alice')->withPassword('Str0ng-Pass!')->create();
+        $role = Role::query()->where('code', 'employee')->sole();
+        $this->attachMember($this->contosoCompany, $member, $role);
+        $this->attachMember($this->otherCompany, $member, $role);
+        $this->postJson('/api/v1/auth/login', ['email' => $member->email, 'password' => 'Str0ng-Pass!']);
+
+        // When the owner views company A's audit logs
+        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany);
+
+        // Then Alice's sign-in is listed
+        $response->assertJsonCount(1, 'data');
+        $this->assertRowShows($response, 0, ['kind' => 'access', 'user_id' => $member->getKey(), 'user_name' => 'Alice', 'event' => 'login_succeeded']);
+    }
+
+    /**
+     * @param  Closure(CompanyFactory): CompanyFactory  $standing
+     */
+    #[Test]
+    #[DataProvider('providePlansAndTheirHorizons')]
+    public function when_the_plan_sets_the_horizon_then_the_list_starts_there(Closure $standing, string $firstDay): void
+    {
+        // Given a company on the plan, and its owner
+        /** @var Company $company */
+        $company = $standing(Company::factory())->create();
+        $owner = $this->aCompanyMember($company, 'owner');
+
+        // When the owner views the company's audit logs
+        $response = $this->viewAuditLogs($owner, $company);
+
+        // Then the list starts on the first day the plan keeps
+        $response->assertOk();
+        $this->assertListStartsOn($response, $firstDay);
+    }
+
+    #[Test]
+    public function when_filtered_by_date_then_only_rows_in_range_are_listed(): void
+    {
+        // Given company A on Enterprise, with a sign-in and a password change on each side of each end of April
+        $this->putOnPlan($this->contosoCompany, BillingPlan::Enterprise);
+        $this->anAccessRowOfCompanyAAt('2026-03-31 23:59:59');
+        $this->aSecurityEntryOfCompanyAAt('2026-03-31 23:59:59');
+        $firstSignInAccessLogEntry = $this->anAccessRowOfCompanyAAt('2026-04-01 00:00:00');
+        $firstPasswordChangeAuditEntry = $this->aSecurityEntryOfCompanyAAt('2026-04-01 00:00:00');
+        $lastSignInAccessLogEntry = $this->anAccessRowOfCompanyAAt('2026-04-30 23:59:59');
+        $lastPasswordChangeAuditEntry = $this->aSecurityEntryOfCompanyAAt('2026-04-30 23:59:59');
+        $this->anAccessRowOfCompanyAAt('2026-05-01 00:00:00');
+        $this->aSecurityEntryOfCompanyAAt('2026-05-01 00:00:00');
+
+        // When the owner views the audit logs within April
+        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['within' => '2026-04-01,2026-04-30']);
+
+        // Then both ends of April are inside, newest first, and nothing outside
+        $this->assertEntriesListed($response, [
+            ...$this->newestIdFirst([$lastSignInAccessLogEntry->getKey(), $lastPasswordChangeAuditEntry->getKey()]),
+            ...$this->newestIdFirst([$firstSignInAccessLogEntry->getKey(), $firstPasswordChangeAuditEntry->getKey()]),
+        ]);
     }
 
     #[Test]
@@ -454,23 +519,6 @@ class ViewAuditLogsTest extends AuditTrailTestCase
         $this->assertEntriesListed($response, [$auditEntry->getKey()]);
     }
 
-    /**
-     * @return array<string, array{AuditAction, AuditSubjectType}>
-     */
-    public static function provideSecurityActions(): array
-    {
-        return [
-            'password changed' => [AuditAction::PasswordChanged, AuditSubjectType::User],
-            'password reset' => [AuditAction::PasswordReset, AuditSubjectType::User],
-            'two-factor enabled' => [AuditAction::TwoFactorEnabled, AuditSubjectType::User],
-            'two-factor disabled' => [AuditAction::TwoFactorDisabled, AuditSubjectType::User],
-            'recovery codes regenerated' => [AuditAction::RecoveryCodesRegenerated, AuditSubjectType::User],
-            'role changed' => [AuditAction::RoleChanged, AuditSubjectType::User],
-            'member removed' => [AuditAction::MemberRemoved, AuditSubjectType::User],
-            'data request downloaded' => [AuditAction::DsarDownloaded, AuditSubjectType::DsarRequest],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideRolesWithTheAuditPermission')]
     public function when_permitted_roles_view_then_the_logs_are_shown(string $roleCode): void
@@ -486,106 +534,16 @@ class ViewAuditLogsTest extends AuditTrailTestCase
         $this->assertEntriesListed($response, [$accessLogEntry->getKey()]);
     }
 
-    #[Test]
-    public function when_the_audit_logs_are_viewed_then_no_audit_entry_is_written(): void
-    {
-        // Given a sign-in in company A, and its owner
-        $this->anAccessRowOfCompanyAAt('2026-11-15 10:00:00');
-
-        // When the owner views company A's audit logs
-        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany);
-
-        // Then the view leaves no audit-trail row
-        $response->assertOk();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
-    public function when_a_member_signs_in_then_the_sign_in_reaches_the_company_audit_logs(): void
-    {
-        // Given Alice, a member of company A and of company B, and A's owner
-        $member = User::factory()->named('Alice')->withPassword('Str0ng-Pass!')->create();
-        $role = Role::query()->where('code', 'employee')->sole();
-        $this->attachMember($this->contosoCompany, $member, $role);
-        $this->attachMember($this->otherCompany, $member, $role);
-        $this->postJson('/api/v1/auth/login', ['email' => $member->email, 'password' => 'Str0ng-Pass!']);
-
-        // When the owner views company A's audit logs
-        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany);
-
-        // Then Alice's sign-in is listed
-        $response->assertJsonCount(1, 'data');
-        $this->assertRowShows($response, 0, ['kind' => 'access', 'user_id' => $member->getKey(), 'user_name' => 'Alice', 'event' => 'login_succeeded']);
-    }
-
     /**
      * @return array<string, array{string}>
      */
-    public static function provideRolesWithTheAuditPermission(): array
+    public static function provideRolesWithoutTheAuditPermission(): array
     {
         return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
-    /**
-     * @param  Closure(CompanyFactory): CompanyFactory  $standing
-     */
-    #[Test]
-    #[DataProvider('providePlansAndTheirHorizons')]
-    public function when_the_plan_sets_the_horizon_then_the_list_starts_there(Closure $standing, string $firstDay): void
-    {
-        // Given a company on the plan, and its owner
-        /** @var Company $company */
-        $company = $standing(Company::factory())->create();
-        $owner = $this->aCompanyMember($company, 'owner');
-
-        // When the owner views the company's audit logs
-        $response = $this->viewAuditLogs($owner, $company);
-
-        // Then the list starts on the first day the plan keeps
-        $response->assertOk();
-        $this->assertListStartsOn($response, $firstDay);
-    }
-
-    #[Test]
-    public function when_filtered_by_date_then_only_rows_in_range_are_listed(): void
-    {
-        // Given company A on Enterprise, with a sign-in and a password change on each side of each end of April
-        $this->putOnPlan($this->contosoCompany, BillingPlan::Enterprise);
-        $this->anAccessRowOfCompanyAAt('2026-03-31 23:59:59');
-        $this->aSecurityEntryOfCompanyAAt('2026-03-31 23:59:59');
-        $firstSignInAccessLogEntry = $this->anAccessRowOfCompanyAAt('2026-04-01 00:00:00');
-        $firstPasswordChangeAuditEntry = $this->aSecurityEntryOfCompanyAAt('2026-04-01 00:00:00');
-        $lastSignInAccessLogEntry = $this->anAccessRowOfCompanyAAt('2026-04-30 23:59:59');
-        $lastPasswordChangeAuditEntry = $this->aSecurityEntryOfCompanyAAt('2026-04-30 23:59:59');
-        $this->anAccessRowOfCompanyAAt('2026-05-01 00:00:00');
-        $this->aSecurityEntryOfCompanyAAt('2026-05-01 00:00:00');
-
-        // When the owner views the audit logs within April
-        $response = $this->viewAuditLogs($this->owner, $this->contosoCompany, ['within' => '2026-04-01,2026-04-30']);
-
-        // Then both ends of April are inside, newest first, and nothing outside
-        $this->assertEntriesListed($response, [
-            ...$this->newestIdFirst([$lastSignInAccessLogEntry->getKey(), $lastPasswordChangeAuditEntry->getKey()]),
-            ...$this->newestIdFirst([$firstSignInAccessLogEntry->getKey(), $firstPasswordChangeAuditEntry->getKey()]),
-        ]);
-    }
-
-    /**
-     * @return array<string, array{Closure(CompanyFactory): CompanyFactory, string}>
-     */
-    public static function providePlansAndTheirHorizons(): array
-    {
-        return [
-            'free keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Free), '2025-11-15'],
-            'starter keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Starter), '2025-11-15'],
-            'pro keeps three years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Pro), '2023-11-15'],
-            'enterprise keeps seven years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Enterprise), '2019-11-15'],
-            'the trial keeps seven years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onTrial(), '2019-11-15'],
-            'an expired trial keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->trialExpired(), '2025-11-15'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
         ];
     }
 
@@ -639,15 +597,57 @@ class ViewAuditLogsTest extends AuditTrailTestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{?string}>
      */
-    public static function provideRolesWithoutTheAuditPermission(): array
+    public static function provideUnknownUsers(): array
     {
         return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
+            'no user' => [null],
+            'an id with no account' => ['01970000-0000-7000-8000-000000000001'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(CompanyFactory): CompanyFactory, string}>
+     */
+    public static function providePlansAndTheirHorizons(): array
+    {
+        return [
+            'free keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Free), '2025-11-15'],
+            'starter keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Starter), '2025-11-15'],
+            'pro keeps three years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Pro), '2023-11-15'],
+            'enterprise keeps seven years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onPlan(BillingPlan::Enterprise), '2019-11-15'],
+            'the trial keeps seven years' => [fn (CompanyFactory $companyFactory) => $companyFactory->onTrial(), '2019-11-15'],
+            'an expired trial keeps one year' => [fn (CompanyFactory $companyFactory) => $companyFactory->trialExpired(), '2025-11-15'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{AuditAction, AuditSubjectType}>
+     */
+    public static function provideSecurityActions(): array
+    {
+        return [
+            'password changed' => [AuditAction::PasswordChanged, AuditSubjectType::User],
+            'password reset' => [AuditAction::PasswordReset, AuditSubjectType::User],
+            'two-factor enabled' => [AuditAction::TwoFactorEnabled, AuditSubjectType::User],
+            'two-factor disabled' => [AuditAction::TwoFactorDisabled, AuditSubjectType::User],
+            'recovery codes regenerated' => [AuditAction::RecoveryCodesRegenerated, AuditSubjectType::User],
+            'role changed' => [AuditAction::RoleChanged, AuditSubjectType::User],
+            'member removed' => [AuditAction::MemberRemoved, AuditSubjectType::User],
+            'data request downloaded' => [AuditAction::DsarDownloaded, AuditSubjectType::DsarRequest],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithTheAuditPermission(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'auditor' => ['auditor'],
         ];
     }
 }

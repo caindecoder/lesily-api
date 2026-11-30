@@ -57,23 +57,6 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
     }
 
     #[Test]
-    public function when_no_row_is_past_its_retention_then_nothing_is_deleted_or_audited(): void
-    {
-        // Given a row of Contoso (seven years) at its cutoff and a row with no company at its one-year cutoff
-        $rows = [
-            $this->anAccessRow($this->company, '2019-11-17 00:00:00'),
-            $this->anAccessRow(null, '2025-11-17 00:00:00'),
-        ];
-
-        // When the purge runs
-        $this->runPrune()->expectsOutput('0 expired access-log row(s) deleted.')->assertSuccessful();
-
-        // Then both rows are still there and nothing is audited beyond the ready-made company's rows
-        $this->assertRemaining($rows);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
     public function when_the_audit_row_cannot_be_written_then_no_row_is_deleted(): void
     {
         // Given an expired company row, and an audit trail that cannot be written
@@ -113,6 +96,23 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
             $this->assertRemaining($rows);
             $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
         }
+    }
+
+    #[Test]
+    public function when_no_row_is_past_its_retention_then_nothing_is_deleted_or_audited(): void
+    {
+        // Given a row of Contoso (seven years) at its cutoff and a row with no company at its one-year cutoff
+        $rows = [
+            $this->anAccessRow($this->company, '2019-11-17 00:00:00'),
+            $this->anAccessRow(null, '2025-11-17 00:00:00'),
+        ];
+
+        // When the purge runs
+        $this->runPrune()->expectsOutput('0 expired access-log row(s) deleted.')->assertSuccessful();
+
+        // Then both rows are still there and nothing is audited beyond the ready-made company's rows
+        $this->assertRemaining($rows);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
     #[Test]
@@ -259,6 +259,20 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
     }
 
     #[Test]
+    public function when_rows_are_purged_then_no_audit_trail_row_is_deleted(): void
+    {
+        // Given an audit-trail row eight years old, and an expired access-log row of its company
+        $auditEntry = AuditEntry::factory()->forCompany($this->company)->recordedAt(CarbonImmutable::parse('2018-01-01 00:00:00'))->create();
+        $this->anAccessRow($this->company, '2018-01-01 00:00:00');
+
+        // When the purge runs
+        $this->runPrune()->assertSuccessful();
+
+        // Then the old audit-trail row is still there
+        $this->assertModelExists($auditEntry);
+    }
+
+    #[Test]
     public function when_old_rows_are_purged_then_each_affected_company_gets_one_info_audit_row_with_its_count(): void
     {
         // Given two expired rows in a seven-year company, three in a one-year company, and one with no company
@@ -274,18 +288,11 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         $this->assertPurgeAudited($this->shortCompany, 3);
     }
 
-    #[Test]
-    public function when_rows_are_purged_then_no_audit_trail_row_is_deleted(): void
+    protected function anAccessRow(?Company $company, string $lastSeenAt): AccessLogEntry
     {
-        // Given an audit-trail row eight years old, and an expired access-log row of its company
-        $auditEntry = AuditEntry::factory()->forCompany($this->company)->recordedAt(CarbonImmutable::parse('2018-01-01 00:00:00'))->create();
-        $this->anAccessRow($this->company, '2018-01-01 00:00:00');
+        $accessLogEntryFactory = AccessLogEntry::factory()->seenAt(CarbonImmutable::parse($lastSeenAt));
 
-        // When the purge runs
-        $this->runPrune()->assertSuccessful();
-
-        // Then the old audit-trail row is still there
-        $this->assertModelExists($auditEntry);
+        return ($company === null ? $accessLogEntryFactory : $accessLogEntryFactory->forCompany($company))->create();
     }
 
     protected function runPrune(?string $date = null): PendingCommand
@@ -294,18 +301,6 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         assert($command instanceof PendingCommand);
 
         return $command;
-    }
-
-    protected function anAccessRow(?Company $company, string $lastSeenAt): AccessLogEntry
-    {
-        $accessLogEntryFactory = AccessLogEntry::factory()->seenAt(CarbonImmutable::parse($lastSeenAt));
-
-        return ($company === null ? $accessLogEntryFactory : $accessLogEntryFactory->forCompany($company))->create();
-    }
-
-    protected function purgeRowsOf(Company $company): int
-    {
-        return AuditEntry::query()->where(['action' => AuditAction::AccessLogPurged, 'company_id' => $company->getKey()])->count();
     }
 
     /**
@@ -317,6 +312,11 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         sort($expected);
 
         $this->assertSame($expected, AccessLogEntry::query()->orderBy('id')->pluck('id')->all());
+    }
+
+    protected function purgeRowsOf(Company $company): int
+    {
+        return AuditEntry::query()->where(['action' => AuditAction::AccessLogPurged, 'company_id' => $company->getKey()])->count();
     }
 
     protected function assertPurgeAudited(Company $company, int $count): void

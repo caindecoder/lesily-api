@@ -178,22 +178,6 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    #[Test]
-    public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
-    {
-        // Given a 2FA user with an open challenge and an authenticator that accepts the code
-        $user = $this->aTwoFactorUser();
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: true);
-
-        // When the current TOTP code is submitted
-        $response = $this->verify($challengeId, '123456');
-
-        // Then a working session token is issued and no domain event is recorded (token-only)
-        $this->assertSessionTokenIssued($response, $user, $challengeId);
-        $this->assertNoEventRecorded();
-    }
-
     // Edge — completing 2FA mints the session, so the device name + "last seen" stamp
     // apply here too (the cap/naming/stamp are enforced at the mint, sessions slice).
     #[Test]
@@ -242,6 +226,22 @@ class VerifyTwoFactorTest extends AuthTestCase
         // Then the issued token carries the device name and last_logged_at is stamped
         $this->assertTokenNamed($user, 'Alice iPhone');
         $this->assertLastLoggedAtStamped($user);
+    }
+
+    #[Test]
+    public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
+    {
+        // Given a 2FA user with an open challenge and an authenticator that accepts the code
+        $user = $this->aTwoFactorUser();
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: true);
+
+        // When the current TOTP code is submitted
+        $response = $this->verify($challengeId, '123456');
+
+        // Then a working session token is issued and no domain event is recorded (token-only)
+        $this->assertSessionTokenIssued($response, $user, $challengeId);
+        $this->assertNoEventRecorded();
     }
 
     #[Test]

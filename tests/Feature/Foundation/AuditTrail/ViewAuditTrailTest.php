@@ -182,22 +182,6 @@ class ViewAuditTrailTest extends AuditTrailTestCase
     }
 
     #[Test]
-    public function when_the_entries_span_pages_then_they_are_listed_page_by_page(): void
-    {
-        // Given three entries of company A
-        $this->anEntryOfCompanyAAt('2026-04-03 09:00:00');
-        $this->anEntryOfCompanyAAt('2026-04-02 09:00:00');
-        $auditEntry = $this->anEntryOfCompanyAAt('2026-04-01 09:00:00');
-
-        // When the owner views the second page of two
-        $response = $this->viewAuditTrail($this->owner, $this->contosoCompany, ['per_page' => self::READY_MADE_AUDIT_ROWS + 2, 'page' => 2]);
-
-        // Then the oldest entry is on it, and the page says where it sits
-        $this->assertEntriesListed($response, [$auditEntry->getKey()]);
-        $this->assertPageShown($response, ['page' => 2, 'per_page' => self::READY_MADE_AUDIT_ROWS + 2, 'total' => self::READY_MADE_AUDIT_ROWS + 3, 'last_page' => 2]);
-    }
-
-    #[Test]
     public function when_no_page_size_is_given_then_fifteen_entries_are_listed(): void
     {
         // Given sixteen entries of company A
@@ -350,6 +334,52 @@ class ViewAuditTrailTest extends AuditTrailTestCase
     }
 
     #[Test]
+    #[DataProvider('provideCompaniesWithoutAPaidPlan')]
+    public function when_the_company_has_no_paid_plan_then_the_audit_trail_is_still_shown(Closure $aCompany): void
+    {
+        // Given a company with no paid plan, an entry of it, and its owner
+        $company = $aCompany();
+        $auditEntry = AuditEntry::factory()->forCompany($company)->byMember(User::factory()->create(), 'admin')->create();
+        $owner = $this->aCompanyMember($company, 'owner');
+
+        // When the owner views the company's audit trail
+        $response = $this->viewAuditTrail($owner, $company);
+
+        // Then the entry is listed — the audit trail is never plan-gated
+        $this->assertEntriesListed($response, [$auditEntry->getKey()]);
+    }
+
+    #[Test]
+    public function when_the_audit_trail_is_viewed_then_no_audit_entry_is_written(): void
+    {
+        // Given two entries of company A, and A's owner
+        AuditEntry::factory()->count(2)->forCompany($this->contosoCompany)->byMember(User::factory()->create(), 'admin')->create();
+
+        // When the owner views company A's audit trail
+        $response = $this->viewAuditTrail($this->owner, $this->contosoCompany);
+
+        // Then the view itself leaves no audit entry
+        $response->assertOk();
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
+    }
+
+    #[Test]
+    public function when_the_entries_span_pages_then_they_are_listed_page_by_page(): void
+    {
+        // Given three entries of company A
+        $this->anEntryOfCompanyAAt('2026-04-03 09:00:00');
+        $this->anEntryOfCompanyAAt('2026-04-02 09:00:00');
+        $auditEntry = $this->anEntryOfCompanyAAt('2026-04-01 09:00:00');
+
+        // When the owner views the second page of two
+        $response = $this->viewAuditTrail($this->owner, $this->contosoCompany, ['per_page' => self::READY_MADE_AUDIT_ROWS + 2, 'page' => 2]);
+
+        // Then the oldest entry is on it, and the page says where it sits
+        $this->assertEntriesListed($response, [$auditEntry->getKey()]);
+        $this->assertPageShown($response, ['page' => 2, 'per_page' => self::READY_MADE_AUDIT_ROWS + 2, 'total' => self::READY_MADE_AUDIT_ROWS + 3, 'last_page' => 2]);
+    }
+
+    #[Test]
     public function when_entries_are_listed_then_the_newest_comes_first(): void
     {
         // Given company A's entries are written in an order that is not their recorded order
@@ -436,22 +466,6 @@ class ViewAuditTrailTest extends AuditTrailTestCase
 
         // Then the entry is listed
         $this->assertEntriesListed($response, [$auditEntry->getKey(), ...$this->readyMadeEntryIds()]);
-    }
-
-    #[Test]
-    #[DataProvider('provideCompaniesWithoutAPaidPlan')]
-    public function when_the_company_has_no_paid_plan_then_the_audit_trail_is_still_shown(Closure $aCompany): void
-    {
-        // Given a company with no paid plan, an entry of it, and its owner
-        $company = $aCompany();
-        $auditEntry = AuditEntry::factory()->forCompany($company)->byMember(User::factory()->create(), 'admin')->create();
-        $owner = $this->aCompanyMember($company, 'owner');
-
-        // When the owner views the company's audit trail
-        $response = $this->viewAuditTrail($owner, $company);
-
-        // Then the entry is listed — the audit trail is never plan-gated
-        $this->assertEntriesListed($response, [$auditEntry->getKey()]);
     }
 
     #[Test]
@@ -555,20 +569,6 @@ class ViewAuditTrailTest extends AuditTrailTestCase
         $response->assertJsonPath('meta.pagination.total', 1);
     }
 
-    #[Test]
-    public function when_the_audit_trail_is_viewed_then_no_audit_entry_is_written(): void
-    {
-        // Given two entries of company A, and A's owner
-        AuditEntry::factory()->count(2)->forCompany($this->contosoCompany)->byMember(User::factory()->create(), 'admin')->create();
-
-        // When the owner views company A's audit trail
-        $response = $this->viewAuditTrail($this->owner, $this->contosoCompany);
-
-        // Then the view itself leaves no audit entry
-        $response->assertOk();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
-    }
-
     /**
      * @return array<string, array{string}>
      */
@@ -626,29 +626,6 @@ class ViewAuditTrailTest extends AuditTrailTestCase
     /**
      * @return array<string, array{string}>
      */
-    public static function provideRolesWithTheAuditPermission(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{Closure(): Company}>
-     */
-    public static function provideCompaniesWithoutAPaidPlan(): array
-    {
-        return [
-            'free' => [fn (): Company => Company::factory()->onPlan(BillingPlan::Free)->create()],
-            'trial expired, no plan in force' => [fn (): Company => Company::factory()->trialExpired()->create()],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
     public static function provideWriteVerbs(): array
     {
         return [
@@ -667,6 +644,29 @@ class ViewAuditTrailTest extends AuditTrailTestCase
         return [
             'delete' => ['DELETE'],
             'patch' => ['PATCH'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(): Company}>
+     */
+    public static function provideCompaniesWithoutAPaidPlan(): array
+    {
+        return [
+            'free' => [fn (): Company => Company::factory()->onPlan(BillingPlan::Free)->create()],
+            'trial expired, no plan in force' => [fn (): Company => Company::factory()->trialExpired()->create()],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithTheAuditPermission(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'auditor' => ['auditor'],
         ];
     }
 }

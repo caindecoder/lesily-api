@@ -41,16 +41,6 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
     }
 
     /**
-     * @param  array<string, string>  $files
-     * @param  list<string>  $listed
-     */
-    protected function assertWalkedAndNoneListed(array $files, array $listed): void
-    {
-        $this->assertGreaterThanOrEqual(self::COMMAND_FILES_AT_LEAST, count($files));
-        $this->assertSame([], $listed);
-    }
-
-    /**
      * Every file under a UseCases/Commands folder, keyed by its path below app/.
      *
      * @return array<string, string>
@@ -70,5 +60,15 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
         ksort($files);
 
         return $files;
+    }
+
+    /**
+     * @param  array<string, string>  $files
+     * @param  list<string>  $listed
+     */
+    protected function assertWalkedAndNoneListed(array $files, array $listed): void
+    {
+        $this->assertGreaterThanOrEqual(self::COMMAND_FILES_AT_LEAST, count($files));
+        $this->assertSame([], $listed);
     }
 }

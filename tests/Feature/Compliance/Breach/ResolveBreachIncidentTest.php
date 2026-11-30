@@ -281,6 +281,24 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_the_body_names_another_incident_then_the_incident_in_the_address_is_resolved(): void
+    {
+        // Given two incidents company A was notified of, both past their deadline
+        $addressed = $this->aNotifiedIncident($this->contosoCompany);
+        $other = $this->aNotifiedIncident($this->contosoCompany);
+        $otherBefore = $this->snapshotOf($other);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+
+        // When the platform admin resolves the first, with the second's id in the body
+        $response = $this->resolve($this->platformAdmin, $addressed, $this->aResolution(['breachId' => $other]));
+
+        // Then the incident in the address is resolved and the other is untouched
+        $response->assertOk();
+        $this->assertSame(BreachStage::Resolved, BreachIncidentRecord::query()->findOrFail($addressed)->stage);
+        $this->assertSame($otherBefore, $this->snapshotOf($other));
+    }
+
+    #[Test]
     public function when_an_incident_is_resolved_then_its_companies_see_it_resolved_in_their_list(): void
     {
         // Given an incident company A was notified of, resolved by the platform admin after its deadline, and company A's owner
@@ -297,24 +315,6 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
             fn (array $notice): array => [$notice['breach_id'], $notice['stage']],
             $response->json('data'),
         ));
-    }
-
-    #[Test]
-    public function when_the_body_names_another_incident_then_the_incident_in_the_address_is_resolved(): void
-    {
-        // Given two incidents company A was notified of, both past their deadline
-        $addressed = $this->aNotifiedIncident($this->contosoCompany);
-        $other = $this->aNotifiedIncident($this->contosoCompany);
-        $otherBefore = $this->snapshotOf($other);
-        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-
-        // When the platform admin resolves the first, with the second's id in the body
-        $response = $this->resolve($this->platformAdmin, $addressed, $this->aResolution(['breachId' => $other]));
-
-        // Then the incident in the address is resolved and the other is untouched
-        $response->assertOk();
-        $this->assertSame(BreachStage::Resolved, BreachIncidentRecord::query()->findOrFail($addressed)->stage);
-        $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
     #[Test]
@@ -341,29 +341,6 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertNobodyTold();
     }
 
-    public static function provideClosedStages(): array
-    {
-        return [
-            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A resolved breach incident cannot be resolved again.'],
-            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A breach incident marked as a false alarm cannot be resolved.'],
-        ];
-    }
-
-    public static function provideInvalidResolutions(): array
-    {
-        return [
-            'no root cause' => [['rootCause' => null], 'rootCause', 'The root cause field is required.'],
-            'a root cause that is not text' => [['rootCause' => ['a list']], 'rootCause', 'The root cause field must be a string.'],
-            'a root cause over 1,000 characters' => [['rootCause' => str_repeat('a', 1001)], 'rootCause', 'The root cause field must not be greater than 1000 characters.'],
-            'no remediation steps' => [['remediationSteps' => null], 'remediationSteps', 'The remediation steps field is required.'],
-            'remediation steps that are not text' => [['remediationSteps' => ['a list']], 'remediationSteps', 'The remediation steps field must be a string.'],
-            'remediation steps over 1,000 characters' => [['remediationSteps' => str_repeat('a', 1001)], 'remediationSteps', 'The remediation steps field must not be greater than 1000 characters.'],
-            'no summary' => [['summary' => null], 'summary', 'The summary field is required.'],
-            'a summary that is not text' => [['summary' => ['a list']], 'summary', 'The summary field must be a string.'],
-            'a summary over 1,000 characters' => [['summary' => str_repeat('a', 1001)], 'summary', 'The summary field must not be greater than 1000 characters.'],
-        ];
-    }
-
     protected function resolve(?User $actor, string $breachId, array $body): TestResponse
     {
         if ($actor !== null) {
@@ -383,6 +360,28 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         ];
     }
 
+    protected function assertNothingResolved(string $breachId, array $before): void
+    {
+        $this->assertSame($before, $this->snapshotOf($breachId));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachResolved::class)->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    public static function provideInvalidResolutions(): array
+    {
+        return [
+            'no root cause' => [['rootCause' => null], 'rootCause', 'The root cause field is required.'],
+            'a root cause that is not text' => [['rootCause' => ['a list']], 'rootCause', 'The root cause field must be a string.'],
+            'a root cause over 1,000 characters' => [['rootCause' => str_repeat('a', 1001)], 'rootCause', 'The root cause field must not be greater than 1000 characters.'],
+            'no remediation steps' => [['remediationSteps' => null], 'remediationSteps', 'The remediation steps field is required.'],
+            'remediation steps that are not text' => [['remediationSteps' => ['a list']], 'remediationSteps', 'The remediation steps field must be a string.'],
+            'remediation steps over 1,000 characters' => [['remediationSteps' => str_repeat('a', 1001)], 'remediationSteps', 'The remediation steps field must not be greater than 1000 characters.'],
+            'no summary' => [['summary' => null], 'summary', 'The summary field is required.'],
+            'a summary that is not text' => [['summary' => ['a list']], 'summary', 'The summary field must be a string.'],
+            'a summary over 1,000 characters' => [['summary' => str_repeat('a', 1001)], 'summary', 'The summary field must not be greater than 1000 characters.'],
+        ];
+    }
+
     protected function aLateCompanyOn(string $breachId, Company $company): void
     {
         $addBreachCompanyCommand = AddBreachCompanyCommand::from([
@@ -396,6 +395,14 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)
             ->addLateCompany($addBreachCompanyCommand, $this->platformAdmin, ['description' => 'A payroll export was emailed to the wrong recipient.'])
             ->persist();
+    }
+
+    public static function provideClosedStages(): array
+    {
+        return [
+            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A resolved breach incident cannot be resolved again.'],
+            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A breach incident marked as a false alarm cannot be resolved.'],
+        ];
     }
 
     protected function fileFor(Company $company, string $breachId): void
@@ -477,12 +484,5 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
     {
         Notification::assertNothingSent();
         Mail::assertNothingOutgoing();
-    }
-
-    protected function assertNothingResolved(string $breachId, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachResolved::class)->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 }

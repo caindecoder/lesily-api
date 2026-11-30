@@ -97,17 +97,6 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
         $this->verifierFor(self::CLIENT_ID)->verify($token);
     }
 
-    /** @return array<string, array{array<string, mixed>}> */
-    public static function provideWrongClaims(): array
-    {
-        return [
-            'issued for another app' => [['aud' => 'another-app.apps.googleusercontent.com']],
-            'without an email' => [['email' => null]],
-            'expired' => [['iat' => time() - 7200, 'exp' => time() - 3600]],
-            'issued by someone else' => [['iss' => 'https://accounts.example.com']],
-        ];
-    }
-
     #[Test]
     public function when_no_client_id_is_configured_then_every_token_is_refused(): void
     {
@@ -185,24 +174,6 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
         $this->assertSame('Alice Perera', $googleIdentity->name);
     }
 
-    /** @return array<string, array{Closure(): ResponseInterface}> */
-    public static function provideKeyFetchFailures(): array
-    {
-        return [
-            'google answers an error' => [fn (): ResponseInterface => new Response(500)],
-            'google is unreachable' => [fn (): ResponseInterface => throw new ConnectException('Connection refused', new Request('GET', self::GOOGLE_CERTS_URL))],
-            'google answers without keys' => [fn (): ResponseInterface => new Response(200, [], '{}')],
-            'google answers with something other than JSON' => [fn (): ResponseInterface => new Response(200, [], '<html>maintenance</html>')],
-            'google answers with a key without its algorithm' => [fn (): ResponseInterface => new Response(200, [], '{"keys":[{"kty":"RSA","kid":"test-key"}]}')],
-            'google answers with keys of two algorithms' => [fn (): ResponseInterface => new Response(200, [], '{"keys":[{"kty":"RSA","kid":"a","alg":"RS256"},{"kty":"EC","kid":"b","alg":"ES256"}]}')],
-        ];
-    }
-
-    protected function verifierFor(string $clientId): GoogleAuthIdTokenVerifier
-    {
-        return new GoogleAuthIdTokenVerifier(new AccessToken, $clientId, $this->certsLocation);
-    }
-
     /** @param  array<string, mixed>  $claimOverrides */
     protected function aSignedToken(array $claimOverrides = [], ?PrivateKey $privateKey = null): string
     {
@@ -222,6 +193,35 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
     protected function aNewRsaKey(): PrivateKey
     {
         return RSA::createKey(2048);
+    }
+
+    protected function verifierFor(string $clientId): GoogleAuthIdTokenVerifier
+    {
+        return new GoogleAuthIdTokenVerifier(new AccessToken, $clientId, $this->certsLocation);
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function provideWrongClaims(): array
+    {
+        return [
+            'issued for another app' => [['aud' => 'another-app.apps.googleusercontent.com']],
+            'without an email' => [['email' => null]],
+            'expired' => [['iat' => time() - 7200, 'exp' => time() - 3600]],
+            'issued by someone else' => [['iss' => 'https://accounts.example.com']],
+        ];
+    }
+
+    /** @return array<string, array{Closure(): ResponseInterface}> */
+    public static function provideKeyFetchFailures(): array
+    {
+        return [
+            'google answers an error' => [fn (): ResponseInterface => new Response(500)],
+            'google is unreachable' => [fn (): ResponseInterface => throw new ConnectException('Connection refused', new Request('GET', self::GOOGLE_CERTS_URL))],
+            'google answers without keys' => [fn (): ResponseInterface => new Response(200, [], '{}')],
+            'google answers with something other than JSON' => [fn (): ResponseInterface => new Response(200, [], '<html>maintenance</html>')],
+            'google answers with a key without its algorithm' => [fn (): ResponseInterface => new Response(200, [], '{"keys":[{"kty":"RSA","kid":"test-key"}]}')],
+            'google answers with keys of two algorithms' => [fn (): ResponseInterface => new Response(200, [], '{"keys":[{"kty":"RSA","kid":"a","alg":"RS256"},{"kty":"EC","kid":"b","alg":"ES256"}]}')],
+        ];
     }
 
     protected function aKeySetFileFor(PrivateKey $privateKey): string

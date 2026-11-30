@@ -36,6 +36,27 @@ class RejectDsarRequestTest extends DsarTestCase
     }
 
     #[Test]
+    public function when_the_audit_entry_cannot_be_written_then_nothing_is_rejected(): void
+    {
+        // Given a member's own request, its partial export, and an audit write that fails after its row is inserted
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
+        $this->aPartialExportFor($dsarRequest);
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
+
+        try {
+            // When the export fails for good
+            $this->failTheExportFor($dsarRequest, new RuntimeException('export failure'));
+            $this->fail('The induced audit failure should surface from failed().');
+        } catch (AssertionFailedError $assertionFailedError) {
+            throw $assertionFailedError;
+        } catch (RuntimeException $runtimeException) {
+            // Then the one transaction takes back the event, the row change and the audit row together — and no partial file is left
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+            $this->assertStillInProgressWithoutExportFile($dsarRequest);
+        }
+    }
+
+    #[Test]
     public function when_the_request_was_withdrawn_before_the_final_failure_then_nothing_is_rejected(): void
     {
         // Given a member's own request they withdrew while its export kept failing
@@ -78,27 +99,6 @@ class RejectDsarRequestTest extends DsarTestCase
 
         // Then the sibling's fulfilment stands and its export survives
         $this->assertStillFulfilledWithExportKept($dsarRequest);
-    }
-
-    #[Test]
-    public function when_the_audit_entry_cannot_be_written_then_nothing_is_rejected(): void
-    {
-        // Given a member's own request, its partial export, and an audit write that fails after its row is inserted
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
-        $this->aPartialExportFor($dsarRequest);
-        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
-
-        try {
-            // When the export fails for good
-            $this->failTheExportFor($dsarRequest, new RuntimeException('export failure'));
-            $this->fail('The induced audit failure should surface from failed().');
-        } catch (AssertionFailedError $assertionFailedError) {
-            throw $assertionFailedError;
-        } catch (RuntimeException $runtimeException) {
-            // Then the one transaction takes back the event, the row change and the audit row together — and no partial file is left
-            $this->assertSame('induced audit failure', $runtimeException->getMessage());
-            $this->assertStillInProgressWithoutExportFile($dsarRequest);
-        }
     }
 
     #[Test]

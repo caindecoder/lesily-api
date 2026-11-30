@@ -78,18 +78,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $this->assertResourceNotFound($response);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownCompanyIds(): array
-    {
-        return [
-            'nonexistent uuid' => ['0193abcd-0000-7000-8000-000000000000'],
-            'garbage string' => ['not-a-company-id'],
-            'numeric value' => ['12345'],
-        ];
-    }
-
     // Sad — manager is the ONLY seeded role without companies.view (s117
     // seed-authoritative reconciliation): a manager member is refused with the
     // missing grant named.
@@ -210,6 +198,23 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         ]);
     }
 
+    // Happy variant — a trial-expired company (Day-31 read-only, plan null by
+    // construction) is still viewable: the exact envelope locks the degenerate
+    // wire contract, plan and trial expiry rendering as nulls.
+    #[Test]
+    public function when_owner_views_a_trial_expired_company_then_details_carry_no_plan(): void
+    {
+        // Given the owner of a trial-expired company
+        $this->company->update(['status' => CompanyStatus::TrialExpired, 'current_billing_plan' => null]);
+
+        // When they view the company details
+        $response = $this->viewCompanyDetails($this->owner, $this->company->getKey());
+
+        // Then the details render with no plan and no trial expiry
+        $response->assertExactJson(['data' => $this->expectedCompanyDetails($this->company)]);
+        $response->assertJsonPath('data.plan', null);
+    }
+
     // Happy — every seeded role except manager holds companies.view (s117
     // matrix/seed-authoritative): the DP locks the grant set in step with the
     // seed (owner is exercised by the exact-contract test).
@@ -228,20 +233,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.id', $this->company->getKey());
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideViewingRoles(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-        ];
-    }
-
     // Happy — the exact CompanyResource contract: identity, plan/status/trial
     // and all six settings, nothing more. assertExactJson is the B7 teeth —
     // employee_count, legal_hold and owner_id are locked OUT of the wire shape
@@ -258,23 +249,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
 
         // Then the complete details are returned — and nothing more
         $response->assertExactJson(['data' => $this->expectedCompanyDetails($this->company)]);
-    }
-
-    // Happy variant — a trial-expired company (Day-31 read-only, plan null by
-    // construction) is still viewable: the exact envelope locks the degenerate
-    // wire contract, plan and trial expiry rendering as nulls.
-    #[Test]
-    public function when_owner_views_a_trial_expired_company_then_details_carry_no_plan(): void
-    {
-        // Given the owner of a trial-expired company
-        $this->company->update(['status' => CompanyStatus::TrialExpired, 'current_billing_plan' => null]);
-
-        // When they view the company details
-        $response = $this->viewCompanyDetails($this->owner, $this->company->getKey());
-
-        // Then the details render with no plan and no trial expiry
-        $response->assertExactJson(['data' => $this->expectedCompanyDetails($this->company)]);
-        $response->assertJsonPath('data.plan', null);
     }
 
     #[Test]
@@ -297,11 +271,37 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUnknownCompanyIds(): array
+    {
+        return [
+            'nonexistent uuid' => ['0193abcd-0000-7000-8000-000000000000'],
+            'garbage string' => ['not-a-company-id'],
+            'numeric value' => ['12345'],
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $settings
      */
     protected function assertDetailsShowSettings(TestResponse $response, array $settings): void
     {
         $response->assertOk();
         $this->assertSame($settings, $response->json('data.settings'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideViewingRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
+        ];
     }
 }

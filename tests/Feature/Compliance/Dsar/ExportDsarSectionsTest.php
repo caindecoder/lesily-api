@@ -399,6 +399,24 @@ class ExportDsarSectionsTest extends DsarTestCase
     }
 
     #[Test]
+    public function when_a_member_of_two_companies_is_exported_then_the_access_section_holds_only_this_company_copy(): void
+    {
+        // Given a member of this company and of another, refused an hour ago at a door no company owns,
+        // who then signed in once — a copy logged for each company
+        $member = $this->aCompanyMember($this->company);
+        $this->attachMember(Company::factory()->create(), $member, $this->seededRole('employee'));
+        AccessLogEntry::factory()->byUser($member)->ofEvent(AccessEvent::Forbidden)->seenAt(now()->subHour())->create();
+        $this->signInThroughTheApi($member);
+        $dsarRequest = $this->aSubmittedRequest($this->company, $member);
+
+        // When their export for this company is built
+        $this->runTheExportFor($dsarRequest);
+
+        // Then the section holds the no-company refusal and this company's copy of the sign-in, never the other company's
+        $this->assertSame(['forbidden', 'login_succeeded'], array_column($this->exportedData($dsarRequest)['access_log'], 'access_event'));
+    }
+
+    #[Test]
     public function when_the_export_is_built_then_the_audit_section_holds_the_entries_they_acted_in_and_about_them(): void
     {
         // Given a member who asked for their data, and whose role an admin had changed the day before — recorded after it — beside another member's audited submission
@@ -635,24 +653,6 @@ class ExportDsarSectionsTest extends DsarTestCase
                 ['notification_type' => 'team_welcome', 'channel' => 'mail', 'enabled' => false, 'changed_at' => now()->toISOString()],
             ],
         ], $this->exportedData($dsarRequest)['notifications']);
-    }
-
-    #[Test]
-    public function when_a_member_of_two_companies_is_exported_then_the_access_section_holds_only_this_company_copy(): void
-    {
-        // Given a member of this company and of another, refused an hour ago at a door no company owns,
-        // who then signed in once — a copy logged for each company
-        $member = $this->aCompanyMember($this->company);
-        $this->attachMember(Company::factory()->create(), $member, $this->seededRole('employee'));
-        AccessLogEntry::factory()->byUser($member)->ofEvent(AccessEvent::Forbidden)->seenAt(now()->subHour())->create();
-        $this->signInThroughTheApi($member);
-        $dsarRequest = $this->aSubmittedRequest($this->company, $member);
-
-        // When their export for this company is built
-        $this->runTheExportFor($dsarRequest);
-
-        // Then the section holds the no-company refusal and this company's copy of the sign-in, never the other company's
-        $this->assertSame(['forbidden', 'login_succeeded'], array_column($this->exportedData($dsarRequest)['access_log'], 'access_event'));
     }
 
     #[Test]

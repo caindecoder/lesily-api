@@ -65,31 +65,6 @@ class RecordRefusedRequestsTest extends FoundationTestCase
     }
 
     #[Test]
-    #[DataProvider('provideAnswersThatAreNotRefusals')]
-    public function when_the_request_is_not_refused_then_nothing_is_logged(string $route, int $answeredWith): void
-    {
-        // Given errors render as production renders them
-        config(['app.debug' => false]);
-
-        // When a request is answered with something other than a refusal
-        $response = $this->getJson("/api/_test/{$route}");
-
-        // Then no access-log row is written
-        $response->assertStatus($answeredWith);
-        $this->assertDatabaseCount('access_log', 0);
-    }
-
-    /** @return array<string, array{string, int}> */
-    public static function provideAnswersThatAreNotRefusals(): array
-    {
-        return [
-            'served' => ['correlation-probe', Response::HTTP_OK],
-            'rejected as invalid' => ['error-validation', Response::HTTP_UNPROCESSABLE_ENTITY],
-            'failed on the server' => ['error-internal', Response::HTTP_INTERNAL_SERVER_ERROR],
-        ];
-    }
-
-    #[Test]
     public function when_access_to_the_company_is_denied_then_the_refusal_is_a_platform_row(): void
     {
         // Given a company Contoso's employee does not belong to
@@ -195,6 +170,21 @@ class RecordRefusedRequestsTest extends FoundationTestCase
         $this->assertNotSame($allowedId, $accessLogEntry->request_id);
     }
 
+    #[Test]
+    #[DataProvider('provideAnswersThatAreNotRefusals')]
+    public function when_the_request_is_not_refused_then_nothing_is_logged(string $route, int $answeredWith): void
+    {
+        // Given errors render as production renders them
+        config(['app.debug' => false]);
+
+        // When a request is answered with something other than a refusal
+        $response = $this->getJson("/api/_test/{$route}");
+
+        // Then no access-log row is written
+        $response->assertStatus($answeredWith);
+        $this->assertDatabaseCount('access_log', 0);
+    }
+
     protected function assertRefusalLogged(AccessEvent $accessEvent, ?User $actor, ?Company $company): AccessLogEntry
     {
         $accessLogEntry = AccessLogEntry::query()->sole();
@@ -205,5 +195,15 @@ class RecordRefusedRequestsTest extends FoundationTestCase
         $this->assertSame($company?->getKey(), $accessLogEntry->company_id);
 
         return $accessLogEntry;
+    }
+
+    /** @return array<string, array{string, int}> */
+    public static function provideAnswersThatAreNotRefusals(): array
+    {
+        return [
+            'served' => ['correlation-probe', Response::HTTP_OK],
+            'rejected as invalid' => ['error-validation', Response::HTTP_UNPROCESSABLE_ENTITY],
+            'failed on the server' => ['error-internal', Response::HTTP_INTERNAL_SERVER_ERROR],
+        ];
     }
 }

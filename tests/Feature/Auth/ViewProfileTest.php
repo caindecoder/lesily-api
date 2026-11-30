@@ -59,23 +59,6 @@ class ViewProfileTest extends AuthTestCase
         $this->assertProfileFieldEquals($response, $field, $expected);
     }
 
-    /**
-     * @return array<string, array{string, string, mixed}>
-     */
-    public static function provideAccountStateVariations(): array
-    {
-        return [
-            'unverified email is not flagged verified' => ['unverified email', 'email_verified', false],
-            '2FA never enrolled is not enabled' => ['plain', 'two_factor_enabled', false],
-            '2FA enrolled but unconfirmed is not enabled' => ['2fa enrolled but unconfirmed', 'two_factor_enabled', false],
-            'no default company yields null' => ['plain', 'default_company_id', null],
-            'never logged in yields null' => ['plain', 'last_logged_at', null],
-            'non-english locale passes through untranslated' => ['sinhala locale', 'locale', 'si'],
-            'never linked to google is not linked' => ['plain', 'google_linked', false],
-            'linked to google is linked' => ['linked to google', 'google_linked', true],
-        ];
-    }
-
     #[Test]
     public function when_default_company_membership_was_removed_then_default_company_is_absent(): void
     {
@@ -123,6 +106,23 @@ class ViewProfileTest extends AuthTestCase
         $response->assertJsonPath('data.email', $owner->email);
         $this->assertStringNotContainsString($otherUser->getKey(), (string) $response->getContent());
         $this->assertStringNotContainsString($otherUser->email, (string) $response->getContent());
+    }
+
+    /**
+     * @return array<string, array{string, string, mixed}>
+     */
+    public static function provideAccountStateVariations(): array
+    {
+        return [
+            'unverified email is not flagged verified' => ['unverified email', 'email_verified', false],
+            '2FA never enrolled is not enabled' => ['plain', 'two_factor_enabled', false],
+            '2FA enrolled but unconfirmed is not enabled' => ['2fa enrolled but unconfirmed', 'two_factor_enabled', false],
+            'no default company yields null' => ['plain', 'default_company_id', null],
+            'never logged in yields null' => ['plain', 'last_logged_at', null],
+            'non-english locale passes through untranslated' => ['sinhala locale', 'locale', 'si'],
+            'never linked to google is not linked' => ['plain', 'google_linked', false],
+            'linked to google is linked' => ['linked to google', 'google_linked', true],
+        ];
     }
 
     /**
