@@ -30,7 +30,7 @@ final class TestClassLayoutRule implements Rule
 
     protected const array BANDS = ['Sad', 'Edge', 'Happy'];
 
-    protected const array LIFECYCLE_METHODS = ['setUp', 'tearDown', 'setUpBeforeClass', 'tearDownAfterClass'];
+    protected const array LIFECYCLE_METHODS = ['setup', 'teardown', 'setupbeforeclass', 'teardownafterclass'];
 
     public function getNodeType(): string
     {
@@ -53,6 +53,7 @@ final class TestClassLayoutRule implements Rule
         }
 
         return [
+            ...$this->lifecycleAfterTheFirstTest($methods, $tests[0]->getStartLine()),
             ...$this->membersBeforeTheLastTest($methods, $tests[array_key_last($tests)]->getStartLine()),
             ...$this->outOfStepDownOrder($methods, $tests),
             ...$this->misplacedBandHeadings($tests),
@@ -86,7 +87,7 @@ final class TestClassLayoutRule implements Rule
                 break;
             }
 
-            if ($this->isTest($classMethod) || in_array($classMethod->name->toString(), self::LIFECYCLE_METHODS, true)) {
+            if ($this->isTest($classMethod) || $this->isLifecycle($classMethod)) {
                 continue;
             }
 
@@ -94,6 +95,31 @@ final class TestClassLayoutRule implements Rule
                 "`{$classMethod->name->toString()}()` sits before the last test; helpers and data providers go after every test",
                 $classMethod->getStartLine(),
             );
+        }
+
+        return $errors;
+    }
+
+    protected function isLifecycle(ClassMethod $classMethod): bool
+    {
+        return in_array($classMethod->name->toLowerString(), self::LIFECYCLE_METHODS, true);
+    }
+
+    /**
+     * @param  list<ClassMethod>  $methods
+     * @return list<IdentifierRuleError>
+     */
+    protected function lifecycleAfterTheFirstTest(array $methods, int $firstTestStartLine): array
+    {
+        $errors = [];
+
+        foreach ($methods as $classMethod) {
+            if ($classMethod->getStartLine() > $firstTestStartLine && $this->isLifecycle($classMethod)) {
+                $errors[] = $this->error(
+                    "`{$classMethod->name->toString()}()` sits after a test; setUp and tearDown go before every test",
+                    $classMethod->getStartLine(),
+                );
+            }
         }
 
         return $errors;
@@ -109,7 +135,7 @@ final class TestClassLayoutRule implements Rule
         $helpers = [];
 
         foreach ($methods as $classMethod) {
-            if (! $this->isTest($classMethod) && ! in_array($classMethod->name->toString(), self::LIFECYCLE_METHODS, true)) {
+            if (! $this->isTest($classMethod) && ! $this->isLifecycle($classMethod)) {
                 $helpers[$classMethod->name->toLowerString()] = $classMethod;
             }
         }
@@ -122,7 +148,6 @@ final class TestClassLayoutRule implements Rule
             }
         }
 
-        $expected = [...$expected, ...array_diff(array_keys($helpers), $expected)];
         $actual = array_keys($helpers);
 
         foreach ($expected as $index => $name) {
@@ -165,8 +190,21 @@ final class TestClassLayoutRule implements Rule
     protected function callsIn(ClassMethod $classMethod): array
     {
         $names = [];
+        $nodeFinder = new NodeFinder;
+        $stmts = $classMethod->stmts ?? [];
+        $callsInAnonymousClasses = [];
 
-        foreach ((new NodeFinder)->find($classMethod->stmts ?? [], $this->isCallOnThisClass(...)) as $node) {
+        foreach ($nodeFinder->findInstanceOf($stmts, Class_::class) as $class_) {
+            foreach ($nodeFinder->find($class_->stmts, $this->isCallOnThisClass(...)) as $node) {
+                $callsInAnonymousClasses[spl_object_id($node)] = true;
+            }
+        }
+
+        foreach ($nodeFinder->find($stmts, $this->isCallOnThisClass(...)) as $node) {
+            if (isset($callsInAnonymousClasses[spl_object_id($node)])) {
+                continue;
+            }
+
             if (($node instanceof MethodCall || $node instanceof StaticCall) && $node->name instanceof Identifier) {
                 $names[] = $node->name->toLowerString();
             }
@@ -267,7 +305,7 @@ final class TestClassLayoutRule implements Rule
             foreach ($classMethod->getComments() as $comment) {
                 $text = rtrim($comment->getText());
 
-                if ($this->headingBand($comment) === null && preg_match('/^\/\/\s*(-+\s*)?(Sad|Edge|Happy)\b/i', $text) === 1) {
+                if ($this->headingBand($comment) === null && preg_match('/^\/\/\W*(Sad|Edge|Happy)\b/i', $text) === 1) {
                     $errors[] = $this->error("`{$text}` is a band label or banner; a band has one bare heading", $comment->getStartLine());
                 }
             }

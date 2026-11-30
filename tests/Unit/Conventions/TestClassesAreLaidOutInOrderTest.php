@@ -115,6 +115,39 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         ]);
     }
 
+    #[Test]
+    public function when_set_up_sits_after_a_test_then_it_is_flagged(): void
+    {
+        // Given a class whose setUp is declared below its only test
+        // When the rule analyses it
+        // Then setUp is reported at its line
+        $this->assertFlags('SetUpAfterTest.php', [
+            17 => $this->lifecycleAfterATest('setUp'),
+        ]);
+    }
+
+    #[Test]
+    public function when_camel_case_helpers_are_out_of_step_down_order_then_the_name_is_reported_as_written(): void
+    {
+        // Given the first test calls submitRow() and the second assertRefused(), declared assertRefused() then submitRow()
+        // When the rule analyses it
+        // Then submitRow() is reported in its own spelling
+        $this->assertFlags('CamelCaseOutOfOrder.php', [
+            28 => $this->outOfStepDown('submitRow', 'the last test'),
+        ]);
+    }
+
+    #[Test]
+    public function when_helpers_called_through_self_and_static_are_out_of_order_then_it_is_flagged(): void
+    {
+        // Given the first test calls self::buildRow() and the second static::checkRow(), declared checkRow() then buildRow()
+        // When the rule analyses it
+        // Then buildRow() is reported: it belongs right after the last test
+        $this->assertFlags('StaticCallsOutOfOrder.php', [
+            28 => $this->outOfStepDown('buildRow', 'the last test'),
+        ]);
+    }
+
     // Edge
     #[Test]
     public function when_a_class_is_abstract_then_it_is_not_checked(): void
@@ -188,6 +221,33 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         $this->assertPasses('ConstraintAboveTest.php');
     }
 
+    #[Test]
+    public function when_a_test_builds_an_anonymous_class_then_its_calls_are_not_the_tests(): void
+    {
+        // Given a test whose anonymous double calls its own zed(), while the test calls alpha(); the class declares alpha() then zed()
+        // When the rule analyses it
+        // Then nothing is reported: the test never reaches the class's zed(), which sits last
+        $this->assertPasses('AnonymousClassInTest.php');
+    }
+
+    #[Test]
+    public function when_lifecycle_methods_are_spelled_in_another_case_then_they_are_not_helpers(): void
+    {
+        // Given setUpBeforeClass, setup, teardown and tearDownAfterClass declared before the test
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('LifecycleInAnotherCase.php');
+    }
+
+    #[Test]
+    public function when_two_tests_share_a_provider_then_it_sits_at_the_first_ones_use(): void
+    {
+        // Given two tests naming one provider, declared before the helper both call
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('SharedProvider.php');
+    }
+
     // Happy
     #[Test]
     public function when_a_class_follows_the_layout_then_nothing_is_flagged(): void
@@ -242,12 +302,20 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
             'a label with a reason' => ['SadLabelWithReason.php', '// Sad — the request is refused before the lookup'],
             'a label with a qualifier' => ['EdgeLabelWithQualifier.php', '// Edge (rate limit) — keyed per IP'],
             'a banner' => ['HappyBanner.php', '// --- Happy ---'],
+            'a bracketed banner' => ['BracketBanner.php', '// [Happy]'],
+            'an equals banner' => ['EqualsBanner.php', '// === Edge ==='],
+            'a lowercase heading' => ['LowercaseHeading.php', '// sad'],
         ];
     }
 
     protected function labelOrBanner(string $comment): string
     {
         return "`{$comment}` is a band label or banner; a band has one bare heading (coding-conventions §2.2 Rule 13).";
+    }
+
+    protected function lifecycleAfterATest(string $method): string
+    {
+        return "`{$method}()` sits after a test; setUp and tearDown go before every test (coding-conventions §2.2 Rule 13).";
     }
 
     protected function assertPasses(string ...$fixtures): void
