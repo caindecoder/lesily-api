@@ -19,6 +19,7 @@ use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
  */
 class RequestBreachFilingOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideRequestsTheAggregateRefuses')]
     public function when_a_company_not_told_or_already_asking_asks_again_then_the_aggregate_refuses_it(Closure $given, string $message, int $requestsBefore): void
@@ -61,6 +62,11 @@ class RequestBreachFilingOnceTest extends BreachIncidentsTestCase
         ];
     }
 
+    protected function aRequestFor(string $breachId): RequestBreachFilingCommand
+    {
+        return RequestBreachFilingCommand::from(['breachId' => $breachId, 'company' => $this->contosoCompany]);
+    }
+
     protected function anIncidentAlreadyAskedToBeFiled(): string
     {
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
@@ -69,10 +75,5 @@ class RequestBreachFilingOnceTest extends BreachIncidentsTestCase
             ->persist();
 
         return $breachId;
-    }
-
-    protected function aRequestFor(string $breachId): RequestBreachFilingCommand
-    {
-        return RequestBreachFilingCommand::from(['breachId' => $breachId, 'company' => $this->contosoCompany]);
     }
 }

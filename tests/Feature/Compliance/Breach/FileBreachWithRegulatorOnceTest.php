@@ -16,6 +16,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
  */
 class FileBreachWithRegulatorOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_a_company_already_filed_for_is_filed_again_then_the_aggregate_refuses_it(): void
     {

@@ -34,6 +34,7 @@ class ScheduleExpiryScansTest extends FoundationTestCase
         'access-log:prune',
     ];
 
+    // Happy
     #[Test]
     #[DataProvider('provideDeclaredDailyScans')]
     public function when_the_daily_schedule_is_inspected_then_the_declared_scan_is_registered(string $scan): void

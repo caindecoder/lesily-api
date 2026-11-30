@@ -25,8 +25,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
  */
 class CreateCompanyTest extends CompaniesTestCase
 {
-    // Sad — genesis is illegal from any state but [*]: an existing company cannot
-    // be re-created, and the rejection must leave the original genesis untouched.
+    // Sad
     #[Test]
     public function when_a_company_that_already_exists_is_created_again_then_it_is_rejected(): void
     {
@@ -44,12 +43,7 @@ class CreateCompanyTest extends CompaniesTestCase
         }
     }
 
-    // Happy — genesis: creating a company opens a 30-day trial scoped to its own
-    // tenant, carrying the full registration payload (UC-1-031, slice C3/C4),
-    // its settings following the country (CD-1-02), projecting the
-    // trial row with the owner linked (OQ-1-105), and minting the owner's
-    // membership pivot UUID (ERD-1-01, R-042) — one behavioral walk, write side
-    // and read side together (conv-plan sec 2.14 Rule A).
+    // Happy
     #[Test]
     public function when_a_company_is_created_then_the_genesis_is_stored_and_projected_in_its_own_company_scope_opening_a_30_day_trial(): void
     {

@@ -54,6 +54,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->initechMembers = $this->anOwnerAndAdmins($this->initechCompany);
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_adds_a_company_then_it_is_refused_as_unauthenticated(): void
     {
@@ -190,34 +191,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertNoEventOrRowWritten($breachId, $before);
     }
 
-    public static function provideClosedStages(): array
-    {
-        return [
-            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A company cannot be added to a resolved breach incident.'],
-            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A company cannot be added to a breach incident marked as a false alarm.'],
-        ];
-    }
-
-    public static function provideInvalidAdditions(): array
-    {
-        return [
-            'no company' => [['companyId' => null], 'companyId', 'The company id field is required.'],
-            'a company id that is not a uuid' => [['companyId' => 'initech'], 'companyId', 'The company id field must be a valid UUID.'],
-            'a company that does not exist' => [['companyId' => '01980000-0000-7000-8000-000000000000'], 'companyId', 'The selected company id is invalid.'],
-            'no data types' => [['dataTypes' => null], 'dataTypes', 'The data types field is required.'],
-            'an empty list of data types' => [['dataTypes' => []], 'dataTypes', 'The data types field is required.'],
-            'data types that are not a list' => [['dataTypes' => 'payroll'], 'dataTypes', 'The data types field must be an array.'],
-            'data types keyed by name' => [['dataTypes' => ['first' => 'payroll']], 'dataTypes', 'The data types field must be a list.'],
-            'a data type outside the seven' => [['dataTypes' => ['passwords']], 'dataTypes.0', 'The selected dataTypes.0 is invalid.'],
-            'a negative count' => [['estimatedCount' => -1], 'estimatedCount', 'The estimated count field must be at least 0.'],
-            'a count beyond the largest the record holds' => [['estimatedCount' => 4294967296], 'estimatedCount', 'The estimated count field must not be greater than 4294967295.'],
-            'a count that is not a number' => [['estimatedCount' => 'many'], 'estimatedCount', 'The estimated count field must be an integer.'],
-            'no reason' => [['reason' => null], 'reason', 'The reason field is required.'],
-            'a reason over 1,000 characters' => [['reason' => str_repeat('a', 1001)], 'reason', 'The reason field must not be greater than 1000 characters.'],
-            'a reason that is not text' => [['reason' => ['a list']], 'reason', 'The reason field must be a string.'],
-        ];
-    }
-
+    // Edge
     #[Test]
     public function when_a_company_is_added_late_then_no_notice_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -318,6 +292,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertNotNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->initechCompany->getKey())->sole()->filing_requested_at);
     }
 
+    // Happy
     #[Test]
     public function when_a_company_found_late_is_added_then_it_is_recorded_projected_audited_and_told(): void
     {
@@ -337,6 +312,79 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertLateCompanyProjected($breachId);
         $this->assertAddAudited($response, $breachId, $storedEventId);
         $this->assertOnlyInitechTold();
+    }
+
+    /**
+     * @return array{0: array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}, 1: int, 2: int}
+     */
+    protected function stateOf(string $breachId): array
+    {
+        return [
+            $this->snapshotOf($breachId),
+            LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->count(),
+            $this->queuedHandlerCountFor(BreachCompanyNotified::class),
+        ];
+    }
+
+    protected function addCompany(?User $actor, string $breachId, array $body): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/companies", $body);
+    }
+
+    protected function aLateCompany(array $overrides = []): array
+    {
+        return [
+            'companyId' => $this->initechCompany->getKey(),
+            'dataTypes' => ['payroll', 'banking'],
+            'estimatedCount' => 15,
+            'reason' => self::REASON,
+            ...$overrides,
+        ];
+    }
+
+    protected function assertNothingAdded(string $breachId, array $before): void
+    {
+        $this->assertNoEventOrRowWritten($breachId, $before);
+        $this->assertSame($before[2], $this->queuedHandlerCountFor(BreachCompanyNotified::class));
+    }
+
+    protected function assertNoEventOrRowWritten(string $breachId, array $before): void
+    {
+        $this->assertSame(array_slice($before, 0, 2), array_slice($this->stateOf($breachId), 0, 2));
+        $this->assertDatabaseCount('breach_amendments', 0);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    public static function provideInvalidAdditions(): array
+    {
+        return [
+            'no company' => [['companyId' => null], 'companyId', 'The company id field is required.'],
+            'a company id that is not a uuid' => [['companyId' => 'initech'], 'companyId', 'The company id field must be a valid UUID.'],
+            'a company that does not exist' => [['companyId' => '01980000-0000-7000-8000-000000000000'], 'companyId', 'The selected company id is invalid.'],
+            'no data types' => [['dataTypes' => null], 'dataTypes', 'The data types field is required.'],
+            'an empty list of data types' => [['dataTypes' => []], 'dataTypes', 'The data types field is required.'],
+            'data types that are not a list' => [['dataTypes' => 'payroll'], 'dataTypes', 'The data types field must be an array.'],
+            'data types keyed by name' => [['dataTypes' => ['first' => 'payroll']], 'dataTypes', 'The data types field must be a list.'],
+            'a data type outside the seven' => [['dataTypes' => ['passwords']], 'dataTypes.0', 'The selected dataTypes.0 is invalid.'],
+            'a negative count' => [['estimatedCount' => -1], 'estimatedCount', 'The estimated count field must be at least 0.'],
+            'a count beyond the largest the record holds' => [['estimatedCount' => 4294967296], 'estimatedCount', 'The estimated count field must not be greater than 4294967295.'],
+            'a count that is not a number' => [['estimatedCount' => 'many'], 'estimatedCount', 'The estimated count field must be an integer.'],
+            'no reason' => [['reason' => null], 'reason', 'The reason field is required.'],
+            'a reason over 1,000 characters' => [['reason' => str_repeat('a', 1001)], 'reason', 'The reason field must not be greater than 1000 characters.'],
+            'a reason that is not text' => [['reason' => ['a list']], 'reason', 'The reason field must be a string.'],
+        ];
+    }
+
+    public static function provideClosedStages(): array
+    {
+        return [
+            'resolved' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(), 'A company cannot be added to a resolved breach incident.'],
+            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(), 'A company cannot be added to a breach incident marked as a false alarm.'],
+        ];
     }
 
     protected function anIncidentNotifiedEarlier(): string
@@ -394,6 +442,22 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         return (int) $addedEloquentStoredEvent->getKey();
     }
 
+    /**
+     * @return array<string, string>
+     */
+    protected function initechPart(): array
+    {
+        return [
+            'discovered' => '4 May 2026, 14:00 UTC',
+            'deadline' => '7 May 2026, 14:00 UTC',
+            'description' => 'A payroll export was emailed to the wrong recipient.',
+            'consequences' => 'Salary and bank details may be read by one outside person.',
+            'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
+            'data_types' => 'Payroll records, Bank details',
+            'count' => '15',
+        ];
+    }
+
     protected function assertLateCompanyProjected(string $breachId): void
     {
         $breachIncidentCompany = BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->initechCompany->getKey())->sole();
@@ -446,66 +510,5 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
                 && $systemNotification->details === $this->initechPart());
         }
         Notification::assertCount(3);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function initechPart(): array
-    {
-        return [
-            'discovered' => '4 May 2026, 14:00 UTC',
-            'deadline' => '7 May 2026, 14:00 UTC',
-            'description' => 'A payroll export was emailed to the wrong recipient.',
-            'consequences' => 'Salary and bank details may be read by one outside person.',
-            'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
-            'data_types' => 'Payroll records, Bank details',
-            'count' => '15',
-        ];
-    }
-
-    protected function addCompany(?User $actor, string $breachId, array $body): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/companies", $body);
-    }
-
-    protected function aLateCompany(array $overrides = []): array
-    {
-        return [
-            'companyId' => $this->initechCompany->getKey(),
-            'dataTypes' => ['payroll', 'banking'],
-            'estimatedCount' => 15,
-            'reason' => self::REASON,
-            ...$overrides,
-        ];
-    }
-
-    /**
-     * @return array{0: array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}, 1: int, 2: int}
-     */
-    protected function stateOf(string $breachId): array
-    {
-        return [
-            $this->snapshotOf($breachId),
-            LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->count(),
-            $this->queuedHandlerCountFor(BreachCompanyNotified::class),
-        ];
-    }
-
-    protected function assertNothingAdded(string $breachId, array $before): void
-    {
-        $this->assertNoEventOrRowWritten($breachId, $before);
-        $this->assertSame($before[2], $this->queuedHandlerCountFor(BreachCompanyNotified::class));
-    }
-
-    protected function assertNoEventOrRowWritten(string $breachId, array $before): void
-    {
-        $this->assertSame(array_slice($before, 0, 2), array_slice($this->stateOf($breachId), 0, 2));
-        $this->assertDatabaseCount('breach_amendments', 0);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 }

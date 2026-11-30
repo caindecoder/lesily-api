@@ -35,6 +35,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_dpo_update_is_rejected(): void
     {
@@ -92,20 +93,6 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function provideRolesWithoutThePermission(): array
-    {
-        return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $override
      */
     #[Test]
@@ -122,26 +109,6 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertNoDpo($this->company);
     }
 
-    /**
-     * @return array<string, array{array<string, mixed>, string, string}>
-     */
-    public static function provideInvalidDpos(): array
-    {
-        return [
-            'name missing' => [['name' => null], 'name', 'The data protection officer name field is required.'],
-            'name not text' => [['name' => ['Nimal']], 'name', 'The data protection officer name field must be a string.'],
-            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The data protection officer name field must not be greater than 255 characters.'],
-            'email missing' => [['email' => null], 'email', 'The data protection officer email field is required.'],
-            'email not text' => [['email' => ['dpo@contoso.lk']], 'email', 'The data protection officer email field must be a string.'],
-            'email not an address' => [['email' => 'not-an-email'], 'email', 'The data protection officer email must be a valid email address.'],
-            'email too long' => [['email' => str_repeat('a', 245).'@contoso.lk'], 'email', 'The data protection officer email field must not be greater than 255 characters.'],
-            'phone not text' => [['phone' => ['0771234567']], 'phone', 'The data protection officer phone field must be a string.'],
-            'phone not a number' => [['phone' => '12345'], 'phone', 'The data protection officer phone must be a valid phone number.'],
-            'phone outside Sri Lanka' => [['phone' => '+447911123456'], 'phone', 'The data protection officer phone must be a valid phone number.'],
-            'phone too long' => [['phone' => str_repeat('1', 256)], 'phone', 'The data protection officer phone field must not be greater than 255 characters.'],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideFieldsThatCannotBeUpdated')]
     public function when_a_field_cannot_be_updated_then_it_is_refused_and_nothing_is_recorded(string $field): void
@@ -154,18 +121,6 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         // Then it is refused as a field that cannot be updated and no DPO is recorded
         $this->assertValidationRejected($response, $field, 'This field cannot be updated.');
         $this->assertNoDpo($this->company);
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideFieldsThatCannotBeUpdated(): array
-    {
-        return [
-            'a mistyped phone' => ['phon'],
-            'an emergency-contact field' => ['relationship'],
-            'the company' => ['company'],
-        ];
     }
 
     #[Test]
@@ -197,6 +152,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertNoDpo($this->company);
     }
 
+    // Edge
     #[Test]
     public function when_the_same_dpo_is_submitted_again_then_nothing_is_recorded(): void
     {
@@ -306,18 +262,6 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertDpoStored($this->company, self::DPO);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideLocalPhoneForms(): array
-    {
-        return [
-            'leading zero' => ['0771234567'],
-            'leading zero with spaces' => ['077 123 4567'],
-            'country code with spaces' => ['+94 77 123 4567'],
-        ];
-    }
-
     #[Test]
     public function when_the_dpo_is_saved_then_no_stored_copy_holds_plain_text(): void
     {
@@ -339,6 +283,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertEventHoldsNoPlainText($this->company, self::CHANGED_DPO);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRolesWithThePermission')]
     public function when_a_role_with_the_permission_sets_the_dpo_then_it_is_recorded_stored_audited_and_returned(string $roleCode): void
@@ -367,11 +312,58 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
     /**
      * @return array<string, array{string}>
      */
-    public static function provideRolesWithThePermission(): array
+    public static function provideRolesWithoutThePermission(): array
     {
         return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function provideInvalidDpos(): array
+    {
+        return [
+            'name missing' => [['name' => null], 'name', 'The data protection officer name field is required.'],
+            'name not text' => [['name' => ['Nimal']], 'name', 'The data protection officer name field must be a string.'],
+            'name too long' => [['name' => str_repeat('a', 256)], 'name', 'The data protection officer name field must not be greater than 255 characters.'],
+            'email missing' => [['email' => null], 'email', 'The data protection officer email field is required.'],
+            'email not text' => [['email' => ['dpo@contoso.lk']], 'email', 'The data protection officer email field must be a string.'],
+            'email not an address' => [['email' => 'not-an-email'], 'email', 'The data protection officer email must be a valid email address.'],
+            'email too long' => [['email' => str_repeat('a', 245).'@contoso.lk'], 'email', 'The data protection officer email field must not be greater than 255 characters.'],
+            'phone not text' => [['phone' => ['0771234567']], 'phone', 'The data protection officer phone field must be a string.'],
+            'phone not a number' => [['phone' => '12345'], 'phone', 'The data protection officer phone must be a valid phone number.'],
+            'phone outside Sri Lanka' => [['phone' => '+447911123456'], 'phone', 'The data protection officer phone must be a valid phone number.'],
+            'phone too long' => [['phone' => str_repeat('1', 256)], 'phone', 'The data protection officer phone field must not be greater than 255 characters.'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFieldsThatCannotBeUpdated(): array
+    {
+        return [
+            'a mistyped phone' => ['phon'],
+            'an emergency-contact field' => ['relationship'],
+            'the company' => ['company'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideLocalPhoneForms(): array
+    {
+        return [
+            'leading zero' => ['0771234567'],
+            'leading zero with spaces' => ['077 123 4567'],
+            'country code with spaces' => ['+94 77 123 4567'],
         ];
     }
 
@@ -389,5 +381,16 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         foreach (array_filter($plain) as $value) {
             $this->assertStringNotContainsString($value, $payload);
         }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithThePermission(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+        ];
     }
 }

@@ -15,6 +15,7 @@ use App\Foundation\RolesPermissions\Entities\RolePermission;
  */
 class DatabaseSeederTest extends FoundationTestCase
 {
+    // Happy
     // OQ-1-110 — production `db:seed` must stand up the whole RBAC catalog:
     // owner signup enrolls the creator against the 'owner' role AND authorization
     // resolves that role's permissions, so a catalog-less (or partially-wired)

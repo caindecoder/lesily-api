@@ -43,6 +43,7 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
         $this->companies['dissolved']->delete();
     }
 
+    // Sad
     #[Test]
     public function when_the_fold_cannot_be_written_then_the_refusal_still_answers_and_the_failure_is_reported(): void
     {
@@ -91,24 +92,6 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
 
         // Then each keeps a row of its own
         $this->assertCountedRows([1, 1]);
-    }
-
-    /** @return array<string, array{array<string, string>, array<string, string>}> */
-    public static function provideRefusalsThatDifferInOneKey(): array
-    {
-        $anonymous = ['method' => 'GET', 'uri' => '/api/_test/authenticated-probe', 'from' => '203.0.113.7'];
-        $stranger = ['method' => 'GET', 'uri' => '/api/v1/companies/{in}', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
-        $member = ['method' => 'GET', 'uri' => '/api/_test/two-gate/pro-feature', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'contoso'];
-        $outsider = ['method' => 'GET', 'uri' => '/api/_test/company-context-probe', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
-
-        return [
-            'another source address' => [$anonymous, [...$anonymous, 'from' => '203.0.113.8']],
-            'another route' => [$anonymous, [...$anonymous, 'uri' => '/api/_test/company-context-probe']],
-            'another method' => [$stranger, [...$stranger, 'method' => 'PUT']],
-            'another actor' => [$member, [...$member, 'as' => 'bob']],
-            'another company' => [$member, [...$member, 'in' => 'globex']],
-            'another outcome' => [$outsider, [...$outsider, 'in' => 'dissolved']],
-        ];
     }
 
     #[Test]
@@ -180,18 +163,6 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
         $this->assertCountedRows([2]);
     }
 
-    /** @return array<string, array{array<string, string>, array<string, string>}> */
-    public static function provideRefusalsThatRepeat(): array
-    {
-        $member = ['method' => 'GET', 'uri' => '/api/_test/two-gate/pro-feature', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'contoso'];
-        $stranger = ['method' => 'GET', 'uri' => '/api/v1/companies/{in}', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
-
-        return [
-            'a member refused inside their company' => [$member, $member],
-            'the same route asked for another record' => [$stranger, [...$stranger, 'in' => 'umbrella']],
-        ];
-    }
-
     #[Test]
     public function when_the_same_refusal_repeats_inside_the_window_then_one_row_counts_them(): void
     {
@@ -207,6 +178,49 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
         // Then the one row counts both, and only its count and last sighting moved
         $response->assertUnauthorized();
         $this->assertCountedAgain($accessLogEntry);
+    }
+
+    protected function refuseAnonymously(): TestResponse
+    {
+        return $this->getJson('/api/_test/authenticated-probe');
+    }
+
+    protected function failAccessLogUpdates(): void
+    {
+        AccessLogEntry::updating(fn () => throw $this->syntheticQueryException([
+            'sqlstate' => 'HY000',
+            'code' => 2006,
+            'message' => 'MySQL server has gone away',
+        ]));
+    }
+
+    /** @param  list<int>  $occurrences  each row's count, oldest first */
+    protected function assertCountedRows(array $occurrences): void
+    {
+        $this->assertSame($occurrences, AccessLogEntry::query()->orderBy('first_seen_at')->pluck('occurrences')->all());
+    }
+
+    protected function signInWrongly(string $email): TestResponse
+    {
+        return $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'not-my-password']);
+    }
+
+    /** @return array<string, array{array<string, string>, array<string, string>}> */
+    public static function provideRefusalsThatDifferInOneKey(): array
+    {
+        $anonymous = ['method' => 'GET', 'uri' => '/api/_test/authenticated-probe', 'from' => '203.0.113.7'];
+        $stranger = ['method' => 'GET', 'uri' => '/api/v1/companies/{in}', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
+        $member = ['method' => 'GET', 'uri' => '/api/_test/two-gate/pro-feature', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'contoso'];
+        $outsider = ['method' => 'GET', 'uri' => '/api/_test/company-context-probe', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
+
+        return [
+            'another source address' => [$anonymous, [...$anonymous, 'from' => '203.0.113.8']],
+            'another route' => [$anonymous, [...$anonymous, 'uri' => '/api/_test/company-context-probe']],
+            'another method' => [$stranger, [...$stranger, 'method' => 'PUT']],
+            'another actor' => [$member, [...$member, 'as' => 'bob']],
+            'another company' => [$member, [...$member, 'in' => 'globex']],
+            'another outcome' => [$outsider, [...$outsider, 'in' => 'dissolved']],
+        ];
     }
 
     /**
@@ -228,29 +242,16 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
         );
     }
 
-    protected function failAccessLogUpdates(): void
+    /** @return array<string, array{array<string, string>, array<string, string>}> */
+    public static function provideRefusalsThatRepeat(): array
     {
-        AccessLogEntry::updating(fn () => throw $this->syntheticQueryException([
-            'sqlstate' => 'HY000',
-            'code' => 2006,
-            'message' => 'MySQL server has gone away',
-        ]));
-    }
+        $member = ['method' => 'GET', 'uri' => '/api/_test/two-gate/pro-feature', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'contoso'];
+        $stranger = ['method' => 'GET', 'uri' => '/api/v1/companies/{in}', 'from' => '203.0.113.7', 'as' => 'alice', 'in' => 'initech'];
 
-    protected function signInWrongly(string $email): TestResponse
-    {
-        return $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'not-my-password']);
-    }
-
-    protected function refuseAnonymously(): TestResponse
-    {
-        return $this->getJson('/api/_test/authenticated-probe');
-    }
-
-    /** @param  list<int>  $occurrences  each row's count, oldest first */
-    protected function assertCountedRows(array $occurrences): void
-    {
-        $this->assertSame($occurrences, AccessLogEntry::query()->orderBy('first_seen_at')->pluck('occurrences')->all());
+        return [
+            'a member refused inside their company' => [$member, $member],
+            'the same route asked for another record' => [$stranger, [...$stranger, 'in' => 'umbrella']],
+        ];
     }
 
     protected function assertCountedAgain(AccessLogEntry $beforeAccessLogEntry): void

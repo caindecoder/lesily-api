@@ -12,8 +12,7 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class LogoutAllTest extends AuthTestCase
 {
-    // Sad — the logout-all endpoint is guarded: a request with no token is rejected by the
-    // Sanctum guard before any password check or revocation runs (proves auth:sanctum is on).
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_logging_out_all_is_rejected(): void
     {
@@ -26,8 +25,6 @@ class LogoutAllTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — the password is the re-auth gate: an authenticated request that omits it (or sends
-    // a blank one) is rejected as a validation error before any revocation runs.
     #[Test]
     #[DataProvider('provideInvalidLogoutAllPayloads')]
     public function when_the_password_is_missing_then_the_request_is_rejected(array $payload, string $expectedMessage): void
@@ -42,8 +39,6 @@ class LogoutAllTest extends AuthTestCase
         $this->assertValidationRejected($response, 'password', $expectedMessage);
     }
 
-    // Sad — wrong password is the re-auth gate: it is refused and NONE of the user's sessions
-    // are revoked (the Minimal Guarantee — a failed confirm must leave every device logged in).
     #[Test]
     public function when_the_password_is_incorrect_then_all_sessions_are_preserved(): void
     {
@@ -62,9 +57,7 @@ class LogoutAllTest extends AuthTestCase
         $this->assertSessionsPreserved($user, 3);
     }
 
-    // Sad — logout-all runs Hash::check, so it is a password-guessing surface: once the shared
-    // per-IP auth-tier allowance is exhausted, further attempts are throttled (the brute-force
-    // surface is bounded, exactly like /2fa disable).
+    // Logout-all runs a password check, so it is a password-guessing surface
     #[Test]
     public function when_logging_out_all_past_the_rate_limit_then_it_is_throttled(): void
     {
@@ -81,9 +74,8 @@ class LogoutAllTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    // Edge — logout-all is account-scoped: when Alice logs out all her devices, another user's
-    // sessions are never touched. Account-level tokens carry no company scope, so "own only" IS
-    // the tenant-isolation guarantee.
+    // Edge
+    // Account-level tokens carry no company scope, so own-only is the tenant-isolation guarantee
     #[Test]
     public function when_a_user_logs_out_all_then_other_users_sessions_remain_active(): void
     {
@@ -103,8 +95,6 @@ class LogoutAllTest extends AuthTestCase
         $this->assertSessionsIntact($otherUser, $otherUserNewAccessToken->plainTextToken, 2);
     }
 
-    // Edge — a user whose only session is the current one has nothing else to revoke: logout-all
-    // succeeds, reports zero revoked, and leaves them logged in.
     #[Test]
     public function when_only_the_current_session_exists_then_logging_out_all_revokes_none(): void
     {
@@ -119,10 +109,7 @@ class LogoutAllTest extends AuthTestCase
         $this->assertOnlyCurrentSurvives($response, $currentNewAccessToken->plainTextToken, 0);
     }
 
-    // Edge — revoke is expiry-agnostic: logout-all deletes EVERY other session row the user owns,
-    // including an expired-but-unpruned one, and counts it — deliberately distinct from the active
-    // sessions LIST (UC-1-010), which hides expired rows (consistent with the Task-3 single-revoke
-    // semantic: revoke = "delete my rows", not "delete my active rows").
+    // Unlike the sessions list, revoke does not hide expired rows: it deletes every row the user owns
     #[Test]
     public function when_other_sessions_include_an_expired_one_then_logging_out_all_revokes_them_all(): void
     {
@@ -142,8 +129,7 @@ class LogoutAllTest extends AuthTestCase
         $this->assertUnauthenticated($this->probeWith($liveOtherNewAccessToken->plainTextToken));
     }
 
-    // Happy — the core flow: a user with several devices confirms with the correct password and
-    // every OTHER session is revoked, while the device they are using stays logged in.
+    // Happy
     #[Test]
     public function when_the_correct_password_is_submitted_then_the_other_sessions_are_revoked(): void
     {

@@ -42,6 +42,7 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_is_flagged(): void
     {
@@ -68,6 +69,7 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         $this->assertNothingFlagged();
     }
 
+    // Edge
     #[Test]
     public function when_no_recorded_incident_is_past_its_deadline_then_nothing_is_flagged(): void
     {
@@ -270,6 +272,40 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_a_corrected_discovery_date_puts_the_deadline_behind_then_the_scan_flags_it(): void
+    {
+        // Given an incident discovered 2026-05-06 12:00 UTC (due 2026-05-09 12:00), whose discovery was then
+        // corrected to 2026-05-04 20:00 UTC - due 2026-05-07 20:00, before tonight's run
+        $breachId = $this->aRecordedIncident(['dateDiscovered' => '2026-05-06T12:00:00Z']);
+        $this->correctTheDiscovery($breachId, '2026-05-04T20:00:00Z');
+
+        // When the daily scan runs
+        $this->runFlagMissedDeadlines()->expectsOutput('1 missed deadline(s) flagged.')->assertSuccessful();
+
+        // Then the incident is flagged against its corrected deadline
+        $this->assertFlagged($breachId, CarbonImmutable::parse(self::THE_NIGHT_AFTER));
+    }
+
+    #[Test]
+    public function when_a_cleared_flag_s_new_deadline_passes_then_the_scan_flags_it_again(): void
+    {
+        // Given an incident flagged tonight, whose discovery was then corrected to 2026-05-05 12:00 UTC -
+        // due 2026-05-08 12:00, so the flag was cleared - and the next night has come
+        $breachId = $this->aRecordedIncident();
+        $this->runFlagMissedDeadlines();
+        $this->correctTheDiscovery($breachId, '2026-05-05T12:00:00Z');
+        $this->travelTo('2026-05-09 00:00:00');
+
+        // When the daily scan runs again
+        $this->runFlagMissedDeadlines()->expectsOutput('1 missed deadline(s) flagged.')->assertSuccessful();
+
+        // Then the incident is flagged a second time, against the new night
+        $this->assertSame(2, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachDeadlineMissed::class)->count());
+        $this->assertEquals(CarbonImmutable::parse('2026-05-09 00:00:00'), BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
+    }
+
+    // Happy
+    #[Test]
     public function when_a_recorded_incident_misses_its_deadline_then_the_flag_is_recorded_and_audited(): void
     {
         // Given an incident discovered 2026-05-04 14:00 UTC, still recorded at the night after its deadline
@@ -308,39 +344,6 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_a_corrected_discovery_date_puts_the_deadline_behind_then_the_scan_flags_it(): void
-    {
-        // Given an incident discovered 2026-05-06 12:00 UTC (due 2026-05-09 12:00), whose discovery was then
-        // corrected to 2026-05-04 20:00 UTC - due 2026-05-07 20:00, before tonight's run
-        $breachId = $this->aRecordedIncident(['dateDiscovered' => '2026-05-06T12:00:00Z']);
-        $this->correctTheDiscovery($breachId, '2026-05-04T20:00:00Z');
-
-        // When the daily scan runs
-        $this->runFlagMissedDeadlines()->expectsOutput('1 missed deadline(s) flagged.')->assertSuccessful();
-
-        // Then the incident is flagged against its corrected deadline
-        $this->assertFlagged($breachId, CarbonImmutable::parse(self::THE_NIGHT_AFTER));
-    }
-
-    #[Test]
-    public function when_a_cleared_flag_s_new_deadline_passes_then_the_scan_flags_it_again(): void
-    {
-        // Given an incident flagged tonight, whose discovery was then corrected to 2026-05-05 12:00 UTC -
-        // due 2026-05-08 12:00, so the flag was cleared - and the next night has come
-        $breachId = $this->aRecordedIncident();
-        $this->runFlagMissedDeadlines();
-        $this->correctTheDiscovery($breachId, '2026-05-05T12:00:00Z');
-        $this->travelTo('2026-05-09 00:00:00');
-
-        // When the daily scan runs again
-        $this->runFlagMissedDeadlines()->expectsOutput('1 missed deadline(s) flagged.')->assertSuccessful();
-
-        // Then the incident is flagged a second time, against the new night
-        $this->assertSame(2, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachDeadlineMissed::class)->count());
-        $this->assertEquals(CarbonImmutable::parse('2026-05-09 00:00:00'), BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
-    }
-
-    #[Test]
     public function when_several_incidents_miss_their_deadline_then_one_run_flags_them_all(): void
     {
         // Given two incidents still recorded past their deadlines
@@ -356,6 +359,31 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         $this->assertSame(2, $this->queuedHandlerCountFor(BreachDeadlineMissed::class));
     }
 
+    protected function runFlagMissedDeadlines(?string $date = null): PendingCommand
+    {
+        $command = $this->artisan('breaches:flag-missed-deadlines', $date !== null ? ['--date' => $date] : []);
+        assert($command instanceof PendingCommand);
+
+        return $command;
+    }
+
+    protected function assertNothingFlagged(): void
+    {
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachDeadlineMissed::class)->count());
+        $this->assertSame(0, BreachIncidentRecord::query()->whereNotNull('deadline_missed_at')->count());
+        $this->assertNoHandlersQueuedFor(BreachDeadlineMissed::class);
+    }
+
+    protected function assertFlagged(string $breachId, CarbonImmutable $missedAt): void
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachDeadlineMissed::class)->sole();
+        $this->assertSame(['breachId' => $breachId, 'missedAt' => $missedAt->toAtomString()], $eloquentStoredEvent->event_properties);
+
+        $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
+        $this->assertEquals($missedAt, $breachIncident->deadline_missed_at);
+        $this->assertSame(BreachStage::Recorded, $breachIncident->stage);
+    }
+
     /**
      * @return array<string, array{string}>
      */
@@ -366,6 +394,16 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
             'resolved' => ['resolved'],
             'false alarm' => ['false alarm'],
         ];
+    }
+
+    protected function anIncidentInStage(string $stage): string
+    {
+        return match ($stage) {
+            'companies notified' => $this->aNotifiedIncident($this->contosoCompany),
+            'resolved' => $this->anIncident()->resolved()->createOne()->getKey(),
+            'false alarm' => $this->anIncident()->falseAlarm()->createOne()->getKey(),
+            default => throw new InvalidArgumentException("Unknown stage: {$stage}"),
+        };
     }
 
     /**
@@ -380,17 +418,6 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{int, int}>
-     */
-    public static function provideDeadlineEdges(): array
-    {
-        return [
-            'one second before the deadline' => [-1, 0],
-            'at the deadline' => [0, 1],
-        ];
-    }
-
-    /**
      * @return array<string, array{Closure(): list<string>}>
      */
     public static function provideAdminGaps(): array
@@ -401,43 +428,15 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function runFlagMissedDeadlines(?string $date = null): PendingCommand
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function provideDeadlineEdges(): array
     {
-        $command = $this->artisan('breaches:flag-missed-deadlines', $date !== null ? ['--date' => $date] : []);
-        assert($command instanceof PendingCommand);
-
-        return $command;
-    }
-
-    protected function anIncidentInStage(string $stage): string
-    {
-        return match ($stage) {
-            'companies notified' => $this->aNotifiedIncident($this->contosoCompany),
-            'resolved' => $this->anIncident()->resolved()->createOne()->getKey(),
-            'false alarm' => $this->anIncident()->falseAlarm()->createOne()->getKey(),
-            default => throw new InvalidArgumentException("Unknown stage: {$stage}"),
-        };
-    }
-
-    protected function assertNothingFlagged(): void
-    {
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachDeadlineMissed::class)->count());
-        $this->assertSame(0, BreachIncidentRecord::query()->whereNotNull('deadline_missed_at')->count());
-        $this->assertNoHandlersQueuedFor(BreachDeadlineMissed::class);
-    }
-
-    protected function assertAdminsAlertedOnce(string $breachId, string $companies): void
-    {
-        $platformAdmins = User::query()->whereKey(config('platform.admin_user_ids'))->get();
-        $this->assertCount(2, $platformAdmins);
-        foreach ($platformAdmins as $platformAdmin) {
-            Notification::assertSentToTimes($platformAdmin, SystemNotification::class, 1);
-            Notification::assertSentTo($platformAdmin, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachDeadlineMissed
-                && $systemNotification->companyName === $companies
-                && $systemNotification->companyId === null
-                && $systemNotification->details === ['incident' => $breachId, 'deadline' => '7 May 2026, 14:00 UTC']);
-        }
-        Notification::assertCount(2);
+        return [
+            'one second before the deadline' => [-1, 0],
+            'at the deadline' => [0, 1],
+        ];
     }
 
     protected function correctTheDiscovery(string $breachId, string $discovered): void
@@ -445,16 +444,6 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)
             ->amend(AmendBreachCommand::from(['breachId' => $breachId, 'reason' => 'An earlier log entry was found.', 'dateDiscovered' => $discovered]), $this->platformAdmin)
             ->persist();
-    }
-
-    protected function assertFlagged(string $breachId, CarbonImmutable $missedAt): void
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachDeadlineMissed::class)->sole();
-        $this->assertSame(['breachId' => $breachId, 'missedAt' => $missedAt->toAtomString()], $eloquentStoredEvent->event_properties);
-
-        $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
-        $this->assertEquals($missedAt, $breachIncident->deadline_missed_at);
-        $this->assertSame(BreachStage::Recorded, $breachIncident->stage);
     }
 
     protected function assertFlagAudited(string $breachId): void
@@ -482,5 +471,19 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
             'severity' => 'critical',
             'recorded_at' => self::THE_NIGHT_AFTER,
         ]);
+    }
+
+    protected function assertAdminsAlertedOnce(string $breachId, string $companies): void
+    {
+        $platformAdmins = User::query()->whereKey(config('platform.admin_user_ids'))->get();
+        $this->assertCount(2, $platformAdmins);
+        foreach ($platformAdmins as $platformAdmin) {
+            Notification::assertSentToTimes($platformAdmin, SystemNotification::class, 1);
+            Notification::assertSentTo($platformAdmin, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachDeadlineMissed
+                && $systemNotification->companyName === $companies
+                && $systemNotification->companyId === null
+                && $systemNotification->details === ['incident' => $breachId, 'deadline' => '7 May 2026, 14:00 UTC']);
+        }
+        Notification::assertCount(2);
     }
 }

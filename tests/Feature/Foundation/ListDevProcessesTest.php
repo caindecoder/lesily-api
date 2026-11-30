@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 
 class ListDevProcessesTest extends FoundationTestCase
 {
+    // Happy
     #[Test]
     public function when_the_dev_processes_are_listed_then_vite_is_not_among_them(): void
     {

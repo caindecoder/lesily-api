@@ -14,35 +14,7 @@ use App\Foundation\Notifications\Enums\NotificationType;
 
 class FulfilDsarRequestTest extends DsarTestCase
 {
-    #[Test]
-    #[DataProvider('provideUnfulfilledClosedRequests')]
-    public function when_the_request_was_withdrawn_or_rejected_then_the_job_records_nothing_and_discards_the_leftover_file(string $closedBy, DsarRequestStatus $dsarRequestStatus): void
-    {
-        // Given a member's own request withdrawn or rejected, with the ZIP an earlier failed try left behind
-        $dsarRequest = $this->aClosedRequest($this->company, $this->member, $closedBy);
-        $this->aPartialExportFor($dsarRequest);
-
-        // When its export job runs again
-        $this->runTheExportFor($dsarRequest);
-
-        // Then nothing is recorded and no personal-data file outlives the request
-        $this->assertStillClosedWithoutExportFile($dsarRequest, $dsarRequestStatus);
-    }
-
-    #[Test]
-    public function when_the_request_is_already_fulfilled_then_a_late_job_leaves_its_export_untouched(): void
-    {
-        // Given a member's fulfilled request and the export it is downloadable from
-        $dsarRequest = $this->aClosedRequest($this->company, $this->member, 'fulfilled');
-        $this->aPartialExportFor($dsarRequest);
-
-        // When a late copy of its export job runs
-        $this->runTheExportFor($dsarRequest);
-
-        // Then nothing is recorded and the export is left exactly as it was
-        $this->assertStillFulfilledWithExportKept($dsarRequest);
-    }
-
+    // Sad
     #[Test]
     public function when_the_request_is_withdrawn_while_the_export_is_built_then_the_fulfil_is_refused_and_the_file_deleted(): void
     {
@@ -78,6 +50,36 @@ class FulfilDsarRequestTest extends DsarTestCase
         }
     }
 
+    // Edge
+    #[Test]
+    #[DataProvider('provideUnfulfilledClosedRequests')]
+    public function when_the_request_was_withdrawn_or_rejected_then_the_job_records_nothing_and_discards_the_leftover_file(string $closedBy, DsarRequestStatus $dsarRequestStatus): void
+    {
+        // Given a member's own request withdrawn or rejected, with the ZIP an earlier failed try left behind
+        $dsarRequest = $this->aClosedRequest($this->company, $this->member, $closedBy);
+        $this->aPartialExportFor($dsarRequest);
+
+        // When its export job runs again
+        $this->runTheExportFor($dsarRequest);
+
+        // Then nothing is recorded and no personal-data file outlives the request
+        $this->assertStillClosedWithoutExportFile($dsarRequest, $dsarRequestStatus);
+    }
+
+    #[Test]
+    public function when_the_request_is_already_fulfilled_then_a_late_job_leaves_its_export_untouched(): void
+    {
+        // Given a member's fulfilled request and the export it is downloadable from
+        $dsarRequest = $this->aClosedRequest($this->company, $this->member, 'fulfilled');
+        $this->aPartialExportFor($dsarRequest);
+
+        // When a late copy of its export job runs
+        $this->runTheExportFor($dsarRequest);
+
+        // Then nothing is recorded and the export is left exactly as it was
+        $this->assertStillFulfilledWithExportKept($dsarRequest);
+    }
+
     #[Test]
     #[DataProvider('provideRequesters')]
     public function when_an_export_is_ready_then_its_subject_and_requester_are_notified_once_each(string $requestedBy, int $notices): void
@@ -94,6 +96,7 @@ class FulfilDsarRequestTest extends DsarTestCase
         $this->assertNoticeSentOnceEach($dsarRequest, NotificationType::DsarExportReady, $notices);
     }
 
+    // Happy
     #[Test]
     public function when_the_export_is_built_then_the_request_is_fulfilled_for_seven_days(): void
     {

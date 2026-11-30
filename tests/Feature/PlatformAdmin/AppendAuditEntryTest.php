@@ -24,14 +24,8 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
  */
 class AppendAuditEntryTest extends PlatformAdminTestCase
 {
-    // Sad — the schema rejects an entry missing a required field: action is
-    // NOT NULL per ERD-1-11 §3 and stands as the REPRESENTATIVE pin for the
-    // schema's required set (event_class/subject_type share the same
-    // constraint class — TA-4.3; subject_id left that set at UC-1-127's
-    // nullable migration, since a list-page read has no single subject).
-    // The assertion pins the SPECIFIC violation (SQLSTATE 23000 + the driver
-    // message naming the column) so neither a missing TABLE (42S02) nor a
-    // violation on a different column can false-pass this test.
+    // Sad
+    // action stands for every required column; naming the column stops another failure passing
     #[Test]
     public function when_appending_an_entry_missing_a_required_field_then_insert_is_rejected(): void
     {
@@ -51,17 +45,6 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         }
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownCodes(): array
-    {
-        return [
-            'an unknown action' => ['action'],
-            'an unknown subject type' => ['subject_type'],
-        ];
-    }
-
     #[Test, DataProvider('provideUnknownCodes')]
     public function when_an_entry_names_an_unknown_code_then_it_is_refused(string $field): void
     {
@@ -78,11 +61,8 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         }
     }
 
-    // Edge — a platform-level system row holds the nullable scopes at once:
-    // no tenant (company_id NULL — platform events, ERD-1-11 §3), no human
-    // actor (system-driven), and no source domain event (the direct-write
-    // case T7 rides); subject_id joined the nullable set at UC-1-127. Teeth:
-    // REDs if any of these is ever tightened to NOT NULL.
+    // Edge
+    // No tenant, no human actor and no source event must all stay allowed for platform system rows
     #[Test]
     public function when_appending_a_platform_level_system_entry_then_nullable_scopes_hold(): void
     {
@@ -98,11 +78,7 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         ]);
     }
 
-    // Edge — stored_event_id is a SOFT FK (ERD-1-11 §5: application-layer
-    // reference, deliberately no DB constraint): a row pointing at a
-    // stored_events id that does not exist still inserts. REDs if anyone
-    // "tightens" the column into a hard FK, which would break tooling-written
-    // rows and the typing boundary the ERD rules out.
+    // stored_event_id is a soft reference by design; a hard foreign key would break tooling-written rows
     #[Test]
     public function when_appending_an_entry_with_an_unmatched_stored_event_id_then_insert_succeeds(): void
     {
@@ -116,11 +92,7 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         ]);
     }
 
-    // Edge — the metadata and recorded_at casts are live behavior, not decoration
-    // (independent-review findings TA-3.2/4.2): structured metadata written
-    // as an array reads back as the same array (JSON round-trip), and
-    // recorded_at hydrates as a datetime. Teeth: the lap-11 revert-check
-    // removed the casts and this REDded.
+    // The metadata and recorded_at casts are behaviour other code relies on, not decoration
     #[Test]
     public function when_an_entry_carries_metadata_then_casts_round_trip(): void
     {
@@ -136,11 +108,8 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
         $this->assertInstanceOf(CarbonInterface::class, $auditEntry->recorded_at);
     }
 
-    // Happy — the factory's tenant-scoped direct-write row (the UC-1-122
-    // shape) persists exactly as the append-only design demands: created_at
-    // stamped, severity falling to the DB default (the factory omits it), and
-    // no mutation columns in the table at all. Teeth: the lap-9 revert-check
-    // switched the migration to timestamps() and this REDded on updated_at.
+    // Happy
+    // The table is append-only: no update columns, and severity falls to the database default
     #[Test]
     public function when_appending_a_tenant_scoped_entry_then_row_persists_append_only(): void
     {
@@ -149,6 +118,17 @@ class AppendAuditEntryTest extends PlatformAdminTestCase
 
         // Then the row persists append-only with the DB-default severity
         $this->assertAppendOnlyPersistence($auditEntry);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUnknownCodes(): array
+    {
+        return [
+            'an unknown action' => ['action'],
+            'an unknown subject type' => ['subject_type'],
+        ];
     }
 
     /**

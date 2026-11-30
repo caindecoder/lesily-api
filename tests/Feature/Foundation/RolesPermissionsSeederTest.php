@@ -16,6 +16,7 @@ use App\Foundation\RolesPermissions\Exceptions\SeederSourceException;
  */
 class RolesPermissionsSeederTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_source_file_missing_then_seeder_throws_with_file_path(): void
     {
@@ -80,6 +81,7 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_seeder_runs_twice_then_all_table_counts_are_unchanged(): void
     {
@@ -97,6 +99,27 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         $this->assertSame($afterFirst, $afterSecond);
     }
 
+    #[Test]
+    public function when_owner_role_loaded_by_code_then_permissions_eager_loaded_without_n_plus_one(): void
+    {
+        // Given the seeded catalog
+        $this->newSeeder($this->givenRealCatalogPath())->run();
+
+        // When owner is looked up by code and its permissions eager-loaded
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $role = Role::findByCode('owner');
+        $this->assertNotNull($role, 'Owner role must be seeded.');
+        $role->load('permissions');
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        // Then owner has its full permission set in exactly 2 queries (no N+1)
+        $this->assertGreaterThan(0, $role->permissions->count(), 'Owner should have permission grants.');
+        $this->assertSame(2, $queryCount, "Expected 2 queries (role + permissions), got {$queryCount}.");
+    }
+
+    // Happy
     #[Test]
     public function when_seeder_runs_then_eight_roles_persisted_with_canonical_codes_and_stable_uuids(): void
     {
@@ -182,37 +205,6 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         $this->assertSame(0, $actual['manager'], 'Manager must have zero grants (chunk-1 placeholder).');
     }
 
-    #[Test]
-    public function when_owner_role_loaded_by_code_then_permissions_eager_loaded_without_n_plus_one(): void
-    {
-        // Given the seeded catalog
-        $this->newSeeder($this->givenRealCatalogPath())->run();
-
-        // When owner is looked up by code and its permissions eager-loaded
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $role = Role::findByCode('owner');
-        $this->assertNotNull($role, 'Owner role must be seeded.');
-        $role->load('permissions');
-        $queryCount = count(DB::getQueryLog());
-        DB::disableQueryLog();
-
-        // Then owner has its full permission set in exactly 2 queries (no N+1)
-        $this->assertGreaterThan(0, $role->permissions->count(), 'Owner should have permission grants.');
-        $this->assertSame(2, $queryCount, "Expected 2 queries (role + permissions), got {$queryCount}.");
-    }
-
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function unknownGrantCodeProvider(): array
-    {
-        return [
-            'unknown role code' => ["nonexistent_role:\n  - users.view\n", 'nonexistent_role'],
-            'unknown permission code' => ["owner:\n  - users.nonexistent\n", 'users.nonexistent'],
-        ];
-    }
-
     protected function newSeeder(string $catalogDir): RolesPermissionsSeeder
     {
         return new RolesPermissionsSeeder(
@@ -234,6 +226,17 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         }
 
         return $dir;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function unknownGrantCodeProvider(): array
+    {
+        return [
+            'unknown role code' => ["nonexistent_role:\n  - users.view\n", 'nonexistent_role'],
+            'unknown permission code' => ["owner:\n  - users.nonexistent\n", 'users.nonexistent'],
+        ];
     }
 
     protected function givenRealCatalogPath(): string

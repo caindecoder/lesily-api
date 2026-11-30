@@ -28,6 +28,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_request_carries_no_token_then_it_is_unauthenticated(): void
     {
@@ -110,22 +111,6 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->assertNoInvitationCreated();
     }
 
-    /**
-     * @return array<string, array{array<string, string>|string, string, string}>
-     */
-    public static function provideMalformedRows(): array
-    {
-        return [
-            'a row that is not an object' => ['not-a-row', 'invitations.1.email', 'The invitations.1.email field is required.'],
-            'malformed email' => [['email' => 'not-an-email', 'roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field must be a valid email address.'],
-            'empty email' => [['email' => '', 'roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field is required.'],
-            'missing email' => [['roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field is required.'],
-            'owner role' => [['email' => 'second@contoso.lk', 'roleCode' => 'owner'], 'invitations.1.roleCode', 'The selected invitations.1.roleCode is invalid.'],
-            'unknown role' => [['email' => 'second@contoso.lk', 'roleCode' => 'super_admin'], 'invitations.1.roleCode', 'The selected invitations.1.roleCode is invalid.'],
-            'missing role code' => [['email' => 'second@contoso.lk'], 'invitations.1.roleCode', 'The invitations.1.roleCode field is required.'],
-        ];
-    }
-
     #[Test]
     public function when_every_row_is_malformed_then_each_row_is_named(): void
     {
@@ -157,6 +142,54 @@ class BulkInviteUsersTest extends MembershipsTestCase
     }
 
     #[Test]
+    public function when_a_batch_has_spent_the_allowance_then_a_single_invite_is_throttled(): void
+    {
+        // Given an admin who has bulk invited twenty this hour
+        $this->bulkInvite($this->admin, $this->company, $this->batchOf(20));
+
+        // When they invite one more on its own
+        $response = $this->invite($this->admin, $this->company, ['email' => 'one-more@contoso.lk', 'roleCode' => 'employee']);
+
+        // Then the single invite is throttled and nothing more is invited or mailed
+        $this->assertThrottled($response);
+        $this->assertInvitationsSentInTotal(20);
+    }
+
+    #[Test]
+    public function when_the_hour_has_not_passed_then_the_allowance_stays_spent(): void
+    {
+        // Given an admin who bulk invited twenty one second short of an hour ago
+        $this->freezeTime();
+        $this->bulkInvite($this->admin, $this->company, $this->batchOf(20));
+        $this->travel(3599)->seconds();
+
+        // When they bulk invite one more
+        $response = $this->bulkInvite($this->admin, $this->company, $this->rowsFor(['too-soon@contoso.lk']));
+
+        // Then the batch is refused for the last second and nothing more is invited or mailed
+        $this->assertAllowanceRefusedFor($response, 1);
+        $this->assertInvitationsSentInTotal(20);
+    }
+
+    #[Test]
+    public function when_a_later_row_fails_then_the_earlier_invitations_stand_without_a_batch(): void
+    {
+        // Given an admin and an audit trail that refuses every row after the first
+        $this->failTheAuditTrailAfter(1);
+
+        // When the admin bulk invites two new emails
+        $response = $this->bulkInvite($this->admin, $this->company, $this->rowsFor(['nimal@contoso.lk', 'sunil@contoso.lk']));
+
+        // Then the request fails, the first invitation stands with its own row, and no batch is recorded
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $this->assertDatabaseHas('invitations', ['email' => 'nimal@contoso.lk']);
+        $this->assertDatabaseCount('invitations', 1);
+        $this->assertDatabaseHas('audit_trail', ['action' => 'user_invited']);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    // Edge
+    #[Test]
     public function when_a_malformed_batch_is_refused_then_it_spends_no_allowance(): void
     {
         // Given an admin whose twenty-row batch was refused for one malformed row
@@ -184,36 +217,6 @@ class BulkInviteUsersTest extends MembershipsTestCase
 
         // Then both rows are sent, twenty in all
         $this->assertRowsSentInOrder($response, $rows);
-        $this->assertInvitationsSentInTotal(20);
-    }
-
-    #[Test]
-    public function when_a_batch_has_spent_the_allowance_then_a_single_invite_is_throttled(): void
-    {
-        // Given an admin who has bulk invited twenty this hour
-        $this->bulkInvite($this->admin, $this->company, $this->batchOf(20));
-
-        // When they invite one more on its own
-        $response = $this->invite($this->admin, $this->company, ['email' => 'one-more@contoso.lk', 'roleCode' => 'employee']);
-
-        // Then the single invite is throttled and nothing more is invited or mailed
-        $this->assertThrottled($response);
-        $this->assertInvitationsSentInTotal(20);
-    }
-
-    #[Test]
-    public function when_the_hour_has_not_passed_then_the_allowance_stays_spent(): void
-    {
-        // Given an admin who bulk invited twenty one second short of an hour ago
-        $this->freezeTime();
-        $this->bulkInvite($this->admin, $this->company, $this->batchOf(20));
-        $this->travel(3599)->seconds();
-
-        // When they bulk invite one more
-        $response = $this->bulkInvite($this->admin, $this->company, $this->rowsFor(['too-soon@contoso.lk']));
-
-        // Then the batch is refused for the last second and nothing more is invited or mailed
-        $this->assertAllowanceRefusedFor($response, 1);
         $this->assertInvitationsSentInTotal(20);
     }
 
@@ -288,23 +291,6 @@ class BulkInviteUsersTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_a_later_row_fails_then_the_earlier_invitations_stand_without_a_batch(): void
-    {
-        // Given an admin and an audit trail that refuses every row after the first
-        $this->failTheAuditTrailAfter(1);
-
-        // When the admin bulk invites two new emails
-        $response = $this->bulkInvite($this->admin, $this->company, $this->rowsFor(['nimal@contoso.lk', 'sunil@contoso.lk']));
-
-        // Then the request fails, the first invitation stands with its own row, and no batch is recorded
-        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertDatabaseHas('invitations', ['email' => 'nimal@contoso.lk']);
-        $this->assertDatabaseCount('invitations', 1);
-        $this->assertDatabaseHas('audit_trail', ['action' => 'user_invited']);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-    }
-
-    #[Test]
     public function when_every_row_is_skipped_then_no_batch_is_recorded(): void
     {
         // Given an admin and two emails that are already members of the company
@@ -339,6 +325,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideInvitingRoles')]
     public function when_an_owner_admin_or_hr_officer_bulk_invites_then_the_rows_are_sent(string $roleCode): void
@@ -352,18 +339,6 @@ class BulkInviteUsersTest extends MembershipsTestCase
 
         // Then both rows are sent
         $this->assertBatchSent($response, $this->company, $rows);
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideInvitingRoles(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-        ];
     }
 
     #[Test]
@@ -426,6 +401,22 @@ class BulkInviteUsersTest extends MembershipsTestCase
     }
 
     /**
+     * @return array<string, array{array<string, string>|string, string, string}>
+     */
+    public static function provideMalformedRows(): array
+    {
+        return [
+            'a row that is not an object' => ['not-a-row', 'invitations.1.email', 'The invitations.1.email field is required.'],
+            'malformed email' => [['email' => 'not-an-email', 'roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field must be a valid email address.'],
+            'empty email' => [['email' => '', 'roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field is required.'],
+            'missing email' => [['roleCode' => 'employee'], 'invitations.1.email', 'The invitations.1.email field is required.'],
+            'owner role' => [['email' => 'second@contoso.lk', 'roleCode' => 'owner'], 'invitations.1.roleCode', 'The selected invitations.1.roleCode is invalid.'],
+            'unknown role' => [['email' => 'second@contoso.lk', 'roleCode' => 'super_admin'], 'invitations.1.roleCode', 'The selected invitations.1.roleCode is invalid.'],
+            'missing role code' => [['email' => 'second@contoso.lk'], 'invitations.1.roleCode', 'The invitations.1.roleCode field is required.'],
+        ];
+    }
+
+    /**
      * @return list<array{email: string, roleCode: string}>
      */
     protected function batchOf(int $size): array
@@ -466,5 +457,17 @@ class BulkInviteUsersTest extends MembershipsTestCase
             $this->assertPendingInvitationCreated($company, $email, 'employee');
             $this->assertCount(1, Mail::queued(InvitationMail::class, fn (InvitationMail $invitationMail): bool => $invitationMail->hasTo($email)));
         }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideInvitingRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+        ];
     }
 }

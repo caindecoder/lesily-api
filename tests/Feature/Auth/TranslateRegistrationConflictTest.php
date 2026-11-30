@@ -33,8 +33,8 @@ use App\Foundation\Auth\UseCases\RegistrationUniquenessGuard;
  */
 class TranslateRegistrationConflictTest extends AuthTestCase
 {
-    // Sad — a unique violation on a constraint outside the registration field set
-    // (email / BR / EPF) must NOT be disguised as a registration conflict.
+    // Sad
+    // Only the email, BR and EPF unique constraints are registration conflicts; others are re-thrown
     #[Test]
     public function when_a_unique_violation_is_on_an_unmapped_constraint_then_no_registration_conflict_is_translated(): void
     {

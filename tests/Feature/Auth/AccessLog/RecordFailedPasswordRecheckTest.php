@@ -15,6 +15,7 @@ use App\Foundation\AccessLog\Enums\AccessEventReason;
 
 class RecordFailedPasswordRecheckTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('passwordRecheckProvider')]
     public function when_the_current_password_is_wrong_then_a_failed_recheck_is_logged(string $method, string $uri, string $passwordField): void
@@ -48,6 +49,7 @@ class RecordFailedPasswordRecheckTest extends AuthTestCase
         $this->assertAccessLoggedInEachCompany(AccessEvent::ReauthFailed, $user, [$this->ownedCompany, $this->employingCompany]);
     }
 
+    // Edge
     #[Test]
     #[DataProvider('passwordRecheckProvider')]
     public function when_the_current_password_is_right_then_no_failed_recheck_is_logged(string $method, string $uri, string $passwordField): void

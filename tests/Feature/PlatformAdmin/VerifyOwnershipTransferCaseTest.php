@@ -36,6 +36,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         'capturedAt' => '2026-08-09T10:30:00Z',
     ];
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_verify_request_is_rejected_as_unauthenticated(): void
     {
@@ -138,18 +139,6 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $response->assertJsonPath('error_code', 'STATE_GUARD_VIOLATION');
         $response->assertJsonPath('message', 'Only an open ownership-transfer case can be verified; this case is '.$stateName.'.');
         $this->assertNothingVerified($ownershipTransferCase);
-    }
-
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function nonOpenCaseProvider(): array
-    {
-        return [
-            'already verified' => ['verified', 'verified'],
-            'closed executed' => ['closedExecuted', 'closed'],
-            'closed rejected' => ['closedRejected', 'closed'],
-        ];
     }
 
     #[Test]
@@ -282,6 +271,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNothingVerified($ownershipTransferCase);
     }
 
+    // Edge
     #[Test]
     public function when_a_verification_is_recorded_then_the_prose_notes_never_reach_the_event_or_the_audit_row(): void
     {
@@ -332,6 +322,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             ->stored_event_id);
     }
 
+    // Happy
     #[Test]
     public function when_the_admin_verifies_an_open_case_then_the_verification_is_recorded_whole(): void
     {
@@ -353,6 +344,58 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertCaseRowStampedVerified($ownershipTransferCase, $this->member, $eventId);
         $this->assertVerificationAudited($ownershipTransferCase, $eventId, $response);
         $this->assertVerifiedCaseOnTheWire($response, $this->member);
+    }
+
+    /**
+     * Call the REAL admin verify endpoint (UC-1-113) as $actor, or as a
+     * guest when null. Deliberately NO X-Company-Context header — the
+     * /api/v1/admin/* family is cross-tenant by design (cd-foundation-http §3).
+     */
+    protected function verifyCase(?User $actor, string $caseId, array $payload = []): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->patchJson('/api/v1/admin/ownership-transfer-cases/'.$caseId.'/verify', $payload);
+    }
+
+    /**
+     * The refusal left the case exactly as arranged (whatever state that
+     * was), recorded no domain event on the case's company stream beyond the
+     * ready-made company's, and wrote no audit row beyond the ready-made
+     * company's — the UC-1-113 fail-closed invariant.
+     */
+    protected function assertNothingVerified(OwnershipTransferCase $ownershipTransferCase): void
+    {
+        $this->assertCaseUnchanged($ownershipTransferCase);
+
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertEquals($ownershipTransferCase->verified_at, $freshOwnershipTransferCase->verified_at);
+        $this->assertSame($ownershipTransferCase->verification_event_id, $freshOwnershipTransferCase->verification_event_id);
+
+        $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS, LesilyStoredEvent::query()
+            ->whereForCompany($ownershipTransferCase->company_id)
+            ->where('event_class', '!=', ConsentRecorded::class)
+            ->count());
+
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    /**
+     * A shape-valid verify body naming $newOwner (§8.1 camelCase request
+     * keys, spec §2 artefact shape); rows override or remove keys to arrange
+     * their defect.
+     */
+    protected function aValidVerificationPayload(User $newOwner, array $overrides = []): array
+    {
+        return [
+            'newOwnerUserId' => $newOwner->getKey(),
+            'notes' => $this->notes,
+            'artefacts' => [$this->artefact],
+            ...$overrides,
+        ];
     }
 
     /**
@@ -416,32 +459,47 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     }
 
     /**
-     * Call the REAL admin verify endpoint (UC-1-113) as $actor, or as a
-     * guest when null. Deliberately NO X-Company-Context header — the
-     * /api/v1/admin/* family is cross-tenant by design (cd-foundation-http §3).
+     * @return array<string, array{string, string}>
      */
-    protected function verifyCase(?User $actor, string $caseId, array $payload = []): TestResponse
+    public static function nonOpenCaseProvider(): array
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->patchJson('/api/v1/admin/ownership-transfer-cases/'.$caseId.'/verify', $payload);
+        return [
+            'already verified' => ['verified', 'verified'],
+            'closed executed' => ['closedExecuted', 'closed'],
+            'closed rejected' => ['closedRejected', 'closed'],
+        ];
     }
 
     /**
-     * A shape-valid verify body naming $newOwner (§8.1 camelCase request
-     * keys, spec §2 artefact shape); rows override or remove keys to arrange
-     * their defect.
+     * The prose notes live ONLY on the case row (UC-1-113 sc.2): the stored
+     * event's payload key-set is exactly the closed metadata set with every
+     * artefact entry projected to {type, reference, capturedAt}, the audit
+     * row carries the notes text nowhere, and the row holds them verbatim.
      */
-    protected function aValidVerificationPayload(User $newOwner, array $overrides = []): array
+    protected function assertNotesStayOnTheRowOnly(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
     {
-        return [
-            'newOwnerUserId' => $newOwner->getKey(),
-            'notes' => $this->notes,
-            'artefacts' => [$this->artefact],
-            ...$overrides,
-        ];
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
+            ->where('event_class', CompanyOwnershipVerificationRecorded::class)
+            ->sole();
+        $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS + 1, LesilyStoredEvent::query()
+            ->whereForCompany($ownershipTransferCase->company_id)
+            ->where('event_class', '!=', ConsentRecorded::class)
+            ->count());
+        $properties = $eloquentStoredEvent->event_properties;
+        $this->assertEqualsCanonicalizing(['caseId', 'verifiedBy', 'artefacts', 'verifiedAt'], array_keys($properties));
+        foreach ($properties['artefacts'] as $entry) {
+            $this->assertEqualsCanonicalizing(['type', 'reference', 'capturedAt'], array_keys($entry));
+        }
+
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
+        $this->assertStringNotContainsString($this->notes, (string) json_encode($auditEntry->getAttributes()));
+
+        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
+        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
+        $this->assertSame($this->notes, $freshOwnershipTransferCase->verification_notes);
     }
 
     /**
@@ -535,60 +593,5 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNotNull($response->json('data.verified_at'));
         $response->assertJsonMissingPath('data.verification_notes');
         $response->assertJsonMissingPath('data.verification_artefacts');
-    }
-
-    /**
-     * The prose notes live ONLY on the case row (UC-1-113 sc.2): the stored
-     * event's payload key-set is exactly the closed metadata set with every
-     * artefact entry projected to {type, reference, capturedAt}, the audit
-     * row carries the notes text nowhere, and the row holds them verbatim.
-     */
-    protected function assertNotesStayOnTheRowOnly(OwnershipTransferCase $ownershipTransferCase, TestResponse $response): void
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $ownershipTransferCase->company_id)
-            ->where('event_class', CompanyOwnershipVerificationRecorded::class)
-            ->sole();
-        $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS + 1, LesilyStoredEvent::query()
-            ->whereForCompany($ownershipTransferCase->company_id)
-            ->where('event_class', '!=', ConsentRecorded::class)
-            ->count());
-        $properties = $eloquentStoredEvent->event_properties;
-        $this->assertEqualsCanonicalizing(['caseId', 'verifiedBy', 'artefacts', 'verifiedAt'], array_keys($properties));
-        foreach ($properties['artefacts'] as $entry) {
-            $this->assertEqualsCanonicalizing(['type', 'reference', 'capturedAt'], array_keys($entry));
-        }
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertStringNotContainsString($this->notes, (string) json_encode($auditEntry->getAttributes()));
-
-        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
-        $this->assertSame($this->notes, $freshOwnershipTransferCase->verification_notes);
-    }
-
-    /**
-     * The refusal left the case exactly as arranged (whatever state that
-     * was), recorded no domain event on the case's company stream beyond the
-     * ready-made company's, and wrote no audit row beyond the ready-made
-     * company's — the UC-1-113 fail-closed invariant.
-     */
-    protected function assertNothingVerified(OwnershipTransferCase $ownershipTransferCase): void
-    {
-        $this->assertCaseUnchanged($ownershipTransferCase);
-
-        $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
-        $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
-        $this->assertEquals($ownershipTransferCase->verified_at, $freshOwnershipTransferCase->verified_at);
-        $this->assertSame($ownershipTransferCase->verification_event_id, $freshOwnershipTransferCase->verification_event_id);
-
-        $this->assertSame(self::READY_MADE_NON_CONSENT_EVENTS, LesilyStoredEvent::query()
-            ->whereForCompany($ownershipTransferCase->company_id)
-            ->where('event_class', '!=', ConsentRecorded::class)
-            ->count());
-
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 }

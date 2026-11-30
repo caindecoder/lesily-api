@@ -11,6 +11,7 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class ViewProcessingRegisterTest extends PrivacyTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_sent_then_the_request_is_unauthenticated(): void
     {
@@ -75,6 +76,7 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
         $this->assertRefusedWith($response, Response::HTTP_METHOD_NOT_ALLOWED, ApiErrorCode::HttpError);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_views_the_register_then_every_foundation_activity_is_listed_in_order_with_its_words(): void
     {
@@ -111,17 +113,6 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
             'payroll officer' => ['payroll_officer'],
             'employee' => ['employee'],
             'manager' => ['manager'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideOtherRolesHoldingTheRegisterPermission(): array
-    {
-        return [
-            'admin' => ['admin'],
-            'auditor' => ['auditor'],
         ];
     }
 
@@ -240,5 +231,16 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
             'retention' => 'The export is deleted 7 days after it is ready; the request is kept with the audit trail',
             'third_parties' => ['Hosting provider'],
         ], $entries[1]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideOtherRolesHoldingTheRegisterPermission(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'auditor' => ['auditor'],
+        ];
     }
 }

@@ -14,6 +14,7 @@ use App\Foundation\Notifications\Mail\SystemNotificationMail;
  */
 class SystemNotificationMailRenderTest extends FoundationTestCase
 {
+    // Happy
     #[Test]
     public function when_built_then_it_renders_from_the_markdown_template(): void
     {
@@ -176,6 +177,36 @@ class SystemNotificationMailRenderTest extends FoundationTestCase
     }
 
     /**
+     * The blade uses the <x-mail::message> component, whose `mail` view namespace
+     * is registered only by the markdown render path — so pinning `content()` to
+     * the markdown template (not a plain view) guards the OQ-1-113 fix independent
+     * of process state, then proves the template actually compiles.
+     */
+    protected function assertRendersFromMarkdownTemplate(SystemNotificationMail $systemNotificationMail): void
+    {
+        $this->assertSame('emails.system-notification', $systemNotificationMail->content()->markdown);
+        $this->assertNull($systemNotificationMail->content()->view);
+        $this->assertNotEmpty($systemNotificationMail->render());
+    }
+
+    /**
+     * @return array<string, array{NotificationType}>
+     */
+    public static function provideNotificationTypes(): array
+    {
+        return collect(NotificationType::cases())
+            ->mapWithKeys(fn (NotificationType $notificationType): array => [$notificationType->value => [$notificationType]])
+            ->all();
+    }
+
+    protected function assertWrittenCopyFor(SystemNotificationMail $systemNotificationMail, NotificationType $notificationType): void
+    {
+        $this->assertTrue(Lang::has("notifications.{$notificationType->value}.subject", 'en', false));
+        $this->assertTrue(Lang::has("notifications.{$notificationType->value}.body", 'en', false));
+        $systemNotificationMail->assertDontSeeInHtml('notifications.');
+    }
+
+    /**
      * @return array<string, array{NotificationType, string, string}>
      */
     public static function provideDsarNoticeCopy(): array
@@ -197,35 +228,5 @@ class SystemNotificationMailRenderTest extends FoundationTestCase
                 'The personal data export request in Contoso was withdrawn before it was ready. A new request can be made at any time.',
             ],
         ];
-    }
-
-    /**
-     * @return array<string, array{NotificationType}>
-     */
-    public static function provideNotificationTypes(): array
-    {
-        return collect(NotificationType::cases())
-            ->mapWithKeys(fn (NotificationType $notificationType): array => [$notificationType->value => [$notificationType]])
-            ->all();
-    }
-
-    protected function assertWrittenCopyFor(SystemNotificationMail $systemNotificationMail, NotificationType $notificationType): void
-    {
-        $this->assertTrue(Lang::has("notifications.{$notificationType->value}.subject", 'en', false));
-        $this->assertTrue(Lang::has("notifications.{$notificationType->value}.body", 'en', false));
-        $systemNotificationMail->assertDontSeeInHtml('notifications.');
-    }
-
-    /**
-     * The blade uses the <x-mail::message> component, whose `mail` view namespace
-     * is registered only by the markdown render path — so pinning `content()` to
-     * the markdown template (not a plain view) guards the OQ-1-113 fix independent
-     * of process state, then proves the template actually compiles.
-     */
-    protected function assertRendersFromMarkdownTemplate(SystemNotificationMail $systemNotificationMail): void
-    {
-        $this->assertSame('emails.system-notification', $systemNotificationMail->content()->markdown);
-        $this->assertNull($systemNotificationMail->content()->view);
-        $this->assertNotEmpty($systemNotificationMail->render());
     }
 }

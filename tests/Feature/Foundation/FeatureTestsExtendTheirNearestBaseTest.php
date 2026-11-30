@@ -17,6 +17,7 @@ class FeatureTestsExtendTheirNearestBaseTest extends FoundationTestCase
 
     protected const string FEATURE_ROOT = 'tests/Feature';
 
+    // Happy
     #[Test]
     public function when_feature_tests_are_walked_then_each_extends_the_nearest_base_up_its_path(): void
     {
@@ -28,19 +29,6 @@ class FeatureTestsExtendTheirNearestBaseTest extends FoundationTestCase
 
         // Then the walk read the tests and every one extends a nearest base
         $this->assertWalkedAndEveryTestOnItsBase($tests, $offenders);
-    }
-
-    /**
-     * @param  array<string, class-string>  $tests
-     * @param  list<string>  $offenders
-     */
-    protected function assertWalkedAndEveryTestOnItsBase(array $tests, array $offenders): void
-    {
-        $walked = count($tests);
-        $this->assertGreaterThanOrEqual(self::TEST_CLASSES_AT_LEAST, $walked, "walked {$walked} feature test classes, expected at least ".self::TEST_CLASSES_AT_LEAST);
-        $this->assertSame([], $offenders);
-        $this->assertSame([AuthTestCase::class], $this->nearestBasesFor(self::FEATURE_ROOT.'/Auth/TwoFactor/DisableTwoFactorTest.php'));
-        $this->assertSame([MembershipsTestCase::class], $this->nearestBasesFor(self::FEATURE_ROOT.'/Companies/Memberships/AcceptConsentTest.php'));
     }
 
     /**
@@ -65,6 +53,14 @@ class FeatureTestsExtendTheirNearestBaseTest extends FoundationTestCase
         ksort($tests);
 
         return $tests;
+    }
+
+    /**
+     * The class a file under tests/Feature declares, from its path relative to that folder.
+     */
+    protected function classOf(string $relative): string
+    {
+        return 'Tests\\Feature\\'.str_replace(['/', '.php'], ['\\', ''], $relative);
     }
 
     /**
@@ -108,10 +104,15 @@ class FeatureTestsExtendTheirNearestBaseTest extends FoundationTestCase
     }
 
     /**
-     * The class a file under tests/Feature declares, from its path relative to that folder.
+     * @param  array<string, class-string>  $tests
+     * @param  list<string>  $offenders
      */
-    protected function classOf(string $relative): string
+    protected function assertWalkedAndEveryTestOnItsBase(array $tests, array $offenders): void
     {
-        return 'Tests\\Feature\\'.str_replace(['/', '.php'], ['\\', ''], $relative);
+        $walked = count($tests);
+        $this->assertGreaterThanOrEqual(self::TEST_CLASSES_AT_LEAST, $walked, "walked {$walked} feature test classes, expected at least ".self::TEST_CLASSES_AT_LEAST);
+        $this->assertSame([], $offenders);
+        $this->assertSame([AuthTestCase::class], $this->nearestBasesFor(self::FEATURE_ROOT.'/Auth/TwoFactor/DisableTwoFactorTest.php'));
+        $this->assertSame([MembershipsTestCase::class], $this->nearestBasesFor(self::FEATURE_ROOT.'/Companies/Memberships/AcceptConsentTest.php'));
     }
 }

@@ -53,6 +53,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_notifies_then_they_are_refused(): void
     {
@@ -116,18 +117,6 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertIncidentUnchanged($breachIncident, $before);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideLaterStages(): array
-    {
-        return [
-            'companies notified (a re-press)' => ['companies_notified'],
-            'resolved' => ['resolved'],
-            'false alarm' => ['false_alarm'],
-        ];
-    }
-
     #[Test]
     public function when_the_audit_row_cannot_be_written_then_nobody_is_notified(): void
     {
@@ -146,6 +135,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertStillRecorded($breachId);
     }
 
+    // Edge
     #[Test]
     public function when_the_companies_are_notified_then_no_notice_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -230,26 +220,6 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertAcmeAndGlobexToldTheirOwnParts();
     }
 
-    protected function anIncidentNamingAcmeAndGlobex(): string
-    {
-        $this->acmeCompany = Company::factory()->named('Acme Holdings')->createOne();
-        $this->globexCompany = Company::factory()->named('Globex Traders')->createOne();
-        $this->acmeMembers = [$this->aCompanyMember($this->acmeCompany, 'owner'), $this->aCompanyMember($this->acmeCompany, 'admin')];
-        $this->globexMembers = [$this->aCompanyMember($this->globexCompany, 'owner'), $this->aCompanyMember($this->globexCompany, 'admin')];
-
-        return $this->aRecordedIncident(['companies' => [
-            ['companyId' => $this->acmeCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 120],
-            ['companyId' => $this->globexCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 30],
-        ]]);
-    }
-
-    protected function assertAcmeAndGlobexToldTheirOwnParts(): void
-    {
-        $this->assertToldOnceEach($this->acmeMembers, $this->acmeCompany, $this->partFor('Personal details, Bank details', '120'));
-        $this->assertToldOnceEach($this->globexMembers, $this->globexCompany, $this->partFor('Payroll records', '30'));
-        Notification::assertCount(4);
-    }
-
     #[Test]
     public function when_two_incidents_are_notified_then_each_audit_row_cites_its_own_event(): void
     {
@@ -281,15 +251,6 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
 
         // Then the second incident is still Recorded and company A's row on it carries no notice stamp
         $this->assertStillRecorded($untouched);
-    }
-
-    protected function notifiedEventIdOf(string $breachId): int
-    {
-        return (int) LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $breachId)
-            ->where('event_class', BreachCompaniesNotified::class)
-            ->sole()
-            ->getKey();
     }
 
     #[Test]
@@ -329,6 +290,171 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertToldOnceEach([$this->owner, $this->admin], $this->contosoCompany, $this->partFor($words, '40'));
     }
 
+    // Happy
+    #[Test]
+    public function when_an_admin_notifies_the_companies_then_they_are_recorded_projected_audited_and_told(): void
+    {
+        // Given a recorded incident naming Acme Holdings and Globex Traders, each with an owner and an admin
+        $breachId = $this->anIncidentNamingAcmeAndGlobex();
+        $this->travelTo(self::NOTIFIED_AT);
+
+        // When the platform admin presses notify and the notices leave the queue
+        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->runTheNotices();
+
+        // Then each company's notice is recorded and projected, the action is audited,
+        // and each company's owner and admin hear that company's own part
+        $this->assertNotified($response, $breachId);
+        $storedEventId = $this->assertNotificationsStored($breachId);
+        $this->assertNotifyAudited($response, $breachId, $storedEventId);
+        $this->assertAcmeAndGlobexToldTheirOwnParts();
+    }
+
+    protected function assertNothingNotified(string $breachId): void
+    {
+        $this->assertStillRecorded($breachId);
+        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
+    }
+
+    protected function assertStillRecorded(string $breachId): void
+    {
+        $breachIncident = BreachIncidentRecord::query()->whereKey($breachId)->firstOrFail();
+
+        $this->assertSame(0, LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $breachId)
+            ->where('event_class', '!=', BreachRecorded::class)
+            ->count());
+        $this->assertNull($breachIncident->companies_notified_at);
+        $this->assertSame(0, BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereNotNull('notified_at')->count());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideLaterStages(): array
+    {
+        return [
+            'companies notified (a re-press)' => ['companies_notified'],
+            'resolved' => ['resolved'],
+            'false alarm' => ['false_alarm'],
+        ];
+    }
+
+    protected function assertRefusedAt(TestResponse $response, string $stage): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
+        $response->assertJsonPath('message', "Only a recorded breach incident can have its companies notified; this incident is {$stage}.");
+    }
+
+    /**
+     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
+     */
+    protected function assertIncidentUnchanged(BreachIncidentRecord $breachIncident, array $before): void
+    {
+        $this->assertSame($before, $this->snapshotOf($breachIncident->getKey()));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachIncident->getKey())->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
+    }
+
+    protected function runTheNotices(): void
+    {
+        $this->runQueuedHandlersFor(BreachCompanyNotified::class);
+    }
+
+    protected function assertNotified(TestResponse $response, string $breachId): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('data.stage', 'companies_notified');
+        $this->assertSame([self::NOTIFIED_AT_JSON], array_values(array_unique([
+            $response->json('data.companies_notified_at'),
+            ...array_column($response->json('data.companies'), 'notified_at'),
+        ])));
+
+        $breachIncident = BreachIncidentRecord::query()->with('companies')->findOrFail($breachId);
+        $this->assertSame(BreachStage::CompaniesNotified, $breachIncident->stage);
+        $this->assertNotEmpty($breachIncident->companies);
+        foreach ([$breachIncident->companies_notified_at, ...$breachIncident->companies->pluck('notified_at')] as $stamp) {
+            $this->assertTrue(CarbonImmutable::parse(self::NOTIFIED_AT)->equalTo($stamp));
+        }
+    }
+
+    /**
+     * @param  list<User>  $recipients
+     * @param  array<string, string>  $part
+     */
+    protected function assertToldOnceEach(array $recipients, Company $company, array $part): void
+    {
+        $this->assertNotEmpty($recipients);
+        foreach ($recipients as $recipient) {
+            Notification::assertSentToTimes($recipient, SystemNotification::class, 1);
+            Notification::assertSentTo($recipient, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachCompanyNotice
+                && $systemNotification->companyName === $company->name
+                && $systemNotification->companyId === $company->getKey()
+                && $systemNotification->details === $part);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function partFor(string $dataTypes, string $count): array
+    {
+        return [
+            'discovered' => '4 May 2026, 14:00 UTC',
+            'deadline' => '7 May 2026, 14:00 UTC',
+            'description' => 'A payroll export was emailed to the wrong recipient.',
+            'consequences' => 'Salary and bank details may be read by one outside person.',
+            'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
+            'data_types' => $dataTypes,
+            'count' => $count,
+        ];
+    }
+
+    /**
+     * @param  list<User>  $recipients
+     */
+    protected function assertToldExactly(array $recipients, Company $company): void
+    {
+        $this->assertNotEmpty($recipients);
+        foreach ($recipients as $recipient) {
+            Notification::assertSentToTimes($recipient, SystemNotification::class, 1);
+            Notification::assertSentTo($recipient, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachCompanyNotice
+                && $systemNotification->companyName === $company->name
+                && $systemNotification->companyId === $company->getKey());
+        }
+        Notification::assertCount(count($recipients));
+    }
+
+    protected function anIncidentNamingAcmeAndGlobex(): string
+    {
+        $this->acmeCompany = Company::factory()->named('Acme Holdings')->createOne();
+        $this->globexCompany = Company::factory()->named('Globex Traders')->createOne();
+        $this->acmeMembers = [$this->aCompanyMember($this->acmeCompany, 'owner'), $this->aCompanyMember($this->acmeCompany, 'admin')];
+        $this->globexMembers = [$this->aCompanyMember($this->globexCompany, 'owner'), $this->aCompanyMember($this->globexCompany, 'admin')];
+
+        return $this->aRecordedIncident(['companies' => [
+            ['companyId' => $this->acmeCompany->getKey(), 'dataTypes' => ['pii', 'banking'], 'estimatedCount' => 120],
+            ['companyId' => $this->globexCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 30],
+        ]]);
+    }
+
+    protected function assertAcmeAndGlobexToldTheirOwnParts(): void
+    {
+        $this->assertToldOnceEach($this->acmeMembers, $this->acmeCompany, $this->partFor('Personal details, Bank details', '120'));
+        $this->assertToldOnceEach($this->globexMembers, $this->globexCompany, $this->partFor('Payroll records', '30'));
+        Notification::assertCount(4);
+    }
+
+    protected function notifiedEventIdOf(string $breachId): int
+    {
+        return (int) LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $breachId)
+            ->where('event_class', BreachCompaniesNotified::class)
+            ->sole()
+            ->getKey();
+    }
+
     /**
      * @return array<string, array{string, string}>
      */
@@ -347,25 +473,6 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         return collect(BreachDataType::cases())
             ->mapWithKeys(fn (BreachDataType $breachDataType): array => [$breachDataType->value => [$breachDataType->value, $words[$breachDataType->value]]])
             ->all();
-    }
-
-    #[Test]
-    public function when_an_admin_notifies_the_companies_then_they_are_recorded_projected_audited_and_told(): void
-    {
-        // Given a recorded incident naming Acme Holdings and Globex Traders, each with an owner and an admin
-        $breachId = $this->anIncidentNamingAcmeAndGlobex();
-        $this->travelTo(self::NOTIFIED_AT);
-
-        // When the platform admin presses notify and the notices leave the queue
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
-        $this->runTheNotices();
-
-        // Then each company's notice is recorded and projected, the action is audited,
-        // and each company's owner and admin hear that company's own part
-        $this->assertNotified($response, $breachId);
-        $storedEventId = $this->assertNotificationsStored($breachId);
-        $this->assertNotifyAudited($response, $breachId, $storedEventId);
-        $this->assertAcmeAndGlobexToldTheirOwnParts();
     }
 
     protected function assertNotificationsStored(string $breachId): int
@@ -423,109 +530,5 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
         $this->assertSame('Symfony', $auditEntry->user_agent);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function partFor(string $dataTypes, string $count): array
-    {
-        return [
-            'discovered' => '4 May 2026, 14:00 UTC',
-            'deadline' => '7 May 2026, 14:00 UTC',
-            'description' => 'A payroll export was emailed to the wrong recipient.',
-            'consequences' => 'Salary and bank details may be read by one outside person.',
-            'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
-            'data_types' => $dataTypes,
-            'count' => $count,
-        ];
-    }
-
-    /**
-     * @param  list<User>  $recipients
-     * @param  array<string, string>  $part
-     */
-    protected function assertToldOnceEach(array $recipients, Company $company, array $part): void
-    {
-        $this->assertNotEmpty($recipients);
-        foreach ($recipients as $recipient) {
-            Notification::assertSentToTimes($recipient, SystemNotification::class, 1);
-            Notification::assertSentTo($recipient, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachCompanyNotice
-                && $systemNotification->companyName === $company->name
-                && $systemNotification->companyId === $company->getKey()
-                && $systemNotification->details === $part);
-        }
-    }
-
-    /**
-     * @param  list<User>  $recipients
-     */
-    protected function assertToldExactly(array $recipients, Company $company): void
-    {
-        $this->assertNotEmpty($recipients);
-        foreach ($recipients as $recipient) {
-            Notification::assertSentToTimes($recipient, SystemNotification::class, 1);
-            Notification::assertSentTo($recipient, SystemNotification::class, fn (SystemNotification $systemNotification): bool => $systemNotification->notificationType === NotificationType::BreachCompanyNotice
-                && $systemNotification->companyName === $company->name
-                && $systemNotification->companyId === $company->getKey());
-        }
-        Notification::assertCount(count($recipients));
-    }
-
-    protected function runTheNotices(): void
-    {
-        $this->runQueuedHandlersFor(BreachCompanyNotified::class);
-    }
-
-    protected function assertNotified(TestResponse $response, string $breachId): void
-    {
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'companies_notified');
-        $this->assertSame([self::NOTIFIED_AT_JSON], array_values(array_unique([
-            $response->json('data.companies_notified_at'),
-            ...array_column($response->json('data.companies'), 'notified_at'),
-        ])));
-
-        $breachIncident = BreachIncidentRecord::query()->with('companies')->findOrFail($breachId);
-        $this->assertSame(BreachStage::CompaniesNotified, $breachIncident->stage);
-        $this->assertNotEmpty($breachIncident->companies);
-        foreach ([$breachIncident->companies_notified_at, ...$breachIncident->companies->pluck('notified_at')] as $stamp) {
-            $this->assertTrue(CarbonImmutable::parse(self::NOTIFIED_AT)->equalTo($stamp));
-        }
-    }
-
-    protected function assertRefusedAt(TestResponse $response, string $stage): void
-    {
-        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
-        $response->assertJsonPath('message', "Only a recorded breach incident can have its companies notified; this incident is {$stage}.");
-    }
-
-    /**
-     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
-     */
-    protected function assertIncidentUnchanged(BreachIncidentRecord $breachIncident, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachIncident->getKey()));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachIncident->getKey())->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
-    }
-
-    protected function assertNothingNotified(string $breachId): void
-    {
-        $this->assertStillRecorded($breachId);
-        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
-    }
-
-    protected function assertStillRecorded(string $breachId): void
-    {
-        $breachIncident = BreachIncidentRecord::query()->whereKey($breachId)->firstOrFail();
-
-        $this->assertSame(0, LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $breachId)
-            ->where('event_class', '!=', BreachRecorded::class)
-            ->count());
-        $this->assertNull($breachIncident->companies_notified_at);
-        $this->assertSame(0, BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereNotNull('notified_at')->count());
     }
 }

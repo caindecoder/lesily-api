@@ -29,6 +29,7 @@ use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 
 class KeepRecordedRefusalsOutOfTheErrorLogTest extends FoundationTestCase
 {
+    // Edge
     /** @param  Closure(): Throwable  $failure */
     #[Test]
     #[DataProvider('provideExceptionsThatStayReported')]
@@ -45,15 +46,7 @@ class KeepRecordedRefusalsOutOfTheErrorLogTest extends FoundationTestCase
         Exceptions::assertReported($throwable::class);
     }
 
-    /** @return array<string, array{Closure(): Throwable}> */
-    public static function provideExceptionsThatStayReported(): array
-    {
-        return [
-            'a conflict the access log does not record' => [fn () => new StaleOwnershipException],
-            'a server failure' => [fn () => new RuntimeException('Induced failure.')],
-        ];
-    }
-
+    // Happy
     /** @param  Closure(): Throwable  $refusal */
     #[Test]
     #[DataProvider('provideRecordedRefusals')]
@@ -68,6 +61,15 @@ class KeepRecordedRefusalsOutOfTheErrorLogTest extends FoundationTestCase
 
         // Then it never reaches the error log
         Exceptions::assertNotReported($throwable::class);
+    }
+
+    /** @return array<string, array{Closure(): Throwable}> */
+    public static function provideExceptionsThatStayReported(): array
+    {
+        return [
+            'a conflict the access log does not record' => [fn () => new StaleOwnershipException],
+            'a server failure' => [fn () => new RuntimeException('Induced failure.')],
+        ];
     }
 
     /** @return array<string, array{Closure(): Throwable}> */

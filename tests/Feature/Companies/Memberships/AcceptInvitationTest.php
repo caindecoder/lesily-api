@@ -54,6 +54,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_token_is_unknown_then_acceptance_is_refused(): void
     {
@@ -171,21 +172,6 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertDatabaseMissing('users', ['email' => 'kasun@newjoiner.lk']);
     }
 
-    /**
-     * @return array<string, array{0: array<string, string>, 1: string, 2: string}>
-     */
-    public static function invalidNewUserDetailsProvider(): array
-    {
-        return [
-            'password missing' => [['name' => 'Nimal Perera'], 'password', 'A password is required to create your account.'],
-            'password empty' => [['name' => 'Nimal Perera', 'password' => ''], 'password', 'A password is required to create your account.'],
-            'password below the 8-char minimum' => [['name' => 'Nimal Perera', 'password' => 'Short7!'], 'password', 'The password field must be at least 8 characters.'],
-            'name missing' => [['password' => 'Str0ng-Pass!'], 'name', 'Your name is required to create your account.'],
-            'name whitespace only' => [['name' => '   ', 'password' => 'Str0ng-Pass!'], 'name', 'Your name is required to create your account.'],
-            'name beyond the 255-char column' => [['name' => str_repeat('a', 256), 'password' => 'Str0ng-Pass!'], 'name', 'The name field must not be greater than 255 characters.'],
-        ];
-    }
-
     #[Test]
     public function when_too_many_accept_attempts_arrive_then_they_are_throttled(): void
     {
@@ -285,51 +271,6 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertLockedInvitationReadRecorded($capture, (string) $invitation->getKey());
         $this->assertSame($joinsBefore, LesilyStoredEvent::query()->where('event_class', UserJoinedCompany::class)->count());
         $this->assertSame($pivotsBefore, CompanyUser::withTrashed()->where('company_id', $this->company->getKey())->count());
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function invitationDeathProvider(): array
-    {
-        return [
-            'consumed by a concurrent accept' => ['consumed'],
-            'revoked while the accept was in flight' => ['revoked'],
-            'expired while the accept was in flight' => ['expired'],
-            'superseded by a resend while the accept was in flight' => ['superseded'],
-        ];
-    }
-
-    /**
-     * Move the invitation past the stale snapshot the way a concurrent writer
-     * would: consume it, revoke it, let it expire, or rotate its token.
-     *
-     * @param  'consumed'|'revoked'|'expired'|'superseded'  $death
-     */
-    protected function applyInvitationDeath(string $death, string $token): void
-    {
-        match ($death) {
-            'consumed' => $this->acceptInvitation($token, [], $this->invitee)->assertOk(),
-            'revoked' => $this->revokeInvitation($this->admin, $this->company,
-                (string) Invitation::query()->where('email', $this->invitee->email)->sole()->getKey())->assertNoContent(),
-            'expired' => $this->travel(8)->days(),
-            'superseded' => $this->resendInvitationAsAdmin(),
-        };
-
-        Auth::forgetGuards();
-    }
-
-    /**
-     * Rotate the invitation's token through the resend endpoint (UC-1-021) —
-     * the live-state mutation that leaves the ROW pending but the presented
-     * plaintext dead.
-     */
-    protected function resendInvitationAsAdmin(): void
-    {
-        Sanctum::actingAs($this->admin);
-        $invitationId = Invitation::query()->where('email', $this->invitee->email)->sole()->getKey();
-        $this->postJson("/api/v1/invitations/{$invitationId}/resend", [], ['X-Company-Context' => $this->company->getKey()])
-            ->assertSuccessful();
     }
 
     #[Test]
@@ -483,6 +424,28 @@ class AcceptInvitationTest extends MembershipsTestCase
     }
 
     #[Test]
+    public function when_a_provisioned_user_stream_is_asked_to_provision_again_then_it_refuses(): void
+    {
+        // Given — a user stream already born from an invitation genesis
+        // (unreachable over HTTP — the interactor mints a fresh uuid per accept —
+        // so the re-fire guard is proven at the aggregate seam, mirroring the
+        // Company::create re-create guard precedent)
+        $createUserFromInvitationCommand = CreateUserFromInvitationCommand::from([
+            'company' => Company::factory()->create(),
+            'email' => 'kasun@newjoiner.lk',
+            'passwordHash' => 'a-bcrypt-hash-stand-in',
+            'name' => 'Nimal Perera',
+        ]);
+        $userId = (string) Str::uuid7();
+        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand)->persist();
+
+        // When / Then — a second genesis on the SAME stream is refused
+        $this->expectException(UserAlreadyRegisteredException::class);
+        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand);
+    }
+
+    // Edge
+    #[Test]
     public function when_an_existing_user_accepts_with_blank_optional_fields_then_their_membership_activates(): void
     {
         // Given — an account already on the platform, invited to a company it
@@ -514,95 +477,6 @@ class AcceptInvitationTest extends MembershipsTestCase
         // in-app notification survives
         $response->assertOk();
         $this->assertTeamWelcomeSuppressed('anushka@member.lk', $this->company);
-    }
-
-    #[Test]
-    public function when_an_authenticated_existing_user_accepts_then_they_join_the_new_company(): void
-    {
-        // Given — an account already on the platform, invited to a company it
-        // doesn't belong to; the invitation email differs only in case (alt-4c)
-        $invitee = User::factory()->withEmail('anushka@member.lk')->create();
-        $token = $this->aPendingInvitation($this->company, $this->admin, 'Anushka@Member.LK');
-        $accountsBefore = User::query()->count();
-
-        // When — they accept while authenticated; no registration details needed
-        $response = $this->acceptInvitation($token, [], $invitee);
-
-        // Then — the membership is activated on the invitation's own UUID with
-        // the invited role, no second account appears, and the welcome goes out
-        $response->assertOk();
-        $response->assertJsonPath('data.user.id', $invitee->getKey());
-        $this->assertMembershipActivated($this->company, 'Anushka@Member.LK');
-        $this->assertSame($accountsBefore, User::query()->count());
-        $this->assertTeamWelcomeQueued('anushka@member.lk', $this->company);
-    }
-
-    #[Test]
-    public function when_an_existing_user_accepts_then_their_membership_is_returned_in_full(): void
-    {
-        // Given — an account already on the platform, invited to a company it
-        // doesn't belong to
-        $invitee = User::factory()->withEmail('anushka@member.lk')->create();
-        $token = $this->aPendingInvitation($this->company, $this->admin, 'anushka@member.lk');
-
-        // When — they accept while authenticated
-        $response = $this->acceptInvitation($token, [], $invitee);
-
-        // Then — the 200 body carries the full roster-shaped membership,
-        // keyed by the (company, invitee) canonical pivot (findById's scope)
-        $this->assertMembershipReturned($response, $invitee, 'employee');
-        $response->assertJsonPath('data.id', CompanyUser::query()
-            ->where('company_id', $this->company->getKey())
-            ->where('user_id', $invitee->getKey())
-            ->sole()
-            ->getKey());
-    }
-
-    /**
-     * The accept 200 carries the roster-shaped membership in the {data}
-     * envelope: 200 status, exact 6-key arity, member identity, role,
-     * active status, and the null timestamp pair (no writers this phase).
-     */
-    protected function assertMembershipReturned(TestResponse $response, User $member, string $roleCode): void
-    {
-        $response->assertOk();
-        $response->assertJsonCount(6, 'data');
-        $response->assertJson([
-            'data' => [
-                'user' => [
-                    'id' => $member->getKey(),
-                    'name' => $member->name,
-                    'email' => $member->email,
-                ],
-                'role' => [
-                    'code' => $roleCode,
-                    'name' => $this->seededRole($roleCode)->name,
-                ],
-                'status' => 'active',
-                'invited_at' => null,
-                'last_active_at' => null,
-            ],
-        ]);
-    }
-
-    /**
-     * The join landed on a membership removed before the response echoed it:
-     * the invitation is consumed, the trashed pivot on its UUID carries the
-     * joiner under a removal stamp, and exactly one UserJoinedCompany stored
-     * event names it.
-     */
-    protected function assertJoinStoodOnRemovedMembership(Company $company, string $email): void
-    {
-        $invitation = Invitation::query()->where('company_id', $company->getKey())->where('email', $email)->sole();
-        $companyUser = CompanyUser::withTrashed()->whereKey($invitation->getKey())->sole();
-
-        $this->assertNotNull($invitation->accepted_at);
-        $this->assertNotNull($companyUser->deleted_at);
-        $this->assertSame(User::query()->where('email', $email)->sole()->getKey(), $companyUser->user_id);
-        $this->assertSame(1, LesilyStoredEvent::query()
-            ->where('event_class', UserJoinedCompany::class)
-            ->where('event_properties->membershipId', $invitation->getKey())
-            ->count());
     }
 
     #[Test]
@@ -694,44 +568,6 @@ class AcceptInvitationTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_a_new_user_accepts_then_their_account_is_created_and_they_are_logged_in(): void
-    {
-        // Given — a pending invitation for a brand-new email
-        $token = $this->aPendingInvitation($this->company, $this->admin, 'kasun@newjoiner.lk');
-
-        // When — the invitee sets their name + password on the accept link
-        $response = $this->acceptInvitation($token, $this->validNewUserBody());
-
-        // Then — the account is provisioned (event-sourced genesis), the
-        // membership activates on the invitation's UUID, a working session is
-        // issued (auto-login), and the welcome goes out
-        $response->assertCreated();
-        $this->assertNewUserProvisioned($this->company, 'kasun@newjoiner.lk', 'Nimal Perera');
-        $this->assertMembershipActivated($this->company, 'kasun@newjoiner.lk');
-        $this->assertAutoLoggedIn($response, $this->company);
-        $this->assertTeamWelcomeQueued('kasun@newjoiner.lk', $this->company);
-    }
-
-    #[Test]
-    public function when_a_new_user_accepts_then_their_chosen_password_becomes_their_login_credential(): void
-    {
-        // Given — an invitation accepted with a chosen password
-        $token = $this->aPendingInvitation($this->company, $this->admin, 'kasun@newjoiner.lk');
-        $this->acceptInvitation($token, $this->validNewUserBody())->assertCreated();
-        Auth::forgetGuards();
-
-        // When — they log in with that password
-        $response = $this->postJson('/api/v1/auth/login', [
-            'email' => 'kasun@newjoiner.lk',
-            'password' => $this->validNewUserBody()['password'],
-        ]);
-
-        // Then — a fresh session is issued against the accept-time credential
-        $response->assertOk();
-        $this->assertNotSame('', (string) $response->json('data.token'), 'The accept-time password must log in.');
-    }
-
-    #[Test]
     public function when_the_accept_reads_the_invitation_it_will_consume_then_it_locks_it(): void
     {
         // Given — an existing account invited to a company it doesn't belong to
@@ -788,6 +624,87 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertAcceptDecidedUnderInvitationLock($capture, $invitationId);
     }
 
+    // Happy
+    #[Test]
+    public function when_an_authenticated_existing_user_accepts_then_they_join_the_new_company(): void
+    {
+        // Given — an account already on the platform, invited to a company it
+        // doesn't belong to; the invitation email differs only in case (alt-4c)
+        $invitee = User::factory()->withEmail('anushka@member.lk')->create();
+        $token = $this->aPendingInvitation($this->company, $this->admin, 'Anushka@Member.LK');
+        $accountsBefore = User::query()->count();
+
+        // When — they accept while authenticated; no registration details needed
+        $response = $this->acceptInvitation($token, [], $invitee);
+
+        // Then — the membership is activated on the invitation's own UUID with
+        // the invited role, no second account appears, and the welcome goes out
+        $response->assertOk();
+        $response->assertJsonPath('data.user.id', $invitee->getKey());
+        $this->assertMembershipActivated($this->company, 'Anushka@Member.LK');
+        $this->assertSame($accountsBefore, User::query()->count());
+        $this->assertTeamWelcomeQueued('anushka@member.lk', $this->company);
+    }
+
+    #[Test]
+    public function when_an_existing_user_accepts_then_their_membership_is_returned_in_full(): void
+    {
+        // Given — an account already on the platform, invited to a company it
+        // doesn't belong to
+        $invitee = User::factory()->withEmail('anushka@member.lk')->create();
+        $token = $this->aPendingInvitation($this->company, $this->admin, 'anushka@member.lk');
+
+        // When — they accept while authenticated
+        $response = $this->acceptInvitation($token, [], $invitee);
+
+        // Then — the 200 body carries the full roster-shaped membership,
+        // keyed by the (company, invitee) canonical pivot (findById's scope)
+        $this->assertMembershipReturned($response, $invitee, 'employee');
+        $response->assertJsonPath('data.id', CompanyUser::query()
+            ->where('company_id', $this->company->getKey())
+            ->where('user_id', $invitee->getKey())
+            ->sole()
+            ->getKey());
+    }
+
+    #[Test]
+    public function when_a_new_user_accepts_then_their_account_is_created_and_they_are_logged_in(): void
+    {
+        // Given — a pending invitation for a brand-new email
+        $token = $this->aPendingInvitation($this->company, $this->admin, 'kasun@newjoiner.lk');
+
+        // When — the invitee sets their name + password on the accept link
+        $response = $this->acceptInvitation($token, $this->validNewUserBody());
+
+        // Then — the account is provisioned (event-sourced genesis), the
+        // membership activates on the invitation's UUID, a working session is
+        // issued (auto-login), and the welcome goes out
+        $response->assertCreated();
+        $this->assertNewUserProvisioned($this->company, 'kasun@newjoiner.lk', 'Nimal Perera');
+        $this->assertMembershipActivated($this->company, 'kasun@newjoiner.lk');
+        $this->assertAutoLoggedIn($response, $this->company);
+        $this->assertTeamWelcomeQueued('kasun@newjoiner.lk', $this->company);
+    }
+
+    #[Test]
+    public function when_a_new_user_accepts_then_their_chosen_password_becomes_their_login_credential(): void
+    {
+        // Given — an invitation accepted with a chosen password
+        $token = $this->aPendingInvitation($this->company, $this->admin, 'kasun@newjoiner.lk');
+        $this->acceptInvitation($token, $this->validNewUserBody())->assertCreated();
+        Auth::forgetGuards();
+
+        // When — they log in with that password
+        $response = $this->postJson('/api/v1/auth/login', [
+            'email' => 'kasun@newjoiner.lk',
+            'password' => $this->validNewUserBody()['password'],
+        ]);
+
+        // Then — a fresh session is issued against the accept-time credential
+        $response->assertOk();
+        $this->assertNotSame('', (string) $response->json('data.token'), 'The accept-time password must log in.');
+    }
+
     #[Test]
     public function when_an_existing_user_accepts_then_the_audit_trail_records_them_joining(): void
     {
@@ -821,24 +738,110 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertActedBy(AuditAction::InvitationAccepted, User::query()->where('email', 'kasun@newjoiner.lk')->sole(), 'employee');
     }
 
-    #[Test]
-    public function when_a_provisioned_user_stream_is_asked_to_provision_again_then_it_refuses(): void
+    /**
+     * @return array<string, array{0: array<string, string>, 1: string, 2: string}>
+     */
+    public static function invalidNewUserDetailsProvider(): array
     {
-        // Given — a user stream already born from an invitation genesis
-        // (unreachable over HTTP — the interactor mints a fresh uuid per accept —
-        // so the re-fire guard is proven at the aggregate seam, mirroring the
-        // Company::create re-create guard precedent)
-        $createUserFromInvitationCommand = CreateUserFromInvitationCommand::from([
-            'company' => Company::factory()->create(),
-            'email' => 'kasun@newjoiner.lk',
-            'passwordHash' => 'a-bcrypt-hash-stand-in',
-            'name' => 'Nimal Perera',
-        ]);
-        $userId = (string) Str::uuid7();
-        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand)->persist();
+        return [
+            'password missing' => [['name' => 'Nimal Perera'], 'password', 'A password is required to create your account.'],
+            'password empty' => [['name' => 'Nimal Perera', 'password' => ''], 'password', 'A password is required to create your account.'],
+            'password below the 8-char minimum' => [['name' => 'Nimal Perera', 'password' => 'Short7!'], 'password', 'The password field must be at least 8 characters.'],
+            'name missing' => [['password' => 'Str0ng-Pass!'], 'name', 'Your name is required to create your account.'],
+            'name whitespace only' => [['name' => '   ', 'password' => 'Str0ng-Pass!'], 'name', 'Your name is required to create your account.'],
+            'name beyond the 255-char column' => [['name' => str_repeat('a', 256), 'password' => 'Str0ng-Pass!'], 'name', 'The name field must not be greater than 255 characters.'],
+        ];
+    }
 
-        // When / Then — a second genesis on the SAME stream is refused
-        $this->expectException(UserAlreadyRegisteredException::class);
-        UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand);
+    /**
+     * The join landed on a membership removed before the response echoed it:
+     * the invitation is consumed, the trashed pivot on its UUID carries the
+     * joiner under a removal stamp, and exactly one UserJoinedCompany stored
+     * event names it.
+     */
+    protected function assertJoinStoodOnRemovedMembership(Company $company, string $email): void
+    {
+        $invitation = Invitation::query()->where('company_id', $company->getKey())->where('email', $email)->sole();
+        $companyUser = CompanyUser::withTrashed()->whereKey($invitation->getKey())->sole();
+
+        $this->assertNotNull($invitation->accepted_at);
+        $this->assertNotNull($companyUser->deleted_at);
+        $this->assertSame(User::query()->where('email', $email)->sole()->getKey(), $companyUser->user_id);
+        $this->assertSame(1, LesilyStoredEvent::query()
+            ->where('event_class', UserJoinedCompany::class)
+            ->where('event_properties->membershipId', $invitation->getKey())
+            ->count());
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function invitationDeathProvider(): array
+    {
+        return [
+            'consumed by a concurrent accept' => ['consumed'],
+            'revoked while the accept was in flight' => ['revoked'],
+            'expired while the accept was in flight' => ['expired'],
+            'superseded by a resend while the accept was in flight' => ['superseded'],
+        ];
+    }
+
+    /**
+     * Move the invitation past the stale snapshot the way a concurrent writer
+     * would: consume it, revoke it, let it expire, or rotate its token.
+     *
+     * @param  'consumed'|'revoked'|'expired'|'superseded'  $death
+     */
+    protected function applyInvitationDeath(string $death, string $token): void
+    {
+        match ($death) {
+            'consumed' => $this->acceptInvitation($token, [], $this->invitee)->assertOk(),
+            'revoked' => $this->revokeInvitation($this->admin, $this->company,
+                (string) Invitation::query()->where('email', $this->invitee->email)->sole()->getKey())->assertNoContent(),
+            'expired' => $this->travel(8)->days(),
+            'superseded' => $this->resendInvitationAsAdmin(),
+        };
+
+        Auth::forgetGuards();
+    }
+
+    /**
+     * Rotate the invitation's token through the resend endpoint (UC-1-021) —
+     * the live-state mutation that leaves the ROW pending but the presented
+     * plaintext dead.
+     */
+    protected function resendInvitationAsAdmin(): void
+    {
+        Sanctum::actingAs($this->admin);
+        $invitationId = Invitation::query()->where('email', $this->invitee->email)->sole()->getKey();
+        $this->postJson("/api/v1/invitations/{$invitationId}/resend", [], ['X-Company-Context' => $this->company->getKey()])
+            ->assertSuccessful();
+    }
+
+    /**
+     * The accept 200 carries the roster-shaped membership in the {data}
+     * envelope: 200 status, exact 6-key arity, member identity, role,
+     * active status, and the null timestamp pair (no writers this phase).
+     */
+    protected function assertMembershipReturned(TestResponse $response, User $member, string $roleCode): void
+    {
+        $response->assertOk();
+        $response->assertJsonCount(6, 'data');
+        $response->assertJson([
+            'data' => [
+                'user' => [
+                    'id' => $member->getKey(),
+                    'name' => $member->name,
+                    'email' => $member->email,
+                ],
+                'role' => [
+                    'code' => $roleCode,
+                    'name' => $this->seededRole($roleCode)->name,
+                ],
+                'status' => 'active',
+                'invited_at' => null,
+                'last_active_at' => null,
+            ],
+        ]);
     }
 }

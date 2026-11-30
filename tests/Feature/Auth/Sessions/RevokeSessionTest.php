@@ -11,8 +11,7 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class RevokeSessionTest extends AuthTestCase
 {
-    // Sad — the revoke endpoint is guarded: a request with no token is rejected by the
-    // Sanctum guard before any deletion runs (proves auth:sanctum is on the route).
+    // Sad
     #[Test]
     public function when_no_token_is_provided_then_the_request_is_rejected_as_unauthenticated(): void
     {
@@ -25,9 +24,7 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — revoking a token id that is not in the caller's own set is rejected as
-    // not-found. The user-scoped lookup yields nothing, so the manage surface never
-    // reveals whether an id exists outside the caller's own sessions.
+    // The owner-scoped lookup never reveals whether an id exists outside the caller's sessions.
     #[Test]
     public function when_revoking_an_unknown_session_then_it_is_not_found(): void
     {
@@ -42,10 +39,7 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertRefusedWith($response, Response::HTTP_NOT_FOUND, ApiErrorCode::ResourceNotFound);
     }
 
-    // Sad / isolation — a token owned by another user is never revocable through the caller's
-    // manage surface: the user-scoped lookup misses it, so it 404s exactly like an unknown id
-    // and the foreign session is left intact and still authenticating. Account-level tokens
-    // carry no company scope, so "own only" IS the isolation guarantee.
+    // Account tokens carry no company scope, so the owner-only lookup is the whole isolation guarantee.
     #[Test]
     public function when_revoking_a_session_owned_by_another_user_then_it_is_not_found_and_that_session_survives(): void
     {
@@ -62,9 +56,7 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertSessionRefusedAndIntact($response, $foreignNewAccessToken);
     }
 
-    // Sad — a malformed token id (digits with trailing non-digits) must not coerce onto a real
-    // id and delete the wrong session. The route's numeric constraint 404s it before the query,
-    // so DELETE /sessions/{n}abc can never reach (and MySQL-coerce onto) the caller's token {n}.
+    // The numeric route constraint stops MySQL coercing '{n}abc' onto the caller's real token {n}.
     #[Test]
     public function when_revoking_a_malformed_token_id_then_it_is_not_found_and_no_session_is_deleted(): void
     {
@@ -79,10 +71,8 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertSessionRefusedAndIntact($response, $newAccessToken);
     }
 
-    // Edge — an expired (but unpruned) session is still the user's own row, so revoke deletes it
-    // (204) with no expiry filter: revoke = "delete my row", deliberately distinct from the
-    // session LIST, which hides expired sessions. Harmless dead-row cleanup — the token already
-    // cannot authenticate. (Decision: session 098 — "fix footgun, pin expired=204".)
+    // Edge
+    // Revoke deletes the caller's row with no expiry filter, unlike the session list, which hides expired ones.
     #[Test]
     public function when_revoking_an_expired_session_then_it_is_removed(): void
     {
@@ -98,9 +88,7 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertSessionRevoked($response, $expiredNewAccessToken);
     }
 
-    // Happy boundary — a user may revoke the very session they are authenticating with: the
-    // token is hard-deleted (204) and immediately stops authenticating, so the manage surface
-    // doubles as "log out this device" (api-1-users row 12).
+    // Revoking the current session doubles as logging out this device.
     #[Test]
     public function when_revoking_the_users_current_session_then_it_is_removed_and_that_session_stops_authenticating(): void
     {
@@ -115,8 +103,7 @@ class RevokeSessionTest extends AuthTestCase
         $this->assertSessionRevoked($response, $newAccessToken);
     }
 
-    // Happy — revoking one of the user's other devices removes only that session; the device
-    // they are currently using keeps working. This is the core "log out my other phone" flow.
+    // Happy
     #[Test]
     public function when_revoking_one_of_the_users_own_sessions_then_it_is_removed_and_the_others_remain_active(): void
     {

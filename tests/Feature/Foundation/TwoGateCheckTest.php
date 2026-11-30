@@ -27,6 +27,7 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     #[DataProvider('provideUnderTieredFeatures')]
     public function when_a_feature_is_outside_the_companys_plan_then_the_minimum_upgrade_tier_is_returned(
@@ -42,18 +43,6 @@ class TwoGateCheckTest extends FoundationTestCase
 
         // Then
         $this->assertFeatureUpgradePromptReturned($response, $expectedTier);
-    }
-
-    /**
-     * @return array<string, array{string, BillingPlan, string}>
-     */
-    public static function provideUnderTieredFeatures(): array
-    {
-        return [
-            'free company, starter-tier feature' => ['two-gate/starter-feature', BillingPlan::Free, 'Starter'],
-            'free company, pro-tier feature' => ['two-gate/pro-feature', BillingPlan::Free, 'Pro'],
-            'starter company, pro-tier feature' => ['two-gate/pro-feature', BillingPlan::Starter, 'Pro'],
-        ];
     }
 
     #[Test]
@@ -130,31 +119,6 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->assertFailsClosed($response);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideFeaturesNoPlanGrants(): array
-    {
-        return [
-            'add-on-only, not bought' => ['two-gate/templates'],
-            'deprecated' => ['two-gate/deprecated'],
-        ];
-    }
-
-    #[Test]
-    public function when_a_plan_less_company_has_an_addon_granting_a_feature_then_access_is_allowed(): void
-    {
-        // Given (Contoso with no plan in force — its trial expired — holding the Template Engine add-on)
-        $this->company->update(['status' => CompanyStatus::TrialExpired, 'current_billing_plan' => null]);
-        $this->company->addons()->create(['addon' => Addon::TemplateEngine]);
-
-        // When it attempts the add-on-granted feature
-        $response = $this->attemptGatedAction('two-gate/templates', $this->member, $this->company);
-
-        // Then access is allowed — the absent plan must not short-circuit the add-on path
-        $this->assertGatedActionProceeded($response);
-    }
-
     #[Test]
     public function when_a_member_of_a_free_and_a_pro_company_acts_in_the_free_one_then_the_upgrade_prompt_is_returned(): void
     {
@@ -167,6 +131,21 @@ class TwoGateCheckTest extends FoundationTestCase
 
         // Then that company's plan decides, not the user's other membership
         $this->assertFeatureUpgradePromptReturned($response, 'Pro');
+    }
+
+    // Edge
+    #[Test]
+    public function when_a_plan_less_company_has_an_addon_granting_a_feature_then_access_is_allowed(): void
+    {
+        // Given (Contoso with no plan in force — its trial expired — holding the Template Engine add-on)
+        $this->company->update(['status' => CompanyStatus::TrialExpired, 'current_billing_plan' => null]);
+        $this->company->addons()->create(['addon' => Addon::TemplateEngine]);
+
+        // When it attempts the add-on-granted feature
+        $response = $this->attemptGatedAction('two-gate/templates', $this->member, $this->company);
+
+        // Then access is allowed — the absent plan must not short-circuit the add-on path
+        $this->assertGatedActionProceeded($response);
     }
 
     #[Test]
@@ -184,34 +163,6 @@ class TwoGateCheckTest extends FoundationTestCase
     }
 
     #[Test]
-    #[DataProvider('provideGrantedFeatures')]
-    public function when_a_companys_plan_grants_a_feature_then_access_proceeds(string $route, BillingPlan $billingPlan): void
-    {
-        // Given Contoso on the row's plan (each tier grants its own features and inherits every lower tier's)
-        $this->putOnPlan($this->company, $billingPlan);
-
-        // When
-        $response = $this->attemptGatedAction($route, $this->member, $this->company);
-
-        // Then
-        $this->assertGatedActionProceeded($response);
-    }
-
-    /**
-     * @return array<string, array{string, BillingPlan}>
-     */
-    public static function provideGrantedFeatures(): array
-    {
-        return [
-            'starter grants its own feature' => ['two-gate/starter-feature', BillingPlan::Starter],
-            'pro inherits the starter feature' => ['two-gate/starter-feature', BillingPlan::Pro],
-            'pro grants its own feature' => ['two-gate/pro-feature', BillingPlan::Pro],
-            'enterprise inherits the starter feature' => ['two-gate/starter-feature', BillingPlan::Enterprise],
-            'enterprise inherits the pro feature' => ['two-gate/pro-feature', BillingPlan::Enterprise],
-        ];
-    }
-
-    #[Test]
     #[DataProvider('provideTrialGrantedFeatures')]
     public function when_a_company_is_on_trial_then_every_plan_feature_is_granted(string $route): void
     {
@@ -225,17 +176,6 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->assertGatedActionProceeded($response);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideTrialGrantedFeatures(): array
-    {
-        return [
-            'the starter-tier feature' => ['two-gate/starter-feature'],
-            'the pro-tier feature' => ['two-gate/pro-feature'],
-        ];
-    }
-
     #[Test]
     public function when_an_addon_grants_a_feature_the_plan_excludes_then_access_is_allowed(): void
     {
@@ -245,6 +185,21 @@ class TwoGateCheckTest extends FoundationTestCase
 
         // When
         $response = $this->attemptGatedAction('two-gate/templates', $this->member, $this->company);
+
+        // Then
+        $this->assertGatedActionProceeded($response);
+    }
+
+    // Happy
+    #[Test]
+    #[DataProvider('provideGrantedFeatures')]
+    public function when_a_companys_plan_grants_a_feature_then_access_proceeds(string $route, BillingPlan $billingPlan): void
+    {
+        // Given Contoso on the row's plan (each tier grants its own features and inherits every lower tier's)
+        $this->putOnPlan($this->company, $billingPlan);
+
+        // When
+        $response = $this->attemptGatedAction($route, $this->member, $this->company);
 
         // Then
         $this->assertGatedActionProceeded($response);
@@ -266,6 +221,18 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->assertGatedActionProceeded($response);
     }
 
+    /**
+     * @return array<string, array{string, BillingPlan, string}>
+     */
+    public static function provideUnderTieredFeatures(): array
+    {
+        return [
+            'free company, starter-tier feature' => ['two-gate/starter-feature', BillingPlan::Free, 'Starter'],
+            'free company, pro-tier feature' => ['two-gate/pro-feature', BillingPlan::Free, 'Pro'],
+            'starter company, pro-tier feature' => ['two-gate/pro-feature', BillingPlan::Starter, 'Pro'],
+        ];
+    }
+
     protected function assertFeatureUpgradePromptReturned(TestResponse $response, string $tier): void
     {
         $response->assertForbidden();
@@ -281,10 +248,15 @@ class TwoGateCheckTest extends FoundationTestCase
         $response->assertJsonMissingPath('upgrade_to');
     }
 
-    protected function assertGatedActionProceeded(TestResponse $response): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideFeaturesNoPlanGrants(): array
     {
-        $response->assertOk();
-        $response->assertJsonPath('ok', true);
+        return [
+            'add-on-only, not bought' => ['two-gate/templates'],
+            'deprecated' => ['two-gate/deprecated'],
+        ];
     }
 
     /**
@@ -299,5 +271,36 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->attachMember($proCompany, $user, $role);
 
         return [$this->company, $proCompany];
+    }
+
+    protected function assertGatedActionProceeded(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('ok', true);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideTrialGrantedFeatures(): array
+    {
+        return [
+            'the starter-tier feature' => ['two-gate/starter-feature'],
+            'the pro-tier feature' => ['two-gate/pro-feature'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, BillingPlan}>
+     */
+    public static function provideGrantedFeatures(): array
+    {
+        return [
+            'starter grants its own feature' => ['two-gate/starter-feature', BillingPlan::Starter],
+            'pro inherits the starter feature' => ['two-gate/starter-feature', BillingPlan::Pro],
+            'pro grants its own feature' => ['two-gate/pro-feature', BillingPlan::Pro],
+            'enterprise inherits the starter feature' => ['two-gate/starter-feature', BillingPlan::Enterprise],
+            'enterprise inherits the pro feature' => ['two-gate/pro-feature', BillingPlan::Enterprise],
+        ];
     }
 }

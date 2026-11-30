@@ -9,6 +9,7 @@ use App\Foundation\AccessLog\Enums\AccessEvent;
 
 class RecordSessionEndingsTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_an_unknown_session_is_revoked_then_no_revocation_is_logged(): void
     {
@@ -38,6 +39,7 @@ class RecordSessionEndingsTest extends AuthTestCase
         $this->assertNoAccessLogged(AccessEvent::OtherSessionsRevoked);
     }
 
+    // Edge
     #[Test]
     public function when_a_member_of_two_companies_logs_out_then_each_company_logs_it(): void
     {
@@ -54,6 +56,7 @@ class RecordSessionEndingsTest extends AuthTestCase
         $this->assertAccessLoggedInEachCompany(AccessEvent::LoggedOut, $user, [$this->ownedCompany, $this->employingCompany]);
     }
 
+    // Happy
     #[Test]
     public function when_the_user_logs_out_then_the_logout_is_logged(): void
     {

@@ -15,6 +15,7 @@ use App\Foundation\Auth\Totp\LoginChallengeStore;
  */
 class LoginChallengeStoreTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_a_cached_challenge_payload_is_incomplete_then_it_does_not_resolve(): void
     {
@@ -40,19 +41,6 @@ class LoginChallengeStoreTest extends AuthTestCase
 
         // Then it no longer resolves
         $this->assertNull($this->store()->find($challengeId), 'An expired challenge must not resolve.');
-    }
-
-    #[Test]
-    public function when_a_failure_is_recorded_for_an_unknown_challenge_then_it_is_a_no_op(): void
-    {
-        // Given an id with no live challenge
-        $unknownId = (string) Str::uuid();
-
-        // When a failure is recorded against it
-        $this->store()->recordFailure($unknownId);
-
-        // Then nothing errors and nothing resolves
-        $this->assertNull($this->store()->find($unknownId), 'Recording a failure on an unknown challenge must be a safe no-op.');
     }
 
     #[Test]
@@ -85,21 +73,18 @@ class LoginChallengeStoreTest extends AuthTestCase
         $this->assertNull($this->store()->find($challengeId), 'A failure must not extend the challenge lifetime.');
     }
 
+    // Edge
     #[Test]
-    public function when_a_failure_is_recorded_then_the_remaining_attempts_decrement(): void
+    public function when_a_failure_is_recorded_for_an_unknown_challenge_then_it_is_a_no_op(): void
     {
-        // Given a fresh challenge with the full attempt allowance
-        $challengeId = $this->store()->create((string) Str::uuid());
+        // Given an id with no live challenge
+        $unknownId = (string) Str::uuid();
 
-        // When one verify attempt fails
-        $this->store()->recordFailure($challengeId);
+        // When a failure is recorded against it
+        $this->store()->recordFailure($unknownId);
 
-        // Then the challenge still resolves with one fewer attempt
-        $this->assertSame(
-            LoginChallengeStore::MAX_ATTEMPTS - 1,
-            $this->store()->find($challengeId)?->attemptsRemaining,
-            'A recorded failure must decrement the remaining attempts.',
-        );
+        // Then nothing errors and nothing resolves
+        $this->assertNull($this->store()->find($unknownId), 'Recording a failure on an unknown challenge must be a safe no-op.');
     }
 
     #[Test]
@@ -144,6 +129,24 @@ class LoginChallengeStoreTest extends AuthTestCase
         $this->assertNotNull($twoFactorChallenge);
         $this->assertSame('a-google-subject', $twoFactorChallenge->pendingGoogleSubjectId);
         $this->assertSame(LoginChallengeStore::MAX_ATTEMPTS - 1, $twoFactorChallenge->attemptsRemaining);
+    }
+
+    // Happy
+    #[Test]
+    public function when_a_failure_is_recorded_then_the_remaining_attempts_decrement(): void
+    {
+        // Given a fresh challenge with the full attempt allowance
+        $challengeId = $this->store()->create((string) Str::uuid());
+
+        // When one verify attempt fails
+        $this->store()->recordFailure($challengeId);
+
+        // Then the challenge still resolves with one fewer attempt
+        $this->assertSame(
+            LoginChallengeStore::MAX_ATTEMPTS - 1,
+            $this->store()->find($challengeId)?->attemptsRemaining,
+            'A recorded failure must decrement the remaining attempts.',
+        );
     }
 
     #[Test]

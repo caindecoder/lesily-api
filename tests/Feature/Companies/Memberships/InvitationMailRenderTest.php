@@ -22,6 +22,7 @@ use App\Companies\Memberships\Mail\InvitationMail;
  */
 class InvitationMailRenderTest extends MembershipsTestCase
 {
+    // Sad
     #[Test]
     public function when_the_invite_email_delivery_fails_then_the_failure_is_logged_without_alerting_the_inviter(): void
     {
@@ -39,6 +40,7 @@ class InvitationMailRenderTest extends MembershipsTestCase
         $this->assertSame([1, 5, 15], $invitationMail->backoff);
     }
 
+    // Happy
     #[Test]
     public function when_built_then_it_renders_from_the_markdown_template(): void
     {
@@ -90,6 +92,16 @@ class InvitationMailRenderTest extends MembershipsTestCase
         $this->assertRepliesRouteToPlatformSender($envelope);
     }
 
+    protected function anInvitationMail(): InvitationMail
+    {
+        return new InvitationMail(
+            companyName: 'Contoso',
+            email: 'invitee@contoso.lk',
+            plaintextToken: Str::random(40),
+            expiresAt: CarbonImmutable::now()->addDays(7),
+        );
+    }
+
     /**
      * The accept link points at the web app's invitation page and carries the
      * single-use plaintext token into the rendered body.
@@ -109,15 +121,5 @@ class InvitationMailRenderTest extends MembershipsTestCase
         $this->assertCount(1, $envelope->replyTo);
         $this->assertInstanceOf(Address::class, $envelope->replyTo[0]);
         $this->assertSame(config('mail.from.address'), $envelope->replyTo[0]->address);
-    }
-
-    protected function anInvitationMail(): InvitationMail
-    {
-        return new InvitationMail(
-            companyName: 'Contoso',
-            email: 'invitee@contoso.lk',
-            plaintextToken: Str::random(40),
-            expiresAt: CarbonImmutable::now()->addDays(7),
-        );
     }
 }

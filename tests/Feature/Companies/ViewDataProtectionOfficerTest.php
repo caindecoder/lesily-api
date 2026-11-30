@@ -29,6 +29,7 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_dpo_request_is_rejected(): void
     {
@@ -84,20 +85,6 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertRoleInsufficient($response, 'companies.update');
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideRolesWithoutThePermission(): array
-    {
-        return [
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-        ];
-    }
-
     #[Test]
     public function when_no_dpo_is_recorded_then_it_is_not_found(): void
     {
@@ -110,6 +97,7 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertResourceNotFound($response);
     }
 
+    // Edge
     #[Test]
     public function when_the_owner_of_two_companies_views_one_then_only_that_companys_dpo_is_returned(): void
     {
@@ -127,6 +115,7 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         $response->assertExactJson(['data' => self::DPO]);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRolesWithThePermission')]
     public function when_a_role_with_the_permission_views_the_dpo_then_it_is_returned(string $roleCode): void
@@ -141,6 +130,20 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         // Then it is returned
         $response->assertOk();
         $response->assertExactJson(['data' => self::DPO]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideRolesWithoutThePermission(): array
+    {
+        return [
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+        ];
     }
 
     /**

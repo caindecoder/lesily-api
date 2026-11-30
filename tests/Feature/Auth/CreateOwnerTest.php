@@ -38,8 +38,7 @@ class CreateOwnerTest extends AuthTestCase
         $this->companyId = (string) Str::uuid();
     }
 
-    // Sad — an owner can only sign up once: replaying the genesis on an existing
-    // user is rejected, and the rejection must leave the original genesis untouched.
+    // Sad
     #[Test]
     public function when_a_user_genesis_is_replayed_then_the_second_sign_up_is_rejected(): void
     {
@@ -58,10 +57,7 @@ class CreateOwnerTest extends AuthTestCase
         }
     }
 
-    // Happy — genesis: signing up as owner stores the identity event scoped to
-    // the company, carrying the hashed password (never plaintext), and projects
-    // the users row honouring the model contract (ERD-1-01) — one behavioral
-    // walk, write side and read side together (conv-plan sec 2.14 Rule A).
+    // Happy
     #[Test]
     public function when_an_owner_signs_up_then_the_genesis_is_stored_and_projected_honouring_the_user_model_contract(): void
     {
@@ -86,6 +82,11 @@ class CreateOwnerTest extends AuthTestCase
 
         $this->assertOwnerIdentityProjected($owner, $registerOwnerCommand);
         $this->assertOwnerProjectedHonouringModelContract($owner);
+    }
+
+    protected function buildRegisterOwnerCommand(): RegisterOwnerCommand
+    {
+        return RegisterOwnerCommand::validateAndCreate($this->validRegistrationPayload());
     }
 
     protected function assertGenesisEventRecordsTheOwner(EloquentStoredEvent $eloquentStoredEvent, RegisterOwnerCommand $registerOwnerCommand): void
@@ -115,12 +116,8 @@ class CreateOwnerTest extends AuthTestCase
         $this->assertSame($this->userId, $owner->getKey());
         $this->assertTrue(Str::isUuid($owner->getKey()), 'users.id must be a char(36) UUID (ERD-1-01, R-042)');
         // Unverified until the signed link is clicked (UC-1-001 alt-6a); the
-        // email_verified_at Carbon-cast pin lives at EmailVerificationTest:80.
+        // email_verified_at Carbon-cast pin lives in EmailVerificationTest's
+        // when_the_owner_follows_a_valid_verification_link_then_their_email_is_verified.
         $this->assertNull($owner->email_verified_at);
-    }
-
-    protected function buildRegisterOwnerCommand(): RegisterOwnerCommand
-    {
-        return RegisterOwnerCommand::validateAndCreate($this->validRegistrationPayload());
     }
 }

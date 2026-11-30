@@ -25,6 +25,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
     }
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_detail_request_is_rejected_as_unauthenticated(): void
     {
@@ -85,6 +86,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->assertNoAdminReadRecorded();
     }
 
+    // Edge
     #[Test]
     #[DataProvider('provideDaysAroundTheDeadline')]
     public function when_the_deadline_is_near_then_days_remaining_counts_calendar_days(string $viewedAt, int $daysRemaining): void
@@ -123,47 +125,6 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'sla_breached', 'at' => '2026-10-31T09:00:00.000000Z'],
             ['event' => 'fulfilled', 'at' => '2026-11-02T09:00:00.000000Z'],
         ]);
-    }
-
-    #[Test]
-    public function when_the_admin_opens_a_fulfilled_request_then_its_timeline_shows_the_download_expiry(): void
-    {
-        // Given a request made on 1 Oct, fulfilled on 8 Oct, its download expired on 15 Oct
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
-        $this->travelTo('2026-10-08 09:00:00');
-        $this->runTheExportFor($dsarRequest);
-        $this->expireTheDownloadAt($dsarRequest, '2026-10-15 09:00:00');
-
-        // When the admin opens it on 15 Oct
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
-
-        // Then the whole admin view is shown, the read is recorded and the request is unchanged
-        $response->assertOk();
-        $response->assertExactJson(['data' => [
-            'id' => $dsarRequest->getKey(),
-            'status' => 'fulfilled',
-            'request_type' => 'access',
-            'subject' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
-            'requested_by' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
-            'requested_at' => '2026-10-01T09:00:00.000000Z',
-            'sla_deadline' => '2026-10-31T09:00:00.000000Z',
-            'completed_at' => '2026-10-08T09:00:00.000000Z',
-            'download_available' => false,
-            'download_expires_at' => '2026-10-15T09:00:00.000000Z',
-            'cancelled_at' => null,
-            'rejection_reason' => null,
-            'company' => ['id' => $this->company->getKey(), 'name' => $this->company->name],
-            'days_remaining' => 16,
-            'sla_breached_at' => null,
-            'download_expired_at' => '2026-10-15T09:00:00.000000Z',
-            'timeline' => [
-                ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-                ['event' => 'fulfilled', 'at' => '2026-10-08T09:00:00.000000Z'],
-                ['event' => 'download_expired', 'at' => '2026-10-15T09:00:00.000000Z'],
-            ],
-        ]]);
-        $this->assertAdminReadAudited($dsarRequest, $response);
-        $this->assertStreamUnchanged($dsarRequest, 3);
     }
 
     #[Test]
@@ -231,17 +192,46 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->assertAdminReadAudited($dsarRequest, $response);
     }
 
-    /**
-     * @return array<string, array{string, int}>
-     */
-    public static function provideDaysAroundTheDeadline(): array
+    // Happy
+    #[Test]
+    public function when_the_admin_opens_a_fulfilled_request_then_its_timeline_shows_the_download_expiry(): void
     {
-        return [
-            'the evening before' => ['2026-10-30 23:59:59', 1],
-            'the deadline day begins' => ['2026-10-31 00:00:00', 0],
-            'the deadline day ends' => ['2026-10-31 23:59:59', 0],
-            'the day after' => ['2026-11-01 00:00:00', -1],
-        ];
+        // Given a request made on 1 Oct, fulfilled on 8 Oct, its download expired on 15 Oct
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
+        $this->travelTo('2026-10-08 09:00:00');
+        $this->runTheExportFor($dsarRequest);
+        $this->expireTheDownloadAt($dsarRequest, '2026-10-15 09:00:00');
+
+        // When the admin opens it on 15 Oct
+        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+
+        // Then the whole admin view is shown, the read is recorded and the request is unchanged
+        $response->assertOk();
+        $response->assertExactJson(['data' => [
+            'id' => $dsarRequest->getKey(),
+            'status' => 'fulfilled',
+            'request_type' => 'access',
+            'subject' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
+            'requested_by' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
+            'requested_at' => '2026-10-01T09:00:00.000000Z',
+            'sla_deadline' => '2026-10-31T09:00:00.000000Z',
+            'completed_at' => '2026-10-08T09:00:00.000000Z',
+            'download_available' => false,
+            'download_expires_at' => '2026-10-15T09:00:00.000000Z',
+            'cancelled_at' => null,
+            'rejection_reason' => null,
+            'company' => ['id' => $this->company->getKey(), 'name' => $this->company->name],
+            'days_remaining' => 16,
+            'sla_breached_at' => null,
+            'download_expired_at' => '2026-10-15T09:00:00.000000Z',
+            'timeline' => [
+                ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
+                ['event' => 'fulfilled', 'at' => '2026-10-08T09:00:00.000000Z'],
+                ['event' => 'download_expired', 'at' => '2026-10-15T09:00:00.000000Z'],
+            ],
+        ]]);
+        $this->assertAdminReadAudited($dsarRequest, $response);
+        $this->assertStreamUnchanged($dsarRequest, 3);
     }
 
     /**
@@ -255,6 +245,28 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         }
 
         return $this->getJson("/api/v1/admin/dsar-requests/{$requestId}");
+    }
+
+    /**
+     * No platform-admin read was recorded — the fixtures' own outcome rows
+     * (fulfilled, rejected) are not reads.
+     */
+    protected function assertNoAdminReadRecorded(): void
+    {
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_admin_viewed']);
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function provideDaysAroundTheDeadline(): array
+    {
+        return [
+            'the evening before' => ['2026-10-30 23:59:59', 1],
+            'the deadline day begins' => ['2026-10-31 00:00:00', 0],
+            'the deadline day ends' => ['2026-10-31 23:59:59', 0],
+            'the day after' => ['2026-11-01 00:00:00', -1],
+        ];
     }
 
     /**
@@ -282,15 +294,6 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         }
 
         $this->assertSame($timeline, $response->json('data.timeline'));
-    }
-
-    /**
-     * $dsarRequest's download expires at $expiredAt, recorded by the aggregate itself.
-     */
-    protected function expireTheDownloadAt(DsarRequestRecord $dsarRequest, string $expiredAt): void
-    {
-        $this->travelTo($expiredAt);
-        DsarRequest::retrieve($dsarRequest->getKey())->expireDownload(CarbonImmutable::now())->persist();
     }
 
     /**
@@ -324,19 +327,19 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
     }
 
     /**
+     * $dsarRequest's download expires at $expiredAt, recorded by the aggregate itself.
+     */
+    protected function expireTheDownloadAt(DsarRequestRecord $dsarRequest, string $expiredAt): void
+    {
+        $this->travelTo($expiredAt);
+        DsarRequest::retrieve($dsarRequest->getKey())->expireDownload(CarbonImmutable::now())->persist();
+    }
+
+    /**
      * Viewing recorded nothing on $dsarRequest's stream — it still holds $events.
      */
     protected function assertStreamUnchanged(DsarRequestRecord $dsarRequest, int $events): void
     {
         $this->assertSame($events, LesilyStoredEvent::query()->where('aggregate_uuid', $dsarRequest->getKey())->count());
-    }
-
-    /**
-     * No platform-admin read was recorded — the fixtures' own outcome rows
-     * (fulfilled, rejected) are not reads.
-     */
-    protected function assertNoAdminReadRecorded(): void
-    {
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_admin_viewed']);
     }
 }

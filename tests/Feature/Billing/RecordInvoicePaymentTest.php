@@ -33,6 +33,7 @@ class RecordInvoicePaymentTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test, DataProvider('provideNonPayableStates')]
     public function when_payment_is_recorded_on_a_paid_or_terminal_invoice_then_the_payment_is_rejected(
         string $state,
@@ -104,6 +105,7 @@ class RecordInvoicePaymentTest extends BillingTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_a_replayed_payment_webhook_event_is_recorded_again_then_no_duplicate_event_is_stored(): void
     {
@@ -127,35 +129,6 @@ class RecordInvoicePaymentTest extends BillingTestCase
         // Then no duplicate event is stored and the projected row is untouched
         $this->assertNoNewInvoiceEvents($invoice->getKey(), 2);
         $this->assertSame($rowBeforeReplay, $invoice->fresh()?->getAttributes());
-    }
-
-    #[Test]
-    public function when_a_pending_invoice_payment_succeeds_then_the_invoice_is_paid(): void
-    {
-        // Given a pending invoice
-        $subscription = $this->subscriptionOf($this->company);
-        $invoice = $this->anIssuedInvoiceFor($this->company, $subscription);
-
-        // When a verified payment webhook is recorded against it
-        Invoice::retrieve($invoice->getKey())
-            ->recordPaymentSucceeded($this->recordPaymentSucceededCommand($invoice, [
-                'payHereEventId' => 'evt_t2_success',
-                'payHereTransactionId' => 'txn_t2_success',
-            ]))
-            ->persist();
-
-        // Then the paid event is stored and the projected row reflects the payment
-        $this->assertInvoiceEventRecorded(InvoicePaid::class, $invoice->getKey(), [
-            'amountCents' => 60000,
-            'payHereEventId' => 'evt_t2_success',
-            'payHereTransactionId' => 'txn_t2_success',
-            'source' => 'first-attempt',
-        ]);
-        $this->assertInvoiceRowState($invoice->getKey(), [
-            'status' => 'paid',
-            'payhere_transaction_id' => 'txn_t2_success',
-        ]);
-        $this->assertNotNull($invoice->fresh()?->paid_at);
     }
 
     #[Test]
@@ -183,6 +156,36 @@ class RecordInvoicePaymentTest extends BillingTestCase
             'payhere_transaction_id' => 'txn_t4_recovery',
             'failure_count' => 1,
         ]);
+    }
+
+    // Happy
+    #[Test]
+    public function when_a_pending_invoice_payment_succeeds_then_the_invoice_is_paid(): void
+    {
+        // Given a pending invoice
+        $subscription = $this->subscriptionOf($this->company);
+        $invoice = $this->anIssuedInvoiceFor($this->company, $subscription);
+
+        // When a verified payment webhook is recorded against it
+        Invoice::retrieve($invoice->getKey())
+            ->recordPaymentSucceeded($this->recordPaymentSucceededCommand($invoice, [
+                'payHereEventId' => 'evt_t2_success',
+                'payHereTransactionId' => 'txn_t2_success',
+            ]))
+            ->persist();
+
+        // Then the paid event is stored and the projected row reflects the payment
+        $this->assertInvoiceEventRecorded(InvoicePaid::class, $invoice->getKey(), [
+            'amountCents' => 60000,
+            'payHereEventId' => 'evt_t2_success',
+            'payHereTransactionId' => 'txn_t2_success',
+            'source' => 'first-attempt',
+        ]);
+        $this->assertInvoiceRowState($invoice->getKey(), [
+            'status' => 'paid',
+            'payhere_transaction_id' => 'txn_t2_success',
+        ]);
+        $this->assertNotNull($invoice->fresh()?->paid_at);
     }
 
     /**

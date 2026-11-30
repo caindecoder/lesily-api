@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class HealthCheckTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideSingleSubsystemDown')]
     public function when_one_subsystem_is_unavailable_then_response_marks_only_that_subsystem_down(string $subsystem): void
@@ -51,6 +52,7 @@ class HealthCheckTest extends FoundationTestCase
         $this->assertSubsystemsUp($response, ['app', 'queue']);
     }
 
+    // Edge
     #[Test]
     public function when_request_is_unauthenticated_then_response_is_processed_normally(): void
     {
@@ -64,6 +66,7 @@ class HealthCheckTest extends FoundationTestCase
         $this->assertResponseIsHealthy($response);
     }
 
+    // Happy
     #[Test]
     public function when_all_subsystems_are_healthy_then_response_marks_everything_up(): void
     {
@@ -98,6 +101,24 @@ class HealthCheckTest extends FoundationTestCase
         };
     }
 
+    protected function mockDatabaseDown(): void
+    {
+        DB::shouldReceive('connection->getPdo')
+            ->andThrow(new Exception('database connection refused'));
+    }
+
+    protected function mockRedisDown(): void
+    {
+        Redis::shouldReceive('connection->ping')
+            ->andThrow(new Exception('redis connection refused'));
+    }
+
+    protected function mockQueueDown(): void
+    {
+        Queue::shouldReceive('size')
+            ->andThrow(new Exception('queue unreachable'));
+    }
+
     protected function mockSubsystemsHealthy(array $names): void
     {
         foreach ($names as $name) {
@@ -110,27 +131,10 @@ class HealthCheckTest extends FoundationTestCase
         }
     }
 
-    protected function mockAllSubsystemsHealthy(): void
-    {
-        $this->mockSubsystemsHealthy(['database', 'redis', 'queue']);
-    }
-
-    protected function mockDatabaseDown(): void
-    {
-        DB::shouldReceive('connection->getPdo')
-            ->andThrow(new Exception('database connection refused'));
-    }
-
     protected function mockDatabaseUp(): void
     {
         DB::shouldReceive('connection->getPdo')
             ->andReturn(Mockery::mock());
-    }
-
-    protected function mockRedisDown(): void
-    {
-        Redis::shouldReceive('connection->ping')
-            ->andThrow(new Exception('redis connection refused'));
     }
 
     protected function mockRedisUp(): void
@@ -139,21 +143,9 @@ class HealthCheckTest extends FoundationTestCase
             ->andReturn(true);
     }
 
-    protected function mockQueueDown(): void
-    {
-        Queue::shouldReceive('size')
-            ->andThrow(new Exception('queue unreachable'));
-    }
-
     protected function mockQueueUp(): void
     {
         Queue::shouldReceive('size')->andReturn(0);
-    }
-
-    protected function assertResponseIsHealthy(TestResponse $response): void
-    {
-        $response->assertOk();
-        $response->assertJsonPath('status', 'healthy');
     }
 
     protected function assertResponseIsUnhealthy(TestResponse $response): void
@@ -187,6 +179,17 @@ class HealthCheckTest extends FoundationTestCase
         foreach ($names as $name) {
             $response->assertJsonPath("subsystems.{$name}", 'up');
         }
+    }
+
+    protected function mockAllSubsystemsHealthy(): void
+    {
+        $this->mockSubsystemsHealthy(['database', 'redis', 'queue']);
+    }
+
+    protected function assertResponseIsHealthy(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('status', 'healthy');
     }
 
     protected function assertAllSubsystemsUp(TestResponse $response): void

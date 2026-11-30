@@ -35,10 +35,8 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         config(['app.debug' => false]);
     }
 
-    // Sad — the admin endpoint never acknowledges its existence to tenant-side
-    // callers: every seeded tenant role probing EVEN ITS OWN company's invoice
-    // via the /admin/ path gets the byte-identical generic 404, and the read
-    // is never recorded (UC-1-122 2a + Gherkin sc.4/sc.5).
+    // Sad
+    // Even the member's own company invoice stays hidden on the admin path
     #[Test]
     #[DataProvider('provideTenantRoles')]
     public function when_a_tenant_role_calls_the_admin_invoice_endpoint_then_an_indistinguishable_not_found_is_returned(string $roleCode): void
@@ -57,9 +55,6 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    // Sad — no Sanctum token: rejected upstream by auth:sanctum as 401
-    // UNAUTHENTICATED; UC-1-122's main flow is never entered and no read is
-    // recorded (Gherkin sc.6, error-flow 2b).
     #[Test]
     public function when_no_token_is_presented_then_the_request_is_rejected_as_unauthenticated(): void
     {
@@ -75,10 +70,7 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    // Sad — an allowlisted platform admin asks for an id that exists nowhere: the
-    // generic 404, and NO audit row beyond the ready-made company's — the read did not happen (Gherkin sc.7,
-    // error-flow 3a; the insert-throws-AFTER-find ordering gets its revert-
-    // check at the audit lap).
+    // The audit row is written only after the invoice is found, so a miss records nothing
     #[Test]
     public function when_the_invoice_id_is_unknown_then_not_found_is_returned_and_no_read_is_recorded(): void
     {
@@ -93,10 +85,8 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    // Edge — cross-tenant is the point: an allowlisted platform admin who is ALSO a
-    // member of some tenant reads ANOTHER company's invoice; no auth.company
-    // in the chain, no company scope on the lookup (UC-1-122 Tenant Isolation
-    // — "intentionally cross-tenant").
+    // Edge
+    // The admin read is cross-tenant by design: no company scope on the lookup
     #[Test]
     public function when_the_admin_also_belongs_to_a_tenant_then_another_companys_invoice_is_still_readable(): void
     {
@@ -114,9 +104,7 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $response->assertJsonPath('data.id', $invoice->getKey());
     }
 
-    // Edge — the platform admin's read is status-agnostic (UC-1-122 precondition: "any
-    // company, any status"): non-paid invoices the tenant receipt endpoint
-    // would 409 stay fully readable on the admin surface.
+    // Non-paid invoices that the tenant receipt endpoint refuses stay readable here
     #[Test]
     #[DataProvider('provideNonPaidStates')]
     public function when_the_invoice_is_not_paid_then_the_admin_can_still_review_it(string $state, string $expectedStatus): void
@@ -135,40 +123,7 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertStateFieldsRendered($response, $state);
     }
 
-    /**
-     * The state-conditional admin-view fields actually carry the state's
-     * values on the wire (agent-triage TA-1 — executed-but-unasserted
-     * renderings are Infection-invisible: property reads mint no mutants).
-     */
-    protected function assertStateFieldsRendered(TestResponse $response, string $state): void
-    {
-        match ($state) {
-            'voided' => $this->assertVoidFieldsRendered($response),
-            'failed' => $this->assertFailureFieldsRendered($response),
-            'disputed' => $response->assertJsonPath('data.has_dispute', true),
-            default => throw new InvalidArgumentException("Unknown state [{$state}]."),
-        };
-    }
-
-    protected function assertVoidFieldsRendered(TestResponse $response): void
-    {
-        $response->assertJsonPath('data.void_reason', 'Issued in error - admin correction.');
-        $response->assertJsonPath('data.void_source', 'admin-correction');
-        $this->assertNotNull($response->json('data.voided_at'));
-        $this->assertNotNull($response->json('data.voided_by'));
-    }
-
-    protected function assertFailureFieldsRendered(TestResponse $response): void
-    {
-        $response->assertJsonPath('data.failure_count', 1);
-        $response->assertJsonPath('data.last_failure_code', 'insufficient_funds');
-        $this->assertNotNull($response->json('data.failed_at'));
-    }
-
-    // Edge — a tenant with no plan renders company.plan as null: the resource's
-    // null-safe is load-bearing (plan is NULL during trial per the s066 pin,
-    // and null-plan rows are exactly the gone/compliance tenants this endpoint
-    // exists to review — agent-triage TA-2).
+    // Tenants with no plan are exactly the gone or compliance tenants this endpoint reviews
     #[Test]
     public function when_the_tenant_has_no_plan_then_the_company_summary_renders_it_as_null(): void
     {
@@ -186,28 +141,7 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $response->assertJsonPath('data.company.plan', null);
     }
 
-    /**
-     * The three non-paid arrangements: two terminal-ish stored states plus the
-     * open-dispute modifier on a still-pending invoice (stored status stays
-     * `pending` — has_dispute is orthogonal, the s134 modifier-orthogonality pin).
-     *
-     * @return array<string, array{string, string}>
-     */
-    public static function provideNonPaidStates(): array
-    {
-        return [
-            'voided' => ['voided', 'voided'],
-            'failed' => ['failed', 'failed'],
-            'disputed (pending + open dispute)' => ['disputed', 'pending'],
-        ];
-    }
-
-    // Edge — oversized request-context values (a long AV/enterprise User-Agent,
-    // a client-minted Correlation-Id) must not break a platform admin's valid read: the
-    // audit write bounds both to their column width (MySQL strict mode turns an
-    // over-length insert into SQLSTATE 22001 — the s137 I-1 review finding;
-    // only allowlisted platform admins ever reach this write, so bounded fidelity wins
-    // over schema churn per Chamil's ruling).
+    // MySQL strict mode refuses an over-length insert, so the audit write cuts values to fit
     #[Test]
     public function when_the_request_context_values_are_oversized_then_the_read_still_succeeds(): void
     {
@@ -230,11 +164,8 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         $this->assertSame(str_repeat('b', 255), $auditEntry->request_id);
     }
 
-    // Happy — the full admin contract, locked byte-for-byte (exact-envelope
-    // leak-guard, spec §6): every designed key emitted; composites null until
-    // their producing slices; tenant_soft_deleted constant false (F-a) and
-    // legal_hold null (OQ-1-135) — the s137 F-c contract pin (Gherkin sc.1,
-    // contract half).
+    // Happy
+    // An exact match, so no undesigned key leaks; parts not yet built stay null
     #[Test]
     public function when_a_platform_admin_reviews_a_tenant_invoice_then_the_full_admin_contract_is_returned(): void
     {
@@ -325,10 +256,7 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
         ]]);
     }
 
-    // Happy — the read is recorded: ONE append-only audit_trail row in the
-    // cd-audit-trail Direct-write shape, written by the interactor AFTER the
-    // find succeeds (Gherkin sc.1, audit half; B3 — plain insert, no domain
-    // event on a read).
+    // One plain audit insert after the find succeeds; a read raises no domain event
     #[Test]
     public function when_a_platform_admin_reviews_a_tenant_invoice_then_the_read_is_recorded_in_the_audit_trail(): void
     {
@@ -363,5 +291,51 @@ class ReviewInvoiceAsAdminTest extends PlatformAdminTestCase
             'employee' => ['employee'],
             'auditor' => ['auditor'],
         ];
+    }
+
+    /**
+     * The three non-paid arrangements: two terminal-ish stored states plus the
+     * open-dispute modifier on a still-pending invoice (stored status stays
+     * `pending` — has_dispute is orthogonal, the s134 modifier-orthogonality pin).
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function provideNonPaidStates(): array
+    {
+        return [
+            'voided' => ['voided', 'voided'],
+            'failed' => ['failed', 'failed'],
+            'disputed (pending + open dispute)' => ['disputed', 'pending'],
+        ];
+    }
+
+    /**
+     * The state-conditional admin-view fields actually carry the state's
+     * values on the wire (agent-triage TA-1 — executed-but-unasserted
+     * renderings are Infection-invisible: property reads mint no mutants).
+     */
+    protected function assertStateFieldsRendered(TestResponse $response, string $state): void
+    {
+        match ($state) {
+            'voided' => $this->assertVoidFieldsRendered($response),
+            'failed' => $this->assertFailureFieldsRendered($response),
+            'disputed' => $response->assertJsonPath('data.has_dispute', true),
+            default => throw new InvalidArgumentException("Unknown state [{$state}]."),
+        };
+    }
+
+    protected function assertVoidFieldsRendered(TestResponse $response): void
+    {
+        $response->assertJsonPath('data.void_reason', 'Issued in error - admin correction.');
+        $response->assertJsonPath('data.void_source', 'admin-correction');
+        $this->assertNotNull($response->json('data.voided_at'));
+        $this->assertNotNull($response->json('data.voided_by'));
+    }
+
+    protected function assertFailureFieldsRendered(TestResponse $response): void
+    {
+        $response->assertJsonPath('data.failure_count', 1);
+        $response->assertJsonPath('data.last_failure_code', 'insufficient_funds');
+        $this->assertNotNull($response->json('data.failed_at'));
     }
 }

@@ -49,62 +49,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
         Notification::fake();
     }
 
-    // Sad (default clock) — with no --date the scan uses "now"; a trial still inside its window
-    // is excluded, so a genuinely empty first scan reports zero and changes nothing.
-    #[Test]
-    public function when_no_trial_has_elapsed_then_the_default_scan_expires_nothing(): void
-    {
-        // Given a company still within its trial
-        [$companyId] = $this->givenTrialEndingAt(CarbonImmutable::now()->addDay());
-
-        // When the daily scan runs with no --date (defaults to now)
-        $this->runExpireTrials()->expectsOutputToContain('0 trial(s) expired.')->assertSuccessful();
-
-        // Then the company is untouched — nothing audited beyond its signup
-        $this->assertSame(CompanyStatus::Trial, CompanyReadModel::findOrFail($companyId)->status);
-        $this->assertDatabaseCount('audit_trail', self::SIGNUP_AUDIT_ROWS);
-    }
-
-    // Sad (UC-1-049 Sc5 guard / idempotency) — once a trial has been expired, a later daily
-    // scan must not re-process it: the cancelled subscription is filtered out of the scan, so
-    // the second run reports zero and records no further events.
-    #[Test]
-    public function when_an_already_expired_trial_is_scanned_again_then_nothing_is_re_expired(): void
-    {
-        // Given a company whose elapsed trial was already expired by an earlier run
-        [$companyId, $subscriptionId] = $this->givenTrialEndingAt(CarbonImmutable::now()->subDay());
-        $this->runExpireTrials()->assertSuccessful();
-
-        // When the daily scan runs again
-        // Then nothing is re-expired — zero reported and each expiry event recorded exactly once
-        $this->runExpireTrials()->expectsOutputToContain('0 trial(s) expired.')->assertSuccessful();
-        $this->assertExpiredExactlyOnce($companyId);
-    }
-
-    // Sad/guard (UC-1-049 Sc5 guard) — the aggregate no-op arms, driven through the
-    // interactor DIRECTLY: the scan's repository filter (status='trial') excludes a
-    // cancelled subscription upstream, so these arms are console-unreachable — they exist
-    // for future callers and replay integrity (Subscription::endTrial / Company::trialExpire
-    // early returns). Relocated from TrialExpiryTest (retrofit B3).
-    #[Test]
-    public function when_an_already_expired_trial_is_expired_again_then_nothing_changes(): void
-    {
-        // Given a company and subscription whose trial has already been expired once
-        [$companyId, $subscriptionId] = $this->givenTrialEndingAt(CarbonImmutable::now()->addDays(30));
-        app(ApplyTrialExpirationInteractor::class)->execute(
-            $this->expiryCommandFor($companyId, $subscriptionId),
-        );
-
-        // When the trial-expiry interactor runs again for them
-        app(ApplyTrialExpirationInteractor::class)->execute(
-            $this->expiryCommandFor($companyId, $subscriptionId),
-        );
-
-        // Then nothing changes — each expiry event was recorded, and audited, exactly once
-        $this->assertExpiredExactlyOnce($companyId);
-        $this->assertSame(1, AuditEntry::query()->where('action', AuditAction::TrialExpired)->count());
-    }
-
+    // Sad
     #[Test]
     public function when_the_trial_expiry_cannot_be_audited_then_the_company_stays_in_trial(): void
     {
@@ -126,8 +71,56 @@ class ExpireTrialsCommandTest extends BillingTestCase
         }
     }
 
-    // Sad (OQ-1-161 / F1) — a delivery-time notification failure must not undo the committed
-    // expiry; the sync form threw inside the expiry transaction and rolled both aggregates back.
+    // Edge
+    #[Test]
+    public function when_no_trial_has_elapsed_then_the_default_scan_expires_nothing(): void
+    {
+        // Given a company still within its trial
+        [$companyId] = $this->givenTrialEndingAt(CarbonImmutable::now()->addDay());
+
+        // When the daily scan runs with no --date (defaults to now)
+        $this->runExpireTrials()->expectsOutputToContain('0 trial(s) expired.')->assertSuccessful();
+
+        // Then the company is untouched — nothing audited beyond its signup
+        $this->assertSame(CompanyStatus::Trial, CompanyReadModel::findOrFail($companyId)->status);
+        $this->assertDatabaseCount('audit_trail', self::SIGNUP_AUDIT_ROWS);
+    }
+
+    // The cancelled subscription is filtered out of the scan, so a second run finds nothing
+    #[Test]
+    public function when_an_already_expired_trial_is_scanned_again_then_nothing_is_re_expired(): void
+    {
+        // Given a company whose elapsed trial was already expired by an earlier run
+        [$companyId, $subscriptionId] = $this->givenTrialEndingAt(CarbonImmutable::now()->subDay());
+        $this->runExpireTrials()->assertSuccessful();
+
+        // When the daily scan runs again
+        // Then nothing is re-expired — zero reported and each expiry event recorded exactly once
+        $this->runExpireTrials()->expectsOutputToContain('0 trial(s) expired.')->assertSuccessful();
+        $this->assertExpiredExactlyOnce($companyId);
+    }
+
+    // Kept for replay and future callers; the scan skips cancelled subscriptions, so only a direct call reaches them
+    #[Test]
+    public function when_an_already_expired_trial_is_expired_again_then_nothing_changes(): void
+    {
+        // Given a company and subscription whose trial has already been expired once
+        [$companyId, $subscriptionId] = $this->givenTrialEndingAt(CarbonImmutable::now()->addDays(30));
+        app(ApplyTrialExpirationInteractor::class)->execute(
+            $this->expiryCommandFor($companyId, $subscriptionId),
+        );
+
+        // When the trial-expiry interactor runs again for them
+        app(ApplyTrialExpirationInteractor::class)->execute(
+            $this->expiryCommandFor($companyId, $subscriptionId),
+        );
+
+        // Then nothing changes — each expiry event was recorded, and audited, exactly once
+        $this->assertExpiredExactlyOnce($companyId);
+        $this->assertSame(1, AuditEntry::query()->where('action', AuditAction::TrialExpired)->count());
+    }
+
+    // A reactor run inside the expiry transaction would roll both aggregates back when it failed
     #[Test]
     public function when_a_queued_reactor_fails_after_the_trial_expiry_commits_then_the_expiry_is_not_undone(): void
     {
@@ -150,9 +143,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
         }
     }
 
-    // Edge/selection (UC-1-049 Sc1 selection) — a company is expired only when its trial
-    // elapsed strictly before the run cutoff; the within-trial and exactly-at-cutoff rows are
-    // the sad/edge cases that force the `trial_ends_at < asOf` filter.
+    // The within-trial and exactly-at-cutoff rows force the strict trial_ends_at < asOf filter
     #[Test]
     #[DataProvider('cutoffBoundaryProvider')]
     public function when_the_command_runs_then_a_company_is_expired_only_if_its_trial_has_elapsed(
@@ -170,19 +161,7 @@ class ExpireTrialsCommandTest extends BillingTestCase
         $this->assertSame($companyStatus, CompanyReadModel::findOrFail($companyId)->status);
     }
 
-    // The exact-cutoff row sits at midnight = the parsed --date, so trial_ends_at < asOf is
-    // strictly false — this is the row that pins `<` against a `<=` mutation.
-    public static function cutoffBoundaryProvider(): array
-    {
-        return [
-            'trial not yet elapsed' => ['2026-08-01 00:00:00', '2026-07-02', CompanyStatus::Trial],
-            'trial ends exactly at cutoff' => ['2026-07-01 00:00:00', '2026-07-01', CompanyStatus::Trial],
-            'trial elapsed' => ['2026-07-01 00:00:00', '2026-07-02', CompanyStatus::TrialExpired],
-        ];
-    }
-
-    // Happy (UC-1-049 Sc1) — an elapsed trial ends its subscription as trial-expired; the
-    // command reports how many it expired and runs off the default clock (no --date).
+    // Happy
     #[Test]
     public function when_a_trial_has_elapsed_then_its_subscription_is_cancelled_as_trial_expired(): void
     {
@@ -196,7 +175,6 @@ class ExpireTrialsCommandTest extends BillingTestCase
         $this->assertSubscriptionCancelledAsTrialExpired($subscriptionId);
     }
 
-    // Happy (UC-1-049 Sc1, multiple) — one daily run expires every elapsed trial, not just the first.
     #[Test]
     public function when_multiple_trials_have_elapsed_then_all_of_them_are_expired(): void
     {
@@ -212,7 +190,6 @@ class ExpireTrialsCommandTest extends BillingTestCase
         $this->assertSame([1, 1], [$this->trialExpiryRowsOf($firstCompanyId), $this->trialExpiryRowsOf($secondCompanyId)]);
     }
 
-    // Happy (UC-1-049) — the expiry is a system action: audited with no actor, no address and no device.
     #[Test]
     public function when_a_trial_expires_then_it_is_audited_as_a_system_action(): void
     {
@@ -242,29 +219,12 @@ class ExpireTrialsCommandTest extends BillingTestCase
         return [$company->getKey(), $this->subscriptionOf($company)->getKey()];
     }
 
-    protected function expiryCommandFor(string $companyId, string $subscriptionId): ApplyTrialExpirationCommand
-    {
-        return ApplyTrialExpirationCommand::from([
-            'company' => CompanyReadModel::query()->findOrFail($companyId),
-            'subscription' => SubscriptionReadModel::query()->findOrFail($subscriptionId),
-        ]);
-    }
-
     protected function runExpireTrials(?string $asOf = null): PendingCommand
     {
         $command = $this->artisan('trials:expire', $asOf !== null ? ['--date' => $asOf] : []);
         assert($command instanceof PendingCommand);
 
         return $command;
-    }
-
-    protected function assertSubscriptionCancelledAsTrialExpired(string $subscriptionId): void
-    {
-        $subscription = SubscriptionReadModel::findOrFail($subscriptionId);
-
-        $this->assertSame(SubscriptionStatus::Cancelled, $subscription->status);
-        $this->assertSame('trial-expired', $subscription->ended_source);
-        $this->assertNotNull($subscription->cancelled_at);
     }
 
     protected function assertExpiredExactlyOnce(string $companyId): void
@@ -276,6 +236,58 @@ class ExpireTrialsCommandTest extends BillingTestCase
 
         $this->assertSame(1, $companyExpiries);
         $this->assertSame(1, $subscriptionEndings);
+    }
+
+    protected function expiryCommandFor(string $companyId, string $subscriptionId): ApplyTrialExpirationCommand
+    {
+        return ApplyTrialExpirationCommand::from([
+            'company' => CompanyReadModel::query()->findOrFail($companyId),
+            'subscription' => SubscriptionReadModel::query()->findOrFail($subscriptionId),
+        ]);
+    }
+
+    protected function bindThrowingTrialExpiredReactor(): void
+    {
+        $this->app->bind(TrialExpiredEmailReactor::class, fn (): TrialExpiredEmailReactor => new class extends TrialExpiredEmailReactor
+        {
+            public function onCompanyTrialExpired(CompanyTrialExpired $event): void
+            {
+                throw new RuntimeException('Induced delivery-time reactor failure.');
+            }
+        });
+    }
+
+    protected function assertExpirySurvivedReactorFailure(string $companyId, string $subscriptionId, RuntimeException $runtimeException): void
+    {
+        $this->assertSame('Induced delivery-time reactor failure.', $runtimeException->getMessage());
+        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($companyId)->status);
+        $this->assertSubscriptionCancelledAsTrialExpired($subscriptionId);
+    }
+
+    protected function assertSubscriptionCancelledAsTrialExpired(string $subscriptionId): void
+    {
+        $subscription = SubscriptionReadModel::findOrFail($subscriptionId);
+
+        $this->assertSame(SubscriptionStatus::Cancelled, $subscription->status);
+        $this->assertSame('trial-expired', $subscription->ended_source);
+        $this->assertNotNull($subscription->cancelled_at);
+    }
+
+    // The exact-cutoff row sits at midnight = the parsed --date, so trial_ends_at < asOf is
+    // strictly false — this is the row that pins `<` against a `<=` mutation.
+    public static function cutoffBoundaryProvider(): array
+    {
+        return [
+            'trial not yet elapsed' => ['2026-08-01 00:00:00', '2026-07-02', CompanyStatus::Trial],
+            'trial ends exactly at cutoff' => ['2026-07-01 00:00:00', '2026-07-01', CompanyStatus::Trial],
+            'trial elapsed' => ['2026-07-01 00:00:00', '2026-07-02', CompanyStatus::TrialExpired],
+        ];
+    }
+
+    protected function assertBothCompaniesExpired(string $firstCompanyId, string $secondCompanyId): void
+    {
+        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($firstCompanyId)->status);
+        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($secondCompanyId)->status);
     }
 
     protected function trialExpiryRowsOf(string $companyId): int
@@ -308,29 +320,5 @@ class ExpireTrialsCommandTest extends BillingTestCase
             'actor_and_origin' => [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label, $auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id],
             'severity' => $auditEntry->severity,
         ]);
-    }
-
-    protected function assertBothCompaniesExpired(string $firstCompanyId, string $secondCompanyId): void
-    {
-        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($firstCompanyId)->status);
-        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($secondCompanyId)->status);
-    }
-
-    protected function bindThrowingTrialExpiredReactor(): void
-    {
-        $this->app->bind(TrialExpiredEmailReactor::class, fn (): TrialExpiredEmailReactor => new class extends TrialExpiredEmailReactor
-        {
-            public function onCompanyTrialExpired(CompanyTrialExpired $event): void
-            {
-                throw new RuntimeException('Induced delivery-time reactor failure.');
-            }
-        });
-    }
-
-    protected function assertExpirySurvivedReactorFailure(string $companyId, string $subscriptionId, RuntimeException $runtimeException): void
-    {
-        $this->assertSame('Induced delivery-time reactor failure.', $runtimeException->getMessage());
-        $this->assertSame(CompanyStatus::TrialExpired, CompanyReadModel::findOrFail($companyId)->status);
-        $this->assertSubscriptionCancelledAsTrialExpired($subscriptionId);
     }
 }

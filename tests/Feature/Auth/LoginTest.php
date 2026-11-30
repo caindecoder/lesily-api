@@ -22,8 +22,8 @@ class LoginTest extends AuthTestCase
         $this->travelTo('2026-06-21 00:00:00');
     }
 
-    // Sad — a correct email with the wrong password is rejected with the generic
-    // credentials error (no hint that the email exists).
+    // Sad
+    // The generic error gives no hint that the email exists.
     #[Test]
     public function when_the_password_is_wrong_then_login_is_rejected_with_a_generic_credentials_error(): void
     {
@@ -40,8 +40,7 @@ class LoginTest extends AuthTestCase
         $this->assertCredentialsRejected($response);
     }
 
-    // Sad — an unknown email is rejected identically to a wrong password, so the
-    // response never discloses whether an email is registered (anti-enumeration).
+    // Identical rejections never disclose whether an email is registered.
     #[Test]
     public function when_the_email_is_unknown_then_login_is_rejected_with_the_same_generic_error(): void
     {
@@ -63,9 +62,7 @@ class LoginTest extends AuthTestCase
         $this->assertSameRejection($unknownEmailResponse, $wrongPasswordResponse);
     }
 
-    // Sad — a missing or malformed credential field is rejected by shape validation
-    // before the credential check runs (the login seam stays lenient otherwise: no
-    // password policy is surfaced here — a too-short password is a 401, not a 422).
+    // Shape checks only: no password policy runs here, so a too-short password is a 401, not a 422.
     #[Test]
     #[DataProvider('invalidCredentialPayloadProvider')]
     public function when_a_required_credential_field_is_missing_or_malformed_then_the_request_is_rejected_as_invalid(array $override, string $invalidField, string $expectedMessage): void
@@ -84,23 +81,7 @@ class LoginTest extends AuthTestCase
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
     }
 
-    /**
-     * Each row blanks or corrupts one field of an otherwise-valid login and pins the
-     * rule's verbatim message.
-     *
-     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
-     */
-    public static function invalidCredentialPayloadProvider(): array
-    {
-        return [
-            'blank email' => [['email' => ''], 'email', 'The email field is required.'],
-            'blank password' => [['password' => ''], 'password', 'The password field is required.'],
-            'malformed email' => [['email' => 'not-an-email'], 'email', 'The email field must be a valid email address.'],
-        ];
-    }
-
-    // Sad — the public login endpoint runs under the auth-tier per-IP limit
-    // (10/min) so credential stuffing against one IP is throttled.
+    // The per-IP limit throttles credential stuffing against one address.
     #[Test]
     public function when_login_attempts_from_one_ip_exceed_the_limit_then_further_attempts_are_throttled(): void
     {
@@ -114,8 +95,7 @@ class LoginTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    // Sad — a Pro/Enterprise account already at its three active-device limit is refused
-    // a fourth session at login (UC-1-002 alt-5a); the cap is enforced before the mint.
+    // The device cap is enforced before the session is minted.
     #[Test]
     #[DataProvider('provideDeviceCappedPlans')]
     public function when_a_capped_account_at_the_limit_logs_in_then_it_is_rejected(BillingPlan $billingPlan): void
@@ -138,7 +118,7 @@ class LoginTest extends AuthTestCase
         $this->assertNull($user->refresh()->last_logged_at, 'A capped login must not stamp last_logged_at.');
     }
 
-    // Sad — a company on its trial acts as the top plan, so its members meet the device cap too.
+    // A company on its trial acts as the top plan, so its members meet the device cap.
     #[Test]
     public function when_a_trial_company_member_at_the_limit_logs_in_then_it_is_rejected(): void
     {
@@ -160,8 +140,6 @@ class LoginTest extends AuthTestCase
         $this->assertNull($user->refresh()->last_logged_at, 'A capped login must not stamp last_logged_at.');
     }
 
-    // Sad — the cap is per-account across memberships: a user in BOTH an uncapped (Free) and
-    // a capped (Pro) company is capped — one capped membership is enough (UC-1-002 alt-5a).
     #[Test]
     public function when_a_member_of_a_capped_and_an_uncapped_company_is_at_the_limit_then_login_is_rejected(): void
     {
@@ -183,43 +161,7 @@ class LoginTest extends AuthTestCase
         $this->assertDeviceLimitRejected($response, $user, 3);
     }
 
-    /**
-     * The two device-capped tiers — Pro and Enterprise both enforce the 3-device
-     * concurrent limit (S14); Free and Starter are uncapped.
-     *
-     * @return array<string, array{BillingPlan}>
-     */
-    public static function provideDeviceCappedPlans(): array
-    {
-        return [
-            'pro' => [BillingPlan::Pro],
-            'enterprise' => [BillingPlan::Enterprise],
-        ];
-    }
-
-    // Edge — the issued token is a real credential: it authenticates a Sanctum-guarded
-    // route as the logged-in user (the token round-trip truth oracle).
-    #[Test]
-    public function when_a_valid_login_succeeds_then_the_issued_token_authenticates_a_protected_route(): void
-    {
-        // Given a registered user who logs in and receives a token
-        $user = $this->aRegisteredUser();
-        $token = $this->issuedTokenFrom($this->postJson('/api/v1/auth/login', [
-            'email' => self::LOGIN_EMAIL,
-            'password' => self::LOGIN_PASSWORD,
-        ]));
-
-        // When the token is presented to a Sanctum-guarded route
-        $response = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/_test/authenticated-probe');
-
-        // Then it authenticates as that user
-        $response->assertOk();
-        $response->assertJsonPath('user_id', $user->getKey());
-    }
-
-    // Edge — the issued token carries the locked 90-day expiry (api-conventions §7 /
-    // sanctum config), surfaced to the client as `expiresAt`.
+    // Edge
     #[Test]
     public function when_a_token_is_issued_then_it_carries_the_ninety_day_expiry(): void
     {
@@ -241,9 +183,7 @@ class LoginTest extends AuthTestCase
         );
     }
 
-    // Edge — the issued token is named for the device so the Active Sessions list can
-    // identify it: an explicit device name wins, else the parsed User-Agent, else a
-    // safe "Unknown device" floor (sessions slice).
+    // The device name lets the Active Sessions list identify each token.
     #[Test]
     #[DataProvider('deviceNameResolutionProvider')]
     public function when_login_issues_a_token_then_it_is_named_by_the_device_resolution_rules(?string $suppliedDeviceName, string $userAgent, string $expectedTokenName): void
@@ -264,25 +204,7 @@ class LoginTest extends AuthTestCase
         $this->assertTokenNamed($user, $expectedTokenName);
     }
 
-    /**
-     * The device-name resolution rules: an explicit `deviceName` wins; absent it, the
-     * parsed User-Agent names the token; a blank User-Agent falls back to "Unknown device"
-     * (the degenerate floor — a token must always carry a meaningful name).
-     *
-     * @return array<string, array{0: ?string, 1: string, 2: string}>
-     */
-    public static function deviceNameResolutionProvider(): array
-    {
-        return [
-            'blank user agent falls back to unknown device' => [null, '', 'Unknown device'],
-            'user agent names the device when none supplied' => [null, 'Mozilla/5.0 (TestAgent)', 'Mozilla/5.0 (TestAgent)'],
-            'explicit device name wins' => ['Alice iPhone', 'Mozilla/5.0 (TestAgent)', 'Alice iPhone'],
-        ];
-    }
-
-    // Edge — a malformed (non-string) deviceName is tolerated, not a 500: the resolver
-    // runs before validation, so an array body must be treated as "not supplied" and
-    // fall back to the User-Agent rather than reaching the typed sink and crashing.
+    // The device-name resolver runs before validation, so a non-string must not reach the typed sink.
     #[Test]
     public function when_the_supplied_device_name_is_not_a_string_then_it_is_ignored_in_favour_of_the_user_agent(): void
     {
@@ -301,28 +223,7 @@ class LoginTest extends AuthTestCase
         $this->assertTokenNamed($user, 'Mozilla/5.0 (TestAgent)');
     }
 
-    // Edge — a successful (non-2FA) login stamps the user's "last seen" timestamp
-    // (sessions slice R10); the stamp lives in the interactor, not the mint service.
-    #[Test]
-    public function when_a_non_two_factor_login_succeeds_then_last_logged_at_is_stamped(): void
-    {
-        // Given a registered user who has never logged in (the clock is frozen in setUp)
-        $user = $this->aRegisteredUser();
-
-        // When they log in
-        $this->postJson('/api/v1/auth/login', [
-            'email' => self::LOGIN_EMAIL,
-            'password' => self::LOGIN_PASSWORD,
-        ])->assertOk();
-
-        // Then their last_logged_at is stamped to now
-        $this->assertLastLoggedAtStamped($user);
-    }
-
-    // Edge — a member removed from their device-capped company (soft-deleted pivot) is
-    // no longer capped: the trashed pivot must not count toward the per-account device
-    // limit. UC-1-024 is the first path that soft-deletes a pivot, so it activates this
-    // latent leak in User::companies() — the R7 sweep must close it (DeviceLimitGuard).
+    // A soft-deleted membership pivot must not count toward the device limit.
     #[Test]
     public function when_a_capped_membership_is_removed_then_the_account_is_no_longer_device_limited(): void
     {
@@ -344,8 +245,7 @@ class LoginTest extends AuthTestCase
         $response->assertOk();
     }
 
-    // Edge — Free and Starter accounts are uncapped: a fourth concurrent device logs in
-    // normally; the cap applies only to Pro+ members (UC-1-002 alt-5a / S14).
+    // Only Pro and higher plans carry the device cap.
     #[Test]
     #[DataProvider('provideUncappedPlans')]
     public function when_an_uncapped_plan_exceeds_three_devices_then_login_is_allowed(BillingPlan $billingPlan): void
@@ -367,22 +267,6 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    /**
-     * The uncapped tiers — Free and Starter carry no concurrent-device limit (S14).
-     *
-     * @return array<string, array{BillingPlan}>
-     */
-    public static function provideUncappedPlans(): array
-    {
-        return [
-            'free' => [BillingPlan::Free],
-            'starter' => [BillingPlan::Starter],
-        ];
-    }
-
-    // Edge — only active sessions count toward the cap: a Pro member with two live
-    // sessions plus one expired (unpruned) row is under the limit, so a third device
-    // logs in — the expired row must not be counted (UC-1-002 alt-5a).
     #[Test]
     public function when_an_expired_token_does_not_count_toward_the_limit(): void
     {
@@ -403,7 +287,6 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    // Edge — once the trial has expired with no plan chosen, the account is uncapped again.
     #[Test]
     public function when_an_expired_trial_company_member_exceeds_three_devices_then_login_is_allowed(): void
     {
@@ -424,9 +307,7 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    // Edge — a 2FA-enrolled capped user is NOT rejected at login: the cap is deferred to the
-    // verify mint site, so login still returns the 202 challenge (the guard sits after the
-    // 2FA gate, which mints no token) — UC-1-002 alt-5a / alt-4a.
+    // The device-cap guard sits after the 2FA gate, which mints no token.
     #[Test]
     public function when_a_capped_two_factor_user_logs_in_then_the_challenge_is_issued_not_the_cap_error(): void
     {
@@ -449,8 +330,7 @@ class LoginTest extends AuthTestCase
         $this->assertSame(3, $user->tokens()->count(), 'No token is minted at the challenge step.');
     }
 
-    // Edge — a 2FA-enrolled user gets a challenge instead of a token: the challenge
-    // resolves to that user and advertises its real expiry (the clock is frozen in setUp).
+    // The challenge advertises its real expiry; the clock is frozen in setUp.
     #[Test]
     public function when_a_two_factor_user_submits_valid_credentials_then_a_challenge_is_issued_without_a_token(): void
     {
@@ -464,25 +344,6 @@ class LoginTest extends AuthTestCase
         $this->assertChallengeIssued($response, $user);
     }
 
-    // Happy — valid credentials return a Sanctum token and the user record.
-    #[Test]
-    public function when_valid_credentials_are_submitted_then_the_token_and_user_are_returned(): void
-    {
-        // Given a registered user
-        $user = $this->aRegisteredUser();
-
-        // When they submit valid credentials
-        $response = $this->postJson('/api/v1/auth/login', [
-            'email' => self::LOGIN_EMAIL,
-            'password' => self::LOGIN_PASSWORD,
-        ]);
-
-        // Then a token and their user record are returned
-        $this->assertLoginSucceeded($response, $user);
-    }
-
-    // Happy — an unverified user can still log in: email verification is NOT enforced
-    // this slice (slice-auth-login C4). Guards against a verification gate creeping in.
     #[Test]
     public function when_an_unverified_user_submits_valid_credentials_then_login_still_succeeds(): void
     {
@@ -503,8 +364,59 @@ class LoginTest extends AuthTestCase
         $this->assertLoginSucceeded($response, $user);
     }
 
-    // Happy — the cap permits a legitimate login: a Pro member below the limit (two active
-    // devices) logs in on a third device and the session is issued (UC-1-002 alt-5a).
+    // Happy
+    #[Test]
+    public function when_a_valid_login_succeeds_then_the_issued_token_authenticates_a_protected_route(): void
+    {
+        // Given a registered user who logs in and receives a token
+        $user = $this->aRegisteredUser();
+        $token = $this->issuedTokenFrom($this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => self::LOGIN_PASSWORD,
+        ]));
+
+        // When the token is presented to a Sanctum-guarded route
+        $response = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/_test/authenticated-probe');
+
+        // Then it authenticates as that user
+        $response->assertOk();
+        $response->assertJsonPath('user_id', $user->getKey());
+    }
+
+    // The stamp lives in the login interactor, not in the token mint service.
+    #[Test]
+    public function when_a_non_two_factor_login_succeeds_then_last_logged_at_is_stamped(): void
+    {
+        // Given a registered user who has never logged in (the clock is frozen in setUp)
+        $user = $this->aRegisteredUser();
+
+        // When they log in
+        $this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => self::LOGIN_PASSWORD,
+        ])->assertOk();
+
+        // Then their last_logged_at is stamped to now
+        $this->assertLastLoggedAtStamped($user);
+    }
+
+    #[Test]
+    public function when_valid_credentials_are_submitted_then_the_token_and_user_are_returned(): void
+    {
+        // Given a registered user
+        $user = $this->aRegisteredUser();
+
+        // When they submit valid credentials
+        $response = $this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+
+        // Then a token and their user record are returned
+        $this->assertLoginSucceeded($response, $user);
+    }
+
     #[Test]
     public function when_a_pro_member_below_the_device_limit_logs_in_then_a_session_is_issued(): void
     {
@@ -522,6 +434,91 @@ class LoginTest extends AuthTestCase
 
         // Then the cap allows it and the third session is issued
         $this->assertSessionIssued($response, $user, 3);
+    }
+
+    protected function assertCredentialsRejected(TestResponse $response): void
+    {
+        $response->assertUnauthorized();
+        $response->assertJsonPath('error_code', 'UNAUTHENTICATED');
+        $response->assertJsonPath('message', 'Invalid credentials.');
+    }
+
+    protected function assertSameRejection(TestResponse $unknownEmailResponse, TestResponse $wrongPasswordResponse): void
+    {
+        // The per-request correlation_id legitimately differs and reveals nothing;
+        // every other field must match so the two failures are indistinguishable.
+        $this->assertSame($unknownEmailResponse->status(), $wrongPasswordResponse->status());
+        $unknownEmailBody = $unknownEmailResponse->json();
+        $this->assertIsArray($unknownEmailBody);
+        $this->assertSame(
+            Arr::except($unknownEmailBody, 'correlation_id'),
+            Arr::except($wrongPasswordResponse->json(), 'correlation_id'),
+        );
+    }
+
+    /**
+     * Each row blanks or corrupts one field of an otherwise-valid login and pins the
+     * rule's verbatim message.
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: string}>
+     */
+    public static function invalidCredentialPayloadProvider(): array
+    {
+        return [
+            'blank email' => [['email' => ''], 'email', 'The email field is required.'],
+            'blank password' => [['password' => ''], 'password', 'The password field is required.'],
+            'malformed email' => [['email' => 'not-an-email'], 'email', 'The email field must be a valid email address.'],
+        ];
+    }
+
+    /**
+     * The two device-capped tiers — Pro and Enterprise both enforce the 3-device
+     * concurrent limit (S14); Free and Starter are uncapped.
+     *
+     * @return array<string, array{BillingPlan}>
+     */
+    public static function provideDeviceCappedPlans(): array
+    {
+        return [
+            'pro' => [BillingPlan::Pro],
+            'enterprise' => [BillingPlan::Enterprise],
+        ];
+    }
+
+    /**
+     * The device-name resolution rules: an explicit `deviceName` wins; absent it, the
+     * parsed User-Agent names the token; a blank User-Agent falls back to "Unknown device"
+     * (the degenerate floor — a token must always carry a meaningful name).
+     *
+     * @return array<string, array{0: ?string, 1: string, 2: string}>
+     */
+    public static function deviceNameResolutionProvider(): array
+    {
+        return [
+            'blank user agent falls back to unknown device' => [null, '', 'Unknown device'],
+            'user agent names the device when none supplied' => [null, 'Mozilla/5.0 (TestAgent)', 'Mozilla/5.0 (TestAgent)'],
+            'explicit device name wins' => ['Alice iPhone', 'Mozilla/5.0 (TestAgent)', 'Alice iPhone'],
+        ];
+    }
+
+    /**
+     * The uncapped tiers — Free and Starter carry no concurrent-device limit (S14).
+     *
+     * @return array<string, array{BillingPlan}>
+     */
+    public static function provideUncappedPlans(): array
+    {
+        return [
+            'free' => [BillingPlan::Free],
+            'starter' => [BillingPlan::Starter],
+        ];
+    }
+
+    protected function assertSessionIssued(TestResponse $response, User $user, int $expectedTokens): void
+    {
+        $response->assertOk();
+        $this->assertNotEmpty($response->json('data.token'), 'A session token must be issued.');
+        $this->assertSame($expectedTokens, $user->tokens()->count(), 'The new session must be minted.');
     }
 
     protected function login(): TestResponse
@@ -553,32 +550,5 @@ class LoginTest extends AuthTestCase
         $response->assertJsonPath('data.user.email', $user->email);
         // The user block whitelists {id,name,email}; pin that the hash never leaks.
         $response->assertJsonMissingPath('data.user.password');
-    }
-
-    protected function assertSessionIssued(TestResponse $response, User $user, int $expectedTokens): void
-    {
-        $response->assertOk();
-        $this->assertNotEmpty($response->json('data.token'), 'A session token must be issued.');
-        $this->assertSame($expectedTokens, $user->tokens()->count(), 'The new session must be minted.');
-    }
-
-    protected function assertCredentialsRejected(TestResponse $response): void
-    {
-        $response->assertUnauthorized();
-        $response->assertJsonPath('error_code', 'UNAUTHENTICATED');
-        $response->assertJsonPath('message', 'Invalid credentials.');
-    }
-
-    protected function assertSameRejection(TestResponse $unknownEmailResponse, TestResponse $wrongPasswordResponse): void
-    {
-        // The per-request correlation_id legitimately differs and reveals nothing;
-        // every other field must match so the two failures are indistinguishable.
-        $this->assertSame($unknownEmailResponse->status(), $wrongPasswordResponse->status());
-        $unknownEmailBody = $unknownEmailResponse->json();
-        $this->assertIsArray($unknownEmailBody);
-        $this->assertSame(
-            Arr::except($unknownEmailBody, 'correlation_id'),
-            Arr::except($wrongPasswordResponse->json(), 'correlation_id'),
-        );
     }
 }

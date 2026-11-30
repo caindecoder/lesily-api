@@ -23,6 +23,7 @@ class RequireCurrentConsentTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test, DataProvider('provideBumpedPolicies')]
     public function when_the_member_has_not_accepted_a_live_policy_version_then_the_company_request_is_refused(string $policy): void
     {
@@ -65,6 +66,7 @@ class RequireCurrentConsentTest extends MembershipsTestCase
         $this->assertConsentRequired($response);
     }
 
+    // Edge
     #[Test]
     public function when_the_member_accepted_the_live_versions_twice_then_the_company_request_proceeds(): void
     {
@@ -106,6 +108,7 @@ class RequireCurrentConsentTest extends MembershipsTestCase
         $response->assertNoContent();
     }
 
+    // Happy
     #[Test]
     public function when_the_member_has_accepted_the_live_versions_then_the_company_request_proceeds(): void
     {

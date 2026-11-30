@@ -45,6 +45,7 @@ class PasswordChangedNotificationTest extends AuthTestCase
         $this->member->update(['password' => self::LOGIN_PASSWORD]);
     }
 
+    // Sad
     #[Test]
     public function when_a_change_attempt_fails_then_no_confirmation_is_sent(): void
     {
@@ -64,6 +65,26 @@ class PasswordChangedNotificationTest extends AuthTestCase
         Notification::assertNothingSent();
     }
 
+    #[Test]
+    public function when_a_reset_attempt_fails_then_no_confirmation_is_sent(): void
+    {
+        // Given a registered user and an invalid (never-issued) reset token
+        $user = $this->aRegisteredUser();
+        Notification::fake();
+
+        // When they submit a reset with that token
+        $response = $this->resetPassword([
+            'token' => 'never-issued-token',
+            'email' => $user->email,
+            'password' => self::NEW_PASSWORD,
+        ]);
+
+        // Then the reset is refused and no confirmation is sent — the notice is bound to the stored event
+        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::ResetLinkInvalid);
+        Notification::assertNothingSent();
+    }
+
+    // Edge
     #[Test]
     public function when_the_owner_has_opted_out_then_the_confirmation_is_still_sent(): void
     {
@@ -86,61 +107,6 @@ class PasswordChangedNotificationTest extends AuthTestCase
             fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->type === NotificationType::PasswordChanged
                 && $systemNotificationMail->hasTo($user->email),
         );
-    }
-
-    #[Test]
-    public function when_the_password_is_changed_then_a_confirmation_is_sent(): void
-    {
-        // Given the employee of Contoso with an active session
-        $newAccessToken = $this->aSessionFor($this->member);
-        Notification::fake();
-
-        // When they change their password with the correct current password
-        $response = $this->changePassword($newAccessToken->plainTextToken, [
-            'currentPassword' => self::LOGIN_PASSWORD,
-            'newPassword' => self::NEW_PASSWORD,
-        ]);
-
-        // Then a password-changed confirmation naming their company is sent to them
-        $this->assertConfirmationNames($response, $this->member, $this->company->name);
-    }
-
-    #[Test]
-    public function when_a_reset_attempt_fails_then_no_confirmation_is_sent(): void
-    {
-        // Given a registered user and an invalid (never-issued) reset token
-        $user = $this->aRegisteredUser();
-        Notification::fake();
-
-        // When they submit a reset with that token
-        $response = $this->resetPassword([
-            'token' => 'never-issued-token',
-            'email' => $user->email,
-            'password' => self::NEW_PASSWORD,
-        ]);
-
-        // Then the reset is refused and no confirmation is sent — the notice is bound to the stored event
-        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::ResetLinkInvalid);
-        Notification::assertNothingSent();
-    }
-
-    #[Test]
-    public function when_the_password_is_reset_then_a_confirmation_is_sent(): void
-    {
-        // Given the employee of Contoso with a valid reset token
-        $token = $this->aResetTokenFor($this->member);
-        Notification::fake();
-
-        // When they reset their password with a valid new one
-        $response = $this->resetPassword([
-            'token' => $token,
-            'email' => $this->member->email,
-            'password' => self::NEW_PASSWORD,
-        ]);
-
-        // Then the same password-changed confirmation is sent — the reset event is wired into the
-        // same reactor as the change event
-        $this->assertConfirmationNames($response, $this->member, $this->company->name);
     }
 
     #[Test]
@@ -261,6 +227,43 @@ class PasswordChangedNotificationTest extends AuthTestCase
         // Then the confirmation is deferred — not sent inline — and delivers to them at the drain
         $this->assertReactorDeferred(UserPasswordChanged::class, SystemNotification::class);
         $this->runQueuedHandlersFor(UserPasswordChanged::class);
+        $this->assertConfirmationNames($response, $this->member, $this->company->name);
+    }
+
+    // Happy
+    #[Test]
+    public function when_the_password_is_changed_then_a_confirmation_is_sent(): void
+    {
+        // Given the employee of Contoso with an active session
+        $newAccessToken = $this->aSessionFor($this->member);
+        Notification::fake();
+
+        // When they change their password with the correct current password
+        $response = $this->changePassword($newAccessToken->plainTextToken, [
+            'currentPassword' => self::LOGIN_PASSWORD,
+            'newPassword' => self::NEW_PASSWORD,
+        ]);
+
+        // Then a password-changed confirmation naming their company is sent to them
+        $this->assertConfirmationNames($response, $this->member, $this->company->name);
+    }
+
+    #[Test]
+    public function when_the_password_is_reset_then_a_confirmation_is_sent(): void
+    {
+        // Given the employee of Contoso with a valid reset token
+        $token = $this->aResetTokenFor($this->member);
+        Notification::fake();
+
+        // When they reset their password with a valid new one
+        $response = $this->resetPassword([
+            'token' => $token,
+            'email' => $this->member->email,
+            'password' => self::NEW_PASSWORD,
+        ]);
+
+        // Then the same password-changed confirmation is sent — the reset event is wired into the
+        // same reactor as the change event
         $this->assertConfirmationNames($response, $this->member, $this->company->name);
     }
 

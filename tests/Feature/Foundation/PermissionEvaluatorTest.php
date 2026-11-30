@@ -24,6 +24,7 @@ class PermissionEvaluatorTest extends FoundationTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_a_members_membership_is_soft_deleted_then_its_permissions_are_not_granted(): void
     {

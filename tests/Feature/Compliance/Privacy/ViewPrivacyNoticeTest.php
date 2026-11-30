@@ -12,6 +12,7 @@ use App\Companies\Entities\CompanyDataProtectionOfficer;
 
 class ViewPrivacyNoticeTest extends PrivacyTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_sent_then_the_request_is_unauthenticated(): void
     {
@@ -37,6 +38,7 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
     }
 
+    // Edge
     #[Test]
     public function when_a_member_owes_a_new_policy_version_then_the_notice_still_reads(): void
     {
@@ -113,6 +115,7 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertDpoItem($response, 'Contact: Nimal Silva, dpo@contoso.lk');
     }
 
+    // Happy
     #[Test, DataProvider('provideEveryRole')]
     public function when_any_member_views_the_notice_then_all_thirteen_items_appear_in_order(string $roleCode): void
     {
@@ -182,22 +185,6 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertDisclosureItems($response);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideEveryRole(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'auditor' => ['auditor'],
-            'manager' => ['manager'],
-        ];
-    }
-
     protected function assertThirteenItemsInOrder(TestResponse $response): void
     {
         $response->assertOk();
@@ -219,6 +206,51 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         ], array_column($response->json('data'), 'heading', 'key'));
     }
 
+    /**
+     * The notice's items keyed by their key.
+     *
+     * @return array<string, array{key: string, heading: string, body: list<string>}>
+     */
+    protected function itemsOf(TestResponse $response): array
+    {
+        $response->assertOk();
+
+        return array_column($response->json('data'), null, 'key');
+    }
+
+    protected function assertOnlyThisCompanyAppears(TestResponse $response): void
+    {
+        $this->assertSame(
+            'Contoso (Pvt) Ltd, BR number PV-00012345, Sri Lanka',
+            $this->itemsOf($response)['controller']['body'][0],
+        );
+        $body = $response->getContent();
+        $this->assertIsString($body);
+        $this->assertStringNotContainsString('Fabrikam', $body);
+        $this->assertStringNotContainsString('PV-00099999', $body);
+    }
+
+    protected function assertDpoItem(TestResponse $response, string $line): void
+    {
+        $this->assertSame([$line], $this->itemsOf($response)['dpo']['body']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideEveryRole(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'auditor' => ['auditor'],
+            'manager' => ['manager'],
+        ];
+    }
+
     protected function assertControllerItems(TestResponse $response): void
     {
         $items = $this->itemsOf($response);
@@ -230,11 +262,6 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertSame([
             'No data protection officer has been designated; contact the controller above',
         ], $items['dpo']['body']);
-    }
-
-    protected function assertDpoItem(TestResponse $response, string $line): void
-    {
-        $this->assertSame([$line], $this->itemsOf($response)['dpo']['body']);
     }
 
     protected function assertActivityItems(TestResponse $response): void
@@ -334,29 +361,5 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertSame([
             'No decision about you is made solely by automated means, and no profiling takes place.',
         ], $items['automated_decisions']['body']);
-    }
-
-    protected function assertOnlyThisCompanyAppears(TestResponse $response): void
-    {
-        $this->assertSame(
-            'Contoso (Pvt) Ltd, BR number PV-00012345, Sri Lanka',
-            $this->itemsOf($response)['controller']['body'][0],
-        );
-        $body = $response->getContent();
-        $this->assertIsString($body);
-        $this->assertStringNotContainsString('Fabrikam', $body);
-        $this->assertStringNotContainsString('PV-00099999', $body);
-    }
-
-    /**
-     * The notice's items keyed by their key.
-     *
-     * @return array<string, array{key: string, heading: string, body: list<string>}>
-     */
-    protected function itemsOf(TestResponse $response): array
-    {
-        $response->assertOk();
-
-        return array_column($response->json('data'), null, 'key');
     }
 }

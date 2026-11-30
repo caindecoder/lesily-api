@@ -11,6 +11,7 @@ use App\Companies\Enums\OwnershipTransferCaseOutcome;
 
 class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_detail_request_is_rejected_as_unauthenticated(): void
     {
@@ -67,6 +68,23 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Edge
+    #[Test]
+    public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
+    {
+        // Given a case closed rejected
+        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
+
+        // When the platform admin opens it
+        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
+
+        // Then the closed state carries its outcome
+        $response->assertOk();
+        $response->assertJsonPath('data.status', 'closed');
+        $response->assertJsonPath('data.closed_outcome', 'rejected');
+    }
+
+    // Happy
     #[Test]
     public function when_the_admin_opens_a_case_then_the_case_is_returned_and_the_read_is_recorded(): void
     {
@@ -98,20 +116,5 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
         $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertCaseUnchanged($ownershipTransferCase);
-    }
-
-    #[Test]
-    public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
-    {
-        // Given a case closed rejected
-        $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
-
-        // When the platform admin opens it
-        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
-
-        // Then the closed state carries its outcome
-        $response->assertOk();
-        $response->assertJsonPath('data.status', 'closed');
-        $response->assertJsonPath('data.closed_outcome', 'rejected');
     }
 }

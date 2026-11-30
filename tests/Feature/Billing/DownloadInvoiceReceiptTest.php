@@ -39,7 +39,7 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     #[DataProvider('provideNonPaidStatuses')]
@@ -260,7 +260,7 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
         $this->assertCorruptSnapshotRejected($response, $invoice->getKey());
     }
 
-    // --- Edge ---
+    // Edge
 
     #[Test]
     public function when_invoice_is_refunded_then_original_receipt_still_available(): void
@@ -296,7 +296,7 @@ class DownloadInvoiceReceiptTest extends BillingTestCase
         $this->assertNoArtifactPersisted();
     }
 
-    // --- Happy ---
+    // Happy
 
     #[Test]
     #[DataProvider('provideViewingRoles')]

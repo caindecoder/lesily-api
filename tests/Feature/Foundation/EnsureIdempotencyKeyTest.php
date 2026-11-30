@@ -29,6 +29,7 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_required_route_is_called_without_an_idempotency_key_then_the_request_is_rejected_as_missing(): void
     {
@@ -52,19 +53,6 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
 
         // Then the request is refused rather than risking a duplicate side-effect
         $this->assertRefusedAsStoreUnavailable($response);
-    }
-
-    #[Test]
-    public function when_the_store_fails_after_a_mutation_succeeds_then_the_response_is_still_returned(): void
-    {
-        // Given the store misses on lookup but fails on the write afterwards
-        $this->mockStoreWriteFails();
-
-        // When the mutation is processed and the cache write fails
-        $response = $this->sendRequiredMutation(key: 'a1b2c3d4-write-fail');
-
-        // Then the already-successful mutation is returned, not turned into an error
-        $response->assertCreated();
     }
 
     #[Test]
@@ -129,6 +117,50 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
     }
 
     #[Test]
+    public function when_the_first_attempt_fails_then_the_reservation_is_released_so_the_key_can_be_retried(): void
+    {
+        // Given a mutation that fails under an Idempotency-Key
+        Event::fake();
+        $key = 'a1b2c3d4-released';
+
+        // When it is sent, fails, and is retried with the same key
+        $firstResponse = $this->sendFailingMutation(key: $key);
+        $secondResponse = $this->sendFailingMutation(key: $key);
+
+        // Then the reservation was released, so the retry re-executes rather than being blocked
+        $this->assertReattemptedAfterFailure($firstResponse, $secondResponse);
+    }
+
+    #[Test]
+    public function when_an_attempt_throws_then_the_reservation_is_released_so_the_key_can_be_retried(): void
+    {
+        // Given a mutation that errors out (throws) under an Idempotency-Key
+        Event::fake();
+        $key = 'a1b2c3d4-threw';
+
+        // When it is sent, errors, and is retried with the same key
+        $firstResponse = $this->sendThrowingMutation(key: $key);
+        $secondResponse = $this->sendThrowingMutation(key: $key);
+
+        // Then the reservation was released, so the retry re-executes rather than being blocked
+        $this->assertReattemptedAfterError($firstResponse, $secondResponse);
+    }
+
+    // Edge
+    #[Test]
+    public function when_the_store_fails_after_a_mutation_succeeds_then_the_response_is_still_returned(): void
+    {
+        // Given the store misses on lookup but fails on the write afterwards
+        $this->mockStoreWriteFails();
+
+        // When the mutation is processed and the cache write fails
+        $response = $this->sendRequiredMutation(key: 'a1b2c3d4-write-fail');
+
+        // Then the already-successful mutation is returned, not turned into an error
+        $response->assertCreated();
+    }
+
+    #[Test]
     public function when_an_optional_route_is_called_without_a_key_then_the_request_is_processed_without_caching(): void
     {
         // Given a route where the Idempotency-Key is optional and the client omits it
@@ -169,19 +201,6 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
 
         // Then each route processes independently — no cross-route replay
         $this->assertProcessedOnDistinctRoutes($requiredResponse, $optionalResponse);
-    }
-
-    #[Test]
-    public function when_a_first_request_carries_a_new_key_then_it_is_processed_and_its_outcome_is_remembered(): void
-    {
-        // Given a fresh Idempotency-Key never seen before
-        Event::fake();
-
-        // When the user sends the mutation
-        $response = $this->sendRequiredMutation(key: 'a1b2c3d4-fresh');
-
-        // Then it is processed once, with no replay
-        $this->assertProcessedFreshly($response);
     }
 
     #[Test]
@@ -226,34 +245,18 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $this->assertReplayed($firstResponse, $replayResponse);
     }
 
+    // Happy
     #[Test]
-    public function when_the_first_attempt_fails_then_the_reservation_is_released_so_the_key_can_be_retried(): void
+    public function when_a_first_request_carries_a_new_key_then_it_is_processed_and_its_outcome_is_remembered(): void
     {
-        // Given a mutation that fails under an Idempotency-Key
+        // Given a fresh Idempotency-Key never seen before
         Event::fake();
-        $key = 'a1b2c3d4-released';
 
-        // When it is sent, fails, and is retried with the same key
-        $firstResponse = $this->sendFailingMutation(key: $key);
-        $secondResponse = $this->sendFailingMutation(key: $key);
+        // When the user sends the mutation
+        $response = $this->sendRequiredMutation(key: 'a1b2c3d4-fresh');
 
-        // Then the reservation was released, so the retry re-executes rather than being blocked
-        $this->assertReattemptedAfterFailure($firstResponse, $secondResponse);
-    }
-
-    #[Test]
-    public function when_an_attempt_throws_then_the_reservation_is_released_so_the_key_can_be_retried(): void
-    {
-        // Given a mutation that errors out (throws) under an Idempotency-Key
-        Event::fake();
-        $key = 'a1b2c3d4-threw';
-
-        // When it is sent, errors, and is retried with the same key
-        $firstResponse = $this->sendThrowingMutation(key: $key);
-        $secondResponse = $this->sendThrowingMutation(key: $key);
-
-        // Then the reservation was released, so the retry re-executes rather than being blocked
-        $this->assertReattemptedAfterError($firstResponse, $secondResponse);
+        // Then it is processed once, with no replay
+        $this->assertProcessedFreshly($response);
     }
 
     protected function sendRequiredMutation(?string $key = null, array $body = [], ?User $user = null): TestResponse
@@ -263,6 +266,41 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $headers = $key === null ? [] : ['Idempotency-Key' => $key];
 
         return $this->postJson('/api/_test/idempotent-required', $body, $headers);
+    }
+
+    protected function assertRejectedAsMissingKey(TestResponse $response): void
+    {
+        $response->assertUnprocessable();
+        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_REQUIRED');
+        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
+    }
+
+    protected function mockStoreUnavailable(): void
+    {
+        /** @var Repository&MockInterface $storeMock */
+        $storeMock = Mockery::mock(Repository::class);
+
+        // Reserve-first: the atomic add is the first store touch, so failing it
+        // exercises the fail-closed path.
+        /** @var Expectation $add */
+        $add = $storeMock->shouldReceive('add');
+        $add->andThrow(new RuntimeException('Redis connection refused'));
+
+        $this->app->instance(IdempotencyCache::class, new IdempotencyCache($storeMock));
+    }
+
+    protected function assertRefusedAsStoreUnavailable(TestResponse $response): void
+    {
+        $response->assertServiceUnavailable();
+        $response->assertJsonPath('error_code', 'IDEMPOTENCY_CACHE_UNAVAILABLE');
+        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
+    }
+
+    protected function assertRejectedAsKeyConflict(TestResponse $response): void
+    {
+        $response->assertConflict();
+        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_CONFLICT');
+        Event::assertDispatchedTimes('probe.idempotent.executed', 1);
     }
 
     protected function sendRequiredMutationWithQuery(string $key, string $query): TestResponse
@@ -282,13 +320,27 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         return $this->call('POST', $uri, [], [], [], $server, $content);
     }
 
-    protected function sendOptionalMutation(?string $key = null): TestResponse
+    /**
+     * The composite key the middleware computes for the required probe route —
+     * reserving it through the real store is how a test occupies the
+     * in-flight slot (the winner of the reservation race).
+     */
+    protected function compositeKeyFor(string $key): string
     {
-        Sanctum::actingAs($this->user);
+        return sprintf(
+            'idempotency:%s:POST:api/_test/idempotent-required:%s',
+            $key,
+            $this->user->getKey(),
+        );
+    }
 
-        $headers = $key === null ? [] : ['Idempotency-Key' => $key];
-
-        return $this->patchJson('/api/_test/idempotent-optional', [], $headers);
+    protected function assertRejectedAsProcessing(TestResponse $response): void
+    {
+        $response->assertConflict();
+        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_PROCESSING');
+        $response->assertJsonPath('retry_after', 1);
+        $response->assertHeader('Retry-After', '1');
+        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
     }
 
     protected function sendFailingMutation(?string $key = null): TestResponse
@@ -300,6 +352,13 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         return $this->postJson('/api/_test/idempotent-failing', [], $headers);
     }
 
+    protected function assertReattemptedAfterFailure(TestResponse $firstResponse, TestResponse $secondResponse): void
+    {
+        $firstResponse->assertUnprocessable();
+        $secondResponse->assertUnprocessable();
+        Event::assertDispatchedTimes('probe.idempotent.executed', 2);
+    }
+
     protected function sendThrowingMutation(?string $key = null): TestResponse
     {
         Sanctum::actingAs($this->user);
@@ -309,18 +368,11 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         return $this->postJson('/api/_test/idempotent-throwing', [], $headers);
     }
 
-    protected function mockStoreUnavailable(): void
+    protected function assertReattemptedAfterError(TestResponse $firstResponse, TestResponse $secondResponse): void
     {
-        /** @var Repository&MockInterface $storeMock */
-        $storeMock = Mockery::mock(Repository::class);
-
-        // Reserve-first: the atomic add is the first store touch, so failing it
-        // exercises the fail-closed path.
-        /** @var Expectation $add */
-        $add = $storeMock->shouldReceive('add');
-        $add->andThrow(new RuntimeException('Redis connection refused'));
-
-        $this->app->instance(IdempotencyCache::class, new IdempotencyCache($storeMock));
+        $firstResponse->assertInternalServerError();
+        $secondResponse->assertInternalServerError();
+        Event::assertDispatchedTimes('probe.idempotent.executed', 2);
     }
 
     protected function mockStoreWriteFails(): void
@@ -340,62 +392,13 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $this->app->instance(IdempotencyCache::class, new IdempotencyCache($storeMock));
     }
 
-    /**
-     * The composite key the middleware computes for the required probe route —
-     * reserving it through the real store is how a test occupies the
-     * in-flight slot (the winner of the reservation race).
-     */
-    protected function compositeKeyFor(string $key): string
+    protected function sendOptionalMutation(?string $key = null): TestResponse
     {
-        return sprintf(
-            'idempotency:%s:POST:api/_test/idempotent-required:%s',
-            $key,
-            $this->user->getKey(),
-        );
-    }
+        Sanctum::actingAs($this->user);
 
-    protected function assertRejectedAsMissingKey(TestResponse $response): void
-    {
-        $response->assertUnprocessable();
-        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_REQUIRED');
-        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
-    }
+        $headers = $key === null ? [] : ['Idempotency-Key' => $key];
 
-    protected function assertRefusedAsStoreUnavailable(TestResponse $response): void
-    {
-        $response->assertServiceUnavailable();
-        $response->assertJsonPath('error_code', 'IDEMPOTENCY_CACHE_UNAVAILABLE');
-        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
-    }
-
-    protected function assertRejectedAsKeyConflict(TestResponse $response): void
-    {
-        $response->assertConflict();
-        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_CONFLICT');
-        Event::assertDispatchedTimes('probe.idempotent.executed', 1);
-    }
-
-    protected function assertRejectedAsProcessing(TestResponse $response): void
-    {
-        $response->assertConflict();
-        $response->assertJsonPath('error_code', 'IDEMPOTENCY_KEY_PROCESSING');
-        $response->assertJsonPath('retry_after', 1);
-        $response->assertHeader('Retry-After', '1');
-        $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
-    }
-
-    protected function assertReattemptedAfterFailure(TestResponse $firstResponse, TestResponse $secondResponse): void
-    {
-        $firstResponse->assertUnprocessable();
-        $secondResponse->assertUnprocessable();
-        Event::assertDispatchedTimes('probe.idempotent.executed', 2);
-    }
-
-    protected function assertReattemptedAfterError(TestResponse $firstResponse, TestResponse $secondResponse): void
-    {
-        $firstResponse->assertInternalServerError();
-        $secondResponse->assertInternalServerError();
-        Event::assertDispatchedTimes('probe.idempotent.executed', 2);
+        return $this->patchJson('/api/_test/idempotent-optional', [], $headers);
     }
 
     protected function assertProcessedWithoutReplay(TestResponse $response): void
@@ -403,19 +406,6 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $response->assertOk();
         $response->assertHeaderMissing('Idempotency-Replayed');
         $response->assertJsonStructure(['id']);
-    }
-
-    protected function assertReplayed(TestResponse $firstResponse, TestResponse $replayResponse): void
-    {
-        $replayResponse->assertCreated();
-        $replayResponse->assertHeader('Idempotency-Replayed', 'true');
-        $contentType = $firstResponse->headers->get('Content-Type');
-        $this->assertIsString($contentType);
-        $replayResponse->assertHeader('Content-Type', $contentType);
-        $firstId = $firstResponse->json('id');
-        $this->assertIsString($firstId);
-        $this->assertSame($firstId, $replayResponse->json('id'));
-        Event::assertDispatchedTimes('probe.idempotent.executed', 1);
     }
 
     protected function assertBothProcessedIndependently(TestResponse $firstResponse, TestResponse $secondResponse): void
@@ -432,6 +422,19 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $optionalResponse->assertOk();
         $this->assertNotSame($requiredResponse->json('id'), $optionalResponse->json('id'));
         Event::assertDispatchedTimes('probe.idempotent.executed', 2);
+    }
+
+    protected function assertReplayed(TestResponse $firstResponse, TestResponse $replayResponse): void
+    {
+        $replayResponse->assertCreated();
+        $replayResponse->assertHeader('Idempotency-Replayed', 'true');
+        $contentType = $firstResponse->headers->get('Content-Type');
+        $this->assertIsString($contentType);
+        $replayResponse->assertHeader('Content-Type', $contentType);
+        $firstId = $firstResponse->json('id');
+        $this->assertIsString($firstId);
+        $this->assertSame($firstId, $replayResponse->json('id'));
+        Event::assertDispatchedTimes('probe.idempotent.executed', 1);
     }
 
     protected function assertProcessedFreshly(TestResponse $response): void

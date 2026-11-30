@@ -20,6 +20,7 @@ use App\Billing\Invoices\UseCases\Commands\DownloadInvoiceReceiptCommand;
  */
 class ModelCastAdaptsIdsToModelsTest extends FoundationTestCase
 {
+    // Edge
     #[Test]
     public function when_the_cast_names_a_class_that_is_not_a_model_then_it_declines(): void
     {

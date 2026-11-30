@@ -19,6 +19,7 @@ use App\Foundation\Auth\Totp\Google2faTotpVerifier;
  */
 class Google2faTotpVerifierTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_a_structurally_impossible_code_is_submitted_then_it_does_not_verify(): void
     {
@@ -33,6 +34,7 @@ class Google2faTotpVerifierTest extends AuthTestCase
         $this->assertFalse($verified);
     }
 
+    // Happy
     #[Test]
     public function when_the_current_authenticator_code_is_submitted_then_it_verifies(): void
     {

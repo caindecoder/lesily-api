@@ -28,6 +28,7 @@ class GoogleAccountLinkedNotificationTest extends AuthTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_link_is_refused_then_no_notice_is_sent(): void
     {
@@ -44,6 +45,7 @@ class GoogleAccountLinkedNotificationTest extends AuthTestCase
         Notification::assertNothingSentTo($this->member);
     }
 
+    // Edge
     #[Test]
     public function when_the_notice_is_queued_then_it_waits_for_the_queue(): void
     {
@@ -62,6 +64,7 @@ class GoogleAccountLinkedNotificationTest extends AuthTestCase
         $this->assertLinkedNoticeSent($response);
     }
 
+    // Happy
     #[Test]
     public function when_google_is_linked_then_the_user_gets_the_google_account_linked_security_notice(): void
     {

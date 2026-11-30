@@ -26,6 +26,7 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_invitation_unknown_then_revoke_refused(): void
     {
@@ -54,22 +55,6 @@ class RevokeInvitationTest extends MembershipsTestCase
         // Then
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::RoleInsufficient);
         $this->assertInvitationNotRevoked($this->company, 'invitee@contoso.lk');
-    }
-
-    /**
-     * Roles WITHOUT users.revoke-invitation — revoke is denied for them
-     * (matrix D4/R1: owner/admin/hr_officer hold it; auditor is read-only).
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function provideDeniedRevokeRoles(): array
-    {
-        return [
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-            'auditor' => ['auditor'],
-        ];
     }
 
     #[Test]
@@ -187,23 +172,7 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->assertNotAudited(AuditAction::InvitationRevoked);
     }
 
-    #[Test]
-    #[DataProvider('provideAllowedRevokeRoles')]
-    public function when_authorized_role_revokes_pending_invitation_then_invitation_revoked(string $roleCode): void
-    {
-        // Given
-        $actor = $this->memberWithRole($roleCode);
-        $this->aPendingInvitation($this->company, $actor, 'invitee@contoso.lk');
-        $invitation = $this->theInvitation($this->company, 'invitee@contoso.lk');
-
-        // When
-        $response = $this->revokeInvitation($actor, $this->company, $invitation->getKey());
-
-        // Then
-        $response->assertNoContent();
-        $this->assertInvitationRevoked($this->company, 'invitee@contoso.lk', $actor);
-    }
-
+    // Edge
     #[Test]
     public function when_reason_given_then_revocation_reason_recorded(): void
     {
@@ -237,6 +206,24 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->assertRevocationReasonRecorded($this->company, 'invitee@contoso.lk', $this->reason);
     }
 
+    // Happy
+    #[Test]
+    #[DataProvider('provideAllowedRevokeRoles')]
+    public function when_authorized_role_revokes_pending_invitation_then_invitation_revoked(string $roleCode): void
+    {
+        // Given
+        $actor = $this->memberWithRole($roleCode);
+        $this->aPendingInvitation($this->company, $actor, 'invitee@contoso.lk');
+        $invitation = $this->theInvitation($this->company, 'invitee@contoso.lk');
+
+        // When
+        $response = $this->revokeInvitation($actor, $this->company, $invitation->getKey());
+
+        // Then
+        $response->assertNoContent();
+        $this->assertInvitationRevoked($this->company, 'invitee@contoso.lk', $actor);
+    }
+
     #[Test]
     public function when_authorized_role_revokes_pending_invitation_then_the_audit_trail_records_the_revocation(): void
     {
@@ -255,16 +242,18 @@ class RevokeInvitationTest extends MembershipsTestCase
     }
 
     /**
-     * Roles WITH users.revoke-invitation (matrix D4/R1) — each may revoke.
+     * Roles WITHOUT users.revoke-invitation — revoke is denied for them
+     * (matrix D4/R1: owner/admin/hr_officer hold it; auditor is read-only).
      *
      * @return array<string, array{0: string}>
      */
-    public static function provideAllowedRevokeRoles(): array
+    public static function provideDeniedRevokeRoles(): array
     {
         return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+            'auditor' => ['auditor'],
         ];
     }
 
@@ -321,5 +310,19 @@ class RevokeInvitationTest extends MembershipsTestCase
             ->where('event_properties->membershipId', $invitation->getKey())
             ->where('event_properties->reason', $reason)
             ->count());
+    }
+
+    /**
+     * Roles WITH users.revoke-invitation (matrix D4/R1) — each may revoke.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function provideAllowedRevokeRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+        ];
     }
 }

@@ -25,7 +25,7 @@ class EmailVerificationTest extends AuthTestCase
         Notification::fake();
     }
 
-    // Sad — a tampered signed link must never verify the email.
+    // Sad
     #[Test]
     public function when_the_verification_link_signature_is_invalid_then_verification_is_rejected(): void
     {
@@ -45,8 +45,7 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertEmailNotVerified($user);
     }
 
-    // Sad — the verification projection fails after the event write: the
-    // verification is one unit, so the email stays unverified with no event.
+    // The verification is one unit, so a failed projection leaves the email unverified.
     #[Test]
     public function when_the_verification_projection_fails_then_the_email_stays_unverified(): void
     {
@@ -65,7 +64,7 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertEmailNotVerified($user);
     }
 
-    // Edge — re-following the link after verification is a harmless no-op.
+    // Edge
     #[Test]
     public function when_the_email_is_already_verified_then_re_verifying_records_no_further_change(): void
     {
@@ -82,7 +81,34 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertEmailVerifiedOnce($user);
     }
 
-    // Happy — a valid signed link verifies the owner's email exactly once, stamped now.
+    // Side-effect (deferral) — the verification email is dispatched as a queued
+    // after-commit job, not sent inline; that deferral is what lets a rolled-back
+    // registration send nothing (after_commit discards the job — config property).
+    #[Test]
+    public function when_an_owner_registers_then_the_verification_email_is_queued_not_sent_inline(): void
+    {
+        // Given the email handler can only run off the queue
+        Queue::fake();
+        $this->seedRbacCatalog();
+
+        // When a guest registers as owner
+        $this->postJson('/api/v1/auth/register', $this->validRegistrationPayload());
+
+        // Then the handler is deferred to the queue and nothing is sent inline
+        Queue::assertPushed(HandleStoredEventJob::class);
+        Notification::assertNothingSent();
+    }
+
+    // Config contract — the deferral above only discards the email on rollback if
+    // the real queue connection waits for commit. The sync test queue can't exercise
+    // that, so pin the connection's after_commit flag against an accidental revert.
+    #[Test]
+    public function the_async_queue_connection_defers_jobs_until_after_commit(): void
+    {
+        $this->assertTrue(config('queue.connections.database.after_commit'));
+    }
+
+    // Happy
     #[Test]
     public function when_the_owner_follows_a_valid_verification_link_then_their_email_is_verified(): void
     {
@@ -111,33 +137,6 @@ class EmailVerificationTest extends AuthTestCase
 
         // Then a verification email is sent to the new owner
         $this->assertVerificationEmailSentTo('nimal@contoso.lk');
-    }
-
-    // Side-effect (deferral) — the verification email is dispatched as a queued
-    // after-commit job, not sent inline; that deferral is what lets a rolled-back
-    // registration send nothing (after_commit discards the job — config property).
-    #[Test]
-    public function when_an_owner_registers_then_the_verification_email_is_queued_not_sent_inline(): void
-    {
-        // Given the email handler can only run off the queue
-        Queue::fake();
-        $this->seedRbacCatalog();
-
-        // When a guest registers as owner
-        $this->postJson('/api/v1/auth/register', $this->validRegistrationPayload());
-
-        // Then the handler is deferred to the queue and nothing is sent inline
-        Queue::assertPushed(HandleStoredEventJob::class);
-        Notification::assertNothingSent();
-    }
-
-    // Config contract — the deferral above only discards the email on rollback if
-    // the real queue connection waits for commit. The sync test queue can't exercise
-    // that, so pin the connection's after_commit flag against an accidental revert.
-    #[Test]
-    public function the_async_queue_connection_defers_jobs_until_after_commit(): void
-    {
-        $this->assertTrue(config('queue.connections.database.after_commit'));
     }
 
     protected function verificationLinkFor(User $user): string

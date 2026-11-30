@@ -22,6 +22,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
 
     protected string $serverLog;
 
+    // Sad
     #[Test]
     public function when_chromium_fails_then_rendering_fails_with_the_report_error(): void
     {
@@ -76,17 +77,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
         $this->theRegisteredReportRenderer()->render($this->aReport());
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideWebSchemes(): array
-    {
-        return [
-            'plain web' => ['http'],
-            'secure web' => ['https'],
-        ];
-    }
-
+    // Edge
     #[Test, DataProvider('provideWebSchemes')]
     public function when_the_report_references_a_web_resource_then_it_is_never_fetched(string $scheme): void
     {
@@ -99,18 +90,6 @@ class RenderDsarReportPdfTest extends DsarTestCase
 
         // Then nothing but the readiness request ever reached that server
         $this->assertNothingElseConnected();
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideTextReadingLikeALocalAddress(): array
-    {
-        return [
-            'a file address' => ['Nimal file:///etc/passwd Perera'],
-            'a source-view address' => ['view-source:Nimal Perera'],
-            'a loopback address' => ['Nimal //127.0.0.1/ Perera'],
-        ];
     }
 
     #[Test, DataProvider('provideTextReadingLikeALocalAddress')]
@@ -140,6 +119,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
         $this->assertSame([], (new Filesystem)->files($directory));
     }
 
+    // Happy
     #[Test]
     public function when_a_report_is_rendered_then_a_pdf_typeset_in_the_brand_font_is_returned(): void
     {
@@ -154,15 +134,6 @@ class RenderDsarReportPdfTest extends DsarTestCase
         $this->assertStringContainsString('/FontFamily (Inter', $pdf);
     }
 
-    protected function anEmptyWorkDirectory(): string
-    {
-        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-render-'.Str::random(8);
-        mkdir($directory);
-        $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($directory));
-
-        return $directory;
-    }
-
     protected function aReport(): DsarReport
     {
         return $this->aReportNaming('Nimal Perera');
@@ -173,18 +144,24 @@ class RenderDsarReportPdfTest extends DsarTestCase
         return new DsarReport(new DsarReportCover($subjectName, 'nimal@example.com', 'Lanka Tech Solutions', 'a-request-reference', '1 Oct 2026, 09:00 UTC', '1 Oct 2026, 09:00 UTC'), []);
     }
 
-    /**
-     * The report view is replaced, for this test only, by one that loads an
-     * image from $url.
-     */
-    protected function aReportTemplateLoading(string $url): void
+    protected function anEmptyWorkDirectory(): string
     {
-        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-views-'.Str::random(8);
-        $filesystem = new Filesystem;
-        $filesystem->ensureDirectoryExists($directory.DIRECTORY_SEPARATOR.'dsar');
-        $filesystem->put($directory.DIRECTORY_SEPARATOR.'dsar'.DIRECTORY_SEPARATOR.'report.blade.php', '<html><body><img src="'.$url.'"></body></html>');
-        View::prependLocation($directory);
-        $this->beforeApplicationDestroyed(fn () => $filesystem->deleteDirectory($directory));
+        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-render-'.Str::random(8);
+        mkdir($directory);
+        $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($directory));
+
+        return $directory;
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideWebSchemes(): array
+    {
+        return [
+            'plain web' => ['http'],
+            'secure web' => ['https'],
+        ];
     }
 
     /**
@@ -258,8 +235,34 @@ class RenderDsarReportPdfTest extends DsarTestCase
         return (string) @file_get_contents($this->serverLog);
     }
 
+    /**
+     * The report view is replaced, for this test only, by one that loads an
+     * image from $url.
+     */
+    protected function aReportTemplateLoading(string $url): void
+    {
+        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-views-'.Str::random(8);
+        $filesystem = new Filesystem;
+        $filesystem->ensureDirectoryExists($directory.DIRECTORY_SEPARATOR.'dsar');
+        $filesystem->put($directory.DIRECTORY_SEPARATOR.'dsar'.DIRECTORY_SEPARATOR.'report.blade.php', '<html><body><img src="'.$url.'"></body></html>');
+        View::prependLocation($directory);
+        $this->beforeApplicationDestroyed(fn () => $filesystem->deleteDirectory($directory));
+    }
+
     protected function assertNothingElseConnected(): void
     {
         $this->assertSame(1, substr_count($this->serverLogContents(), 'Accepted'), 'Only the readiness request reached the server.');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideTextReadingLikeALocalAddress(): array
+    {
+        return [
+            'a file address' => ['Nimal file:///etc/passwd Perera'],
+            'a source-view address' => ['view-source:Nimal Perera'],
+            'a loopback address' => ['Nimal //127.0.0.1/ Perera'],
+        ];
     }
 }

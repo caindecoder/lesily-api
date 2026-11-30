@@ -24,6 +24,7 @@ class AcceptConsentTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_a_non_member_accepts_then_access_is_denied_and_nothing_is_recorded(): void
     {
@@ -71,6 +72,7 @@ class AcceptConsentTest extends MembershipsTestCase
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', ConsentRecorded::class)->where('event_properties->version', 'v1.1')->count());
     }
 
+    // Edge
     #[Test]
     public function when_a_member_accepts_in_one_company_then_only_that_company_holds_the_new_version(): void
     {
@@ -88,6 +90,7 @@ class AcceptConsentTest extends MembershipsTestCase
         $this->assertDatabaseMissing('audit_trail', ['company_id' => $otherCompany->getKey()]);
     }
 
+    // Happy
     #[Test]
     public function when_an_invited_member_accepts_then_the_company_opens_to_them(): void
     {

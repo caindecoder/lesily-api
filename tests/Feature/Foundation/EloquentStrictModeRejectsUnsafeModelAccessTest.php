@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\MissingAttributeException;
  */
 class EloquentStrictModeRejectsUnsafeModelAccessTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_a_relation_is_read_lazily_on_a_model_from_a_multi_row_result_then_it_is_rejected(): void
     {
@@ -63,6 +64,7 @@ class EloquentStrictModeRejectsUnsafeModelAccessTest extends FoundationTestCase
         $name = $company->name;
     }
 
+    // Edge
     #[Test]
     public function when_a_relation_is_read_lazily_on_a_model_fetched_alone_then_it_is_allowed(): void
     {

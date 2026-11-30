@@ -32,20 +32,7 @@ class InfectionWorkersReuseTheMigratedSchemaTest extends FoundationTestCase
         parent::tearDown();
     }
 
-    #[Test]
-    public function when_the_process_is_not_an_infection_worker_then_the_schema_is_migrated_fresh(): void
-    {
-        // Given an ordinary test process (ParaTest, phpunit, artisan test) with a stale marker in the schema
-        $this->markThisProcessAsAnOrdinaryRunner();
-        $this->plantMigrationMarker();
-
-        // When the base class migrates for the first test of the process
-        $this->migrateDatabases();
-
-        // Then the schema was rebuilt from scratch and the stale marker is gone
-        $this->assertSchemaMigratedFresh();
-    }
-
+    // Edge
     #[Test]
     public function when_an_infection_worker_finds_the_schema_current_then_it_reuses_it_instead_of_migrating_fresh(): void
     {
@@ -60,11 +47,19 @@ class InfectionWorkersReuseTheMigratedSchemaTest extends FoundationTestCase
         $this->assertSchemaReused();
     }
 
-    protected function markThisProcessAsAnOrdinaryRunner(): void
+    // Happy
+    #[Test]
+    public function when_the_process_is_not_an_infection_worker_then_the_schema_is_migrated_fresh(): void
     {
-        putenv('INFECTION');
-        RefreshDatabaseState::$migrated = false;
-        $this->withoutMockingConsoleOutput();
+        // Given an ordinary test process (ParaTest, phpunit, artisan test) with a stale marker in the schema
+        $this->markThisProcessAsAnOrdinaryRunner();
+        $this->plantMigrationMarker();
+
+        // When the base class migrates for the first test of the process
+        $this->migrateDatabases();
+
+        // Then the schema was rebuilt from scratch and the stale marker is gone
+        $this->assertSchemaMigratedFresh();
     }
 
     protected function markThisProcessAsAnInfectionWorker(): void
@@ -79,15 +74,22 @@ class InfectionWorkersReuseTheMigratedSchemaTest extends FoundationTestCase
         $this->app['db']->table('migrations')->insert(['migration' => self::MARKER, 'batch' => 999]);
     }
 
-    protected function assertSchemaMigratedFresh(): void
-    {
-        $this->assertStringContainsString('Dropping all tables', Artisan::output());
-        $this->assertDatabaseMissing('migrations', ['migration' => self::MARKER]);
-    }
-
     protected function assertSchemaReused(): void
     {
         $this->assertStringContainsString('Nothing to migrate', Artisan::output());
         $this->assertDatabaseHas('migrations', ['migration' => self::MARKER]);
+    }
+
+    protected function markThisProcessAsAnOrdinaryRunner(): void
+    {
+        putenv('INFECTION');
+        RefreshDatabaseState::$migrated = false;
+        $this->withoutMockingConsoleOutput();
+    }
+
+    protected function assertSchemaMigratedFresh(): void
+    {
+        $this->assertStringContainsString('Dropping all tables', Artisan::output());
+        $this->assertDatabaseMissing('migrations', ['migration' => self::MARKER]);
     }
 }

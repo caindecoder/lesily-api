@@ -19,6 +19,7 @@ use App\Foundation\Auth\Totp\CacheLoginChallengeStore;
 
 class RecordSignInOutcomesTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_the_password_is_wrong_then_a_failed_sign_in_is_logged(): void
     {
@@ -169,6 +170,38 @@ class RecordSignInOutcomesTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_another_request_follows_a_sign_in_then_only_the_sign_in_is_logged(): void
+    {
+        // Given a user who has signed in
+        $user = $this->aRegisteredUser();
+        $this->signIn(self::LOGIN_PASSWORD);
+
+        // When another request follows that decides no access outcome
+        $response = $this->postJson('/api/v1/auth/login', []);
+
+        // Then the sign-in is still the only row
+        $response->assertUnprocessable();
+        $this->assertAccessLogged(AccessEvent::LoginSucceeded, null, $user);
+    }
+
+    #[Test]
+    public function when_a_member_of_two_companies_gives_a_wrong_password_then_each_company_logs_the_failure(): void
+    {
+        // Given a user who is a member of two companies
+        $user = $this->aRegisteredUser();
+        $this->inTwoCompanies($user);
+
+        // When they sign in with the wrong password
+        $response = $this->signIn('not-the-password');
+
+        // Then each company logs the failed sign-in, with its reason
+        $response->assertUnauthorized();
+        $this->assertAccessLoggedInEachCompany(AccessEvent::LoginFailed, $user, [$this->ownedCompany, $this->employingCompany]);
+        $this->assertSame([AccessEventReason::WrongPassword], AccessLogEntry::query()->pluck('reason')->unique()->values()->all());
+    }
+
+    // Edge
+    #[Test]
     public function when_the_log_write_fails_then_the_sign_in_still_answers_and_the_failure_is_reported(): void
     {
         // Given a registered user, and an access log that refuses every write
@@ -204,21 +237,6 @@ class RecordSignInOutcomesTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_another_request_follows_a_sign_in_then_only_the_sign_in_is_logged(): void
-    {
-        // Given a user who has signed in
-        $user = $this->aRegisteredUser();
-        $this->signIn(self::LOGIN_PASSWORD);
-
-        // When another request follows that decides no access outcome
-        $response = $this->postJson('/api/v1/auth/login', []);
-
-        // Then the sign-in is still the only row
-        $response->assertUnprocessable();
-        $this->assertAccessLogged(AccessEvent::LoginSucceeded, null, $user);
-    }
-
-    #[Test]
     public function when_the_user_agent_is_over_long_then_it_is_logged_cut_short(): void
     {
         // Given a registered user whose client sends a 300-character user agent
@@ -251,22 +269,6 @@ class RecordSignInOutcomesTest extends AuthTestCase
     }
 
     #[Test]
-    public function when_a_member_of_two_companies_gives_a_wrong_password_then_each_company_logs_the_failure(): void
-    {
-        // Given a user who is a member of two companies
-        $user = $this->aRegisteredUser();
-        $this->inTwoCompanies($user);
-
-        // When they sign in with the wrong password
-        $response = $this->signIn('not-the-password');
-
-        // Then each company logs the failed sign-in, with its reason
-        $response->assertUnauthorized();
-        $this->assertAccessLoggedInEachCompany(AccessEvent::LoginFailed, $user, [$this->ownedCompany, $this->employingCompany]);
-        $this->assertSame([AccessEventReason::WrongPassword], AccessLogEntry::query()->pluck('reason')->unique()->values()->all());
-    }
-
-    #[Test]
     public function when_a_removed_member_signs_in_then_the_removed_company_does_not_log_it(): void
     {
         // Given a user in two companies, removed from one
@@ -282,6 +284,24 @@ class RecordSignInOutcomesTest extends AuthTestCase
         $this->assertAccessLoggedInEachCompany(AccessEvent::LoginSucceeded, $user, [$this->ownedCompany]);
     }
 
+    #[Test]
+    public function when_a_recovery_code_is_used_then_a_successful_sign_in_is_logged_with_that_reason(): void
+    {
+        // Given a two-factor user holding a recovery code, with an open challenge
+        $user = $this->aTwoFactorUser(['RECOVER-ONE']);
+        $this->fakeTotpVerifier(false);
+        $challengeId = $this->openChallenge($user);
+
+        // When they submit the recovery code
+        $response = $this->verify($challengeId, 'RECOVER-ONE');
+
+        // Then a successful sign-in is logged as a recovery-code sign-in, and the code is kept nowhere
+        $response->assertOk();
+        $accessLogEntry = $this->assertAccessLogged(AccessEvent::LoginSucceeded, AccessEventReason::RecoveryCode, $user);
+        $this->assertStringNotContainsString('RECOVER-ONE', (string) json_encode($accessLogEntry->getAttributes()));
+    }
+
+    // Happy
     #[Test]
     public function when_a_user_without_two_factor_signs_in_then_a_successful_sign_in_is_logged(): void
     {
@@ -330,23 +350,6 @@ class RecordSignInOutcomesTest extends AuthTestCase
         $response->assertOk();
         $accessLogEntry = $this->assertAccessLogged(AccessEvent::LoginSucceeded, null, $user);
         $this->assertSame('api/v1/auth/2fa/verify', $accessLogEntry->route);
-    }
-
-    #[Test]
-    public function when_a_recovery_code_is_used_then_a_successful_sign_in_is_logged_with_that_reason(): void
-    {
-        // Given a two-factor user holding a recovery code, with an open challenge
-        $user = $this->aTwoFactorUser(['RECOVER-ONE']);
-        $this->fakeTotpVerifier(false);
-        $challengeId = $this->openChallenge($user);
-
-        // When they submit the recovery code
-        $response = $this->verify($challengeId, 'RECOVER-ONE');
-
-        // Then a successful sign-in is logged as a recovery-code sign-in, and the code is kept nowhere
-        $response->assertOk();
-        $accessLogEntry = $this->assertAccessLogged(AccessEvent::LoginSucceeded, AccessEventReason::RecoveryCode, $user);
-        $this->assertStringNotContainsString('RECOVER-ONE', (string) json_encode($accessLogEntry->getAttributes()));
     }
 
     protected function signIn(string $password, string $email = self::LOGIN_EMAIL): TestResponse

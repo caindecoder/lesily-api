@@ -16,6 +16,7 @@ use App\Foundation\Notifications\Notifications\SystemNotification;
 
 class ReceiveEmailNotificationTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_email_delivery_fails_then_the_failure_is_logged_without_alerting_the_user(): void
     {
@@ -27,6 +28,7 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         $this->assertFailureLoggedWithRetryConfig($systemNotificationMail);
     }
 
+    // Edge
     #[Test]
     public function when_a_notice_carries_details_then_its_email_and_in_app_record_keep_them(): void
     {
@@ -105,14 +107,6 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
     }
 
     #[Test]
-    public function when_the_email_is_built_then_its_subject_is_the_localised_template_with_the_company_name(): void
-    {
-        $systemNotificationMail = new SystemNotificationMail(NotificationType::AccountSecurityAlert, 'Contoso');
-
-        $this->assertSame('Security alert for Contoso', $systemNotificationMail->envelope()->subject);
-    }
-
-    #[Test]
     public function when_notification_is_dispatched_then_its_content_is_scoped_to_the_recipient_company(): void
     {
         Mail::fake();
@@ -136,6 +130,15 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         $this->assertInAppCreatedAndEmailQueuedIndependently($recipient);
     }
 
+    // Happy
+    #[Test]
+    public function when_the_email_is_built_then_its_subject_is_the_localised_template_with_the_company_name(): void
+    {
+        $systemNotificationMail = new SystemNotificationMail(NotificationType::AccountSecurityAlert, 'Contoso');
+
+        $this->assertSame('Security alert for Contoso', $systemNotificationMail->envelope()->subject);
+    }
+
     #[Test]
     public function when_a_notification_is_raised_for_a_user_then_an_email_and_an_in_app_notification_are_delivered(): void
     {
@@ -145,6 +148,13 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         $recipient->notify(new SystemNotification(NotificationType::AccountSecurityAlert, 'Contoso', null));
 
         $this->assertDeliveredAcrossBothChannels($recipient);
+    }
+
+    protected function assertFailureLoggedWithRetryConfig(SystemNotificationMail $systemNotificationMail): void
+    {
+        Exceptions::assertReported(RuntimeException::class);
+        $this->assertSame(3, $systemNotificationMail->tries);
+        $this->assertSame([1, 5, 15], $systemNotificationMail->backoff);
     }
 
     /**
@@ -157,6 +167,17 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
             'a team welcome' => [NotificationType::TeamWelcome],
             'a withdrawn data request' => [NotificationType::DsarRequestWithdrawn],
         ];
+    }
+
+    protected function optOutOfMail(User $recipient, NotificationType $notificationType): void
+    {
+        NotificationPreference::factory()->mailDisabled($recipient, $notificationType)->create();
+    }
+
+    protected function assertOnlyInAppDelivered(User $recipient): void
+    {
+        Mail::assertNotQueued(SystemNotificationMail::class);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $recipient->getKey()]);
     }
 
     /**
@@ -180,6 +201,12 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         ];
     }
 
+    protected function assertEmailQueuedAndInAppCreated(User $recipient): void
+    {
+        Mail::assertQueued(SystemNotificationMail::class);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $recipient->getKey()]);
+    }
+
     /**
      * @return array<string, array<int, string>>
      */
@@ -190,30 +217,6 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
             'Tamil' => ['ta'],
             'English' => ['en'],
         ];
-    }
-
-    protected function optOutOfMail(User $recipient, NotificationType $notificationType): void
-    {
-        NotificationPreference::factory()->mailDisabled($recipient, $notificationType)->create();
-    }
-
-    protected function assertFailureLoggedWithRetryConfig(SystemNotificationMail $systemNotificationMail): void
-    {
-        Exceptions::assertReported(RuntimeException::class);
-        $this->assertSame(3, $systemNotificationMail->tries);
-        $this->assertSame([1, 5, 15], $systemNotificationMail->backoff);
-    }
-
-    protected function assertOnlyInAppDelivered(User $recipient): void
-    {
-        Mail::assertNotQueued(SystemNotificationMail::class);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $recipient->getKey()]);
-    }
-
-    protected function assertEmailQueuedAndInAppCreated(User $recipient): void
-    {
-        Mail::assertQueued(SystemNotificationMail::class);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $recipient->getKey()]);
     }
 
     protected function assertEmailRenderedInLocale(string $expected): void

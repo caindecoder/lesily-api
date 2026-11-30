@@ -14,6 +14,7 @@ class ListDsarRequestsTest extends DsarTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_a_guest_lists_dsar_requests_then_they_are_unauthenticated(): void
     {
@@ -56,6 +57,7 @@ class ListDsarRequestsTest extends DsarTestCase
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
     }
 
+    // Edge
     #[Test]
     public function when_a_view_all_holder_lists_then_other_companies_requests_stay_hidden(): void
     {
@@ -117,20 +119,6 @@ class ListDsarRequestsTest extends DsarTestCase
 
         // Then
         $this->assertDsarRequestsListed($response, [$dsarRequest->getKey()]);
-    }
-
-    #[Test]
-    public function when_a_status_filter_is_given_then_only_requests_in_that_status_are_listed(): void
-    {
-        // Given
-        $fulfilledDsarRequest = DsarRequestRecord::factory()->forSubject($this->company, $this->member)->requestedDaysAgo(10)->fulfilled()->create();
-        DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
-
-        // When
-        $response = $this->listDsarRequests($this->member, $this->company, ['status' => 'fulfilled']);
-
-        // Then
-        $this->assertDsarRequestsListed($response, [$fulfilledDsarRequest->getKey()]);
     }
 
     #[Test]
@@ -207,6 +195,21 @@ class ListDsarRequestsTest extends DsarTestCase
         $this->assertListedWithFewerQueriesThanRows($response, $queryCount);
     }
 
+    // Happy
+    #[Test]
+    public function when_a_status_filter_is_given_then_only_requests_in_that_status_are_listed(): void
+    {
+        // Given
+        $fulfilledDsarRequest = DsarRequestRecord::factory()->forSubject($this->company, $this->member)->requestedDaysAgo(10)->fulfilled()->create();
+        DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
+
+        // When
+        $response = $this->listDsarRequests($this->member, $this->company, ['status' => 'fulfilled']);
+
+        // Then
+        $this->assertDsarRequestsListed($response, [$fulfilledDsarRequest->getKey()]);
+    }
+
     #[Test]
     #[DataProvider('provideRolesWithViewAll')]
     public function when_a_view_all_holder_lists_then_every_company_request_is_listed_newest_first(string $roleCode): void
@@ -242,21 +245,16 @@ class ListDsarRequestsTest extends DsarTestCase
     }
 
     /**
-     * One request per new member of the company, each made the given number of
-     * days ago, in the order given.
-     *
-     * @param  list<int>  $daysAgo
-     * @return list<DsarRequestRecord>
+     * @return array<string, array{string, string}>
      */
-    protected function requestsMadeDaysAgo(array $daysAgo): array
+    public static function provideEmptyFilterValues(): array
     {
-        return array_map(
-            fn (int $days): DsarRequestRecord => DsarRequestRecord::factory()
-                ->forSubject($this->company, $this->aCompanyMember($this->company))
-                ->requestedDaysAgo($days)
-                ->create(),
-            $daysAgo,
-        );
+        return [
+            'empty status' => ['status', ''],
+            'ascii whitespace status' => ['status', ' '],
+            'empty page' => ['page', ''],
+            'empty per_page' => ['per_page', ''],
+        ];
     }
 
     /**
@@ -277,15 +275,20 @@ class ListDsarRequestsTest extends DsarTestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * One request per new member of the company, each made the given number of
+     * days ago, in the order given.
+     *
+     * @param  list<int>  $daysAgo
+     * @return list<DsarRequestRecord>
      */
-    public static function provideEmptyFilterValues(): array
+    protected function requestsMadeDaysAgo(array $daysAgo): array
     {
-        return [
-            'empty status' => ['status', ''],
-            'ascii whitespace status' => ['status', ' '],
-            'empty page' => ['page', ''],
-            'empty per_page' => ['per_page', ''],
-        ];
+        return array_map(
+            fn (int $days): DsarRequestRecord => DsarRequestRecord::factory()
+                ->forSubject($this->company, $this->aCompanyMember($this->company))
+                ->requestedDaysAgo($days)
+                ->create(),
+            $daysAgo,
+        );
     }
 }

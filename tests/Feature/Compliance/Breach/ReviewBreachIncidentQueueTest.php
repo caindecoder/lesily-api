@@ -17,6 +17,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_opens_the_queue_then_they_are_refused(): void
     {
@@ -91,6 +92,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         $this->assertEmptyFilterValueRejected(ReviewBreachQueueCommand::class, $field, $value);
     }
 
+    // Edge
     #[Test]
     public function when_no_incident_is_recorded_then_an_empty_page_is_shown_and_the_read_is_audited(): void
     {
@@ -191,6 +193,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         );
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideStages')]
     public function when_the_stage_filter_is_set_then_only_incidents_at_that_stage_are_listed(string $stage): void
@@ -261,6 +264,23 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
     }
 
     /**
+     * @param  array<string, mixed>  $query
+     */
+    protected function listQueue(?User $actor, array $query = []): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->getJson('/api/v1/admin/breach-incidents?'.http_build_query($query));
+    }
+
+    protected function assertNoQueueReadRecorded(): void
+    {
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_queue_viewed']);
+    }
+
+    /**
      * @return array<string, array{array<string, mixed>, string, string}>
      */
     public static function provideInvalidQueueQueries(): array
@@ -278,19 +298,6 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function provideStages(): array
-    {
-        return [
-            'recorded' => ['recorded'],
-            'companies notified' => ['companies_notified'],
-            'resolved' => ['resolved'],
-            'false alarm' => ['false_alarm'],
-        ];
-    }
-
-    /**
      * @return array<string, array{string, string}>
      */
     public static function provideEmptyFilterValues(): array
@@ -303,18 +310,6 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             'whitespace page' => ['page', ' '],
             'whitespace per_page' => ['per_page', ' '],
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $query
-     */
-    protected function listQueue(?User $actor, array $query = []): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson('/api/v1/admin/breach-incidents?'.http_build_query($query));
     }
 
     /**
@@ -362,16 +357,6 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @param  array<string, mixed>  $body
-     */
-    protected function listQueueWithBody(array $body): TestResponse
-    {
-        Sanctum::actingAs($this->platformAdmin);
-
-        return $this->json('GET', '/api/v1/admin/breach-incidents', $body);
-    }
-
-    /**
      * Sixteen incidents due on consecutive days from 2 May, created in that order — one more than a default page.
      *
      * @return list<BreachIncidentRecord>
@@ -384,8 +369,26 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         );
     }
 
-    protected function assertNoQueueReadRecorded(): void
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    protected function listQueueWithBody(array $body): TestResponse
     {
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_queue_viewed']);
+        Sanctum::actingAs($this->platformAdmin);
+
+        return $this->json('GET', '/api/v1/admin/breach-incidents', $body);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideStages(): array
+    {
+        return [
+            'recorded' => ['recorded'],
+            'companies notified' => ['companies_notified'],
+            'resolved' => ['resolved'],
+            'false alarm' => ['false_alarm'],
+        ];
     }
 }

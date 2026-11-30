@@ -18,6 +18,7 @@ use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
  */
 class NotifyBreachCompaniesOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideStagesTheAggregateRefuses')]
     public function when_an_incident_not_at_recorded_is_notified_then_the_aggregate_refuses_it(bool $recorded, int $notifiedBefore, string $message): void

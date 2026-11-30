@@ -12,6 +12,7 @@ use App\Compliance\Dsar\Events\DsarRequestSubmitted;
 
 class SubmitDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_the_request_has_no_token_then_it_is_unauthenticated(): void
     {
@@ -54,17 +55,6 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertNoDsarRequestRecorded();
     }
 
-    /**
-     * @return array<string, array{0: mixed}>
-     */
-    public static function provideMalformedSubjectReferences(): array
-    {
-        return [
-            'not a uuid' => ['not-a-uuid'],
-            'a number' => [42],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideRolesWithoutRequestForOthers')]
     public function when_a_member_without_the_permission_requests_for_another_member_then_it_is_refused(string $roleCode): void
@@ -81,19 +71,6 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertNoDsarRequestRecorded();
     }
 
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function provideRolesWithoutRequestForOthers(): array
-    {
-        return [
-            'employee' => ['employee'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideNonMemberSubjects')]
     public function when_the_subject_is_not_a_member_of_the_company_then_it_is_refused_as_not_found(string $nonMember): void
@@ -107,18 +84,6 @@ class SubmitDsarRequestTest extends DsarTestCase
         // Then
         $this->assertResourceNotFound($response);
         $this->assertNoDsarRequestRecorded();
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function provideNonMemberSubjects(): array
-    {
-        return [
-            "another company's member" => ['other-company-member'],
-            'a removed member' => ['removed-member'],
-            'an unknown user' => ['unknown-user'],
-        ];
     }
 
     #[Test]
@@ -139,17 +104,7 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function provideRepeatRequesters(): array
-    {
-        return [
-            'the subject again' => ['subject'],
-            'an admin on their behalf' => ['admin'],
-        ];
-    }
-
+    // Edge
     #[Test]
     public function when_only_a_closed_request_exists_for_the_subject_then_a_new_request_is_accepted(): void
     {
@@ -222,6 +177,7 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDsarRequestRecorded($response, $this->member, $this->member);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideEveryRole')]
     public function when_a_member_requests_their_own_data_then_the_request_is_recorded_in_progress(string $roleCode): void
@@ -236,21 +192,6 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDsarRequestRecorded($response, $member, $member);
         $this->assertDsarRequestAudited($response, $member, $member);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function provideEveryRole(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'auditor' => ['auditor'],
-        ];
     }
 
     #[Test]
@@ -269,17 +210,6 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function provideRequestForOthersRoles(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-        ];
-    }
-
     #[Test]
     public function when_a_request_is_submitted_then_its_export_is_queued(): void
     {
@@ -292,5 +222,78 @@ class SubmitDsarRequestTest extends DsarTestCase
 
         // Then
         $this->assertExportQueuedFor($this->requestFrom($response));
+    }
+
+    /**
+     * @return array<string, array{0: mixed}>
+     */
+    public static function provideMalformedSubjectReferences(): array
+    {
+        return [
+            'not a uuid' => ['not-a-uuid'],
+            'a number' => [42],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideRolesWithoutRequestForOthers(): array
+    {
+        return [
+            'employee' => ['employee'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'auditor' => ['auditor'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideNonMemberSubjects(): array
+    {
+        return [
+            "another company's member" => ['other-company-member'],
+            'a removed member' => ['removed-member'],
+            'an unknown user' => ['unknown-user'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideRepeatRequesters(): array
+    {
+        return [
+            'the subject again' => ['subject'],
+            'an admin on their behalf' => ['admin'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideEveryRole(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'auditor' => ['auditor'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideRequestForOthersRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+        ];
     }
 }

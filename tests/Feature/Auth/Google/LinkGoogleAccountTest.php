@@ -35,6 +35,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->user = $this->member;
     }
 
+    // Sad
     #[Test]
     public function when_not_signed_in_then_the_link_is_refused_as_unauthenticated(): void
     {
@@ -239,6 +240,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserGoogleOAuthLinked::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_google_is_relinked_after_an_unlink_then_the_unlink_marker_is_cleared(): void
     {
@@ -291,6 +293,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->assertLinkedTo($response, self::GOOGLE_SUBJECT);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideGoogleSignInPlans')]
     public function when_the_company_plan_allows_google_sign_in_then_the_account_is_linked(string $plan): void
@@ -323,30 +326,11 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->assertLinkedTo($response, self::GOOGLE_SUBJECT);
     }
 
-    /** @return array<string, array{string, string}> */
-    public static function provideEmailSpellings(): array
+    protected function assertLinkRefusedWith(TestResponse $response, int $expectedStatus, ApiErrorCode $apiErrorCode): void
     {
-        return [
-            'capitals on the Google side' => [self::LOGIN_EMAIL, 'ALICE@CONTOSO.LK'],
-            'capitals on the Lesily side' => ['Alice@Contoso.lk', self::LOGIN_EMAIL],
-        ];
-    }
-
-    /** @return array<string, array{string}> */
-    public static function provideGoogleSignInPlans(): array
-    {
-        return [
-            'starter' => [BillingPlan::Starter->value],
-            'pro' => [BillingPlan::Pro->value],
-            'enterprise' => [BillingPlan::Enterprise->value],
-            'trial' => ['trial'],
-        ];
-    }
-
-    protected function assertLinkedTo(TestResponse $response, string $googleSubject): void
-    {
-        $response->assertNoContent();
-        $this->assertAccountLinkedTo($googleSubject);
+        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
+        $this->assertNull($this->user->fresh()?->google_id, 'A refused link must leave the account unlinked.');
+        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $this->user->getKey())->count());
     }
 
     protected function assertAccountLinkedTo(string $googleSubject): void
@@ -360,10 +344,29 @@ class LinkGoogleAccountTest extends AuthTestCase
         );
     }
 
-    protected function assertLinkRefusedWith(TestResponse $response, int $expectedStatus, ApiErrorCode $apiErrorCode): void
+    /** @return array<string, array{string, string}> */
+    public static function provideEmailSpellings(): array
     {
-        $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
-        $this->assertNull($this->user->fresh()?->google_id, 'A refused link must leave the account unlinked.');
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $this->user->getKey())->count());
+        return [
+            'capitals on the Google side' => [self::LOGIN_EMAIL, 'ALICE@CONTOSO.LK'],
+            'capitals on the Lesily side' => ['Alice@Contoso.lk', self::LOGIN_EMAIL],
+        ];
+    }
+
+    protected function assertLinkedTo(TestResponse $response, string $googleSubject): void
+    {
+        $response->assertNoContent();
+        $this->assertAccountLinkedTo($googleSubject);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function provideGoogleSignInPlans(): array
+    {
+        return [
+            'starter' => [BillingPlan::Starter->value],
+            'pro' => [BillingPlan::Pro->value],
+            'enterprise' => [BillingPlan::Enterprise->value],
+            'trial' => ['trial'],
+        ];
     }
 }

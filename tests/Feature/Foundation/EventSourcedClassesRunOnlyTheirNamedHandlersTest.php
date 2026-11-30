@@ -38,6 +38,7 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
 
     protected const array SKIPPED_ON_AGGREGATES = ['handleCommand', 'recordThat', 'apply', 'tap'];
 
+    // Happy
     #[Test]
     public function when_the_event_sourced_classes_are_walked_then_the_library_would_hand_each_event_only_to_its_named_handler(): void
     {
@@ -69,29 +70,60 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
     }
 
     /**
-     * @param  list<class-string>  $classes
-     * @param  list<object>  $events
-     * @param  array<string, bool>  $methods
-     */
-    protected function assertWalkedAndOnlyNamedHandlersRun(array $classes, array $events, array $methods): void
-    {
-        $this->assertGreaterThanOrEqual(self::EVENT_SOURCED_CLASSES_AT_LEAST, count($classes));
-        $this->assertGreaterThanOrEqual(self::EVENTS_AT_LEAST, count($events));
-        $this->assertGreaterThanOrEqual(self::HANDLERS_AT_LEAST, count(array_filter($methods)));
-        $this->assertSame([], array_keys(array_filter($methods, fn (bool $isNamedHandler): bool => ! $isNamedHandler)));
-        $this->assertSame([], $this->eventReceiversOutsideTheWalk(), 'An aggregate partial or an event query receives events too: widen this walk before adding one.');
-    }
-
-    /**
-     * The library's two other event receivers, which this walk does not read; none exists yet.
+     * Every projector, reactor and aggregate under app/, found by what it extends.
      *
      * @return list<class-string>
      */
-    protected function eventReceiversOutsideTheWalk(): array
+    protected function eventSourcedClasses(): array
     {
         return array_values(array_filter(
             $this->appClasses(),
-            fn (string $class): bool => is_subclass_of($class, AggregatePartial::class) || is_subclass_of($class, EventQuery::class),
+            fn (string $class): bool => is_subclass_of($class, Projector::class) || is_subclass_of($class, Reactor::class) || is_subclass_of($class, AggregateRoot::class),
+        ));
+    }
+
+    /**
+     * Every class a file under app/ declares.
+     *
+     * @return list<class-string>
+     */
+    protected function appClasses(): array
+    {
+        $classes = [];
+
+        foreach (File::allFiles(app_path()) as $splFileInfo) {
+            $class = 'App\\'.str_replace(['/', '\\\\', '.php'], ['\\', '\\', ''], $splFileInfo->getRelativePathname());
+
+            if (class_exists($class)) {
+                $classes[] = $class;
+            }
+        }
+
+        sort($classes);
+
+        return $classes;
+    }
+
+    /**
+     * @param  list<class-string>  $classes
+     * @return list<object>
+     */
+    protected function oneOfEach(array $classes): array
+    {
+        return array_map(fn (string $class): object => (new ReflectionClass($class))->newInstanceWithoutConstructor(), $classes);
+    }
+
+    /**
+     * The classes under app/ that can be built and that the filter keeps.
+     *
+     * @param  callable(class-string): bool  $filter
+     * @return list<class-string>
+     */
+    protected function concreteClasses(callable $filter): array
+    {
+        return array_values(array_filter(
+            $this->appClasses(),
+            fn (string $class): bool => $filter($class) && ! (new ReflectionClass($class))->isAbstract(),
         ));
     }
 
@@ -112,30 +144,6 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
                     $handlerNames = array_map(fn (string $prefix): string => $prefix.class_basename($event), self::HANDLER_PREFIXES);
                     $signature = $this->signatureOf($class, $name);
                     $methods[$signature] = ($methods[$signature] ?? true) && in_array($name, $handlerNames, true);
-                }
-            }
-        }
-
-        ksort($methods);
-
-        return $methods;
-    }
-
-    /**
-     * Each aggregate method the library would hand a command, as "Class::method(Type)" => whether it is public.
-     *
-     * @param  list<class-string>  $aggregates
-     * @param  list<object>  $commands
-     * @return array<string, bool>
-     */
-    protected function methodsHandedACommand(array $aggregates, array $commands): array
-    {
-        $methods = [];
-
-        foreach ($aggregates as $aggregate) {
-            foreach ($commands as $command) {
-                foreach ($this->methodsTheLibraryHands($aggregate, $command) as $name => $isPublic) {
-                    $methods[$this->signatureOf($aggregate, $name)] = $isPublic;
                 }
             }
         }
@@ -182,60 +190,53 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
     }
 
     /**
-     * Every projector, reactor and aggregate under app/, found by what it extends.
-     *
-     * @return list<class-string>
-     */
-    protected function eventSourcedClasses(): array
-    {
-        return array_values(array_filter(
-            $this->appClasses(),
-            fn (string $class): bool => is_subclass_of($class, Projector::class) || is_subclass_of($class, Reactor::class) || is_subclass_of($class, AggregateRoot::class),
-        ));
-    }
-
-    /**
-     * The classes under app/ that can be built and that the filter keeps.
-     *
-     * @param  callable(class-string): bool  $filter
-     * @return list<class-string>
-     */
-    protected function concreteClasses(callable $filter): array
-    {
-        return array_values(array_filter(
-            $this->appClasses(),
-            fn (string $class): bool => $filter($class) && ! (new ReflectionClass($class))->isAbstract(),
-        ));
-    }
-
-    /**
      * @param  list<class-string>  $classes
-     * @return list<object>
+     * @param  list<object>  $events
+     * @param  array<string, bool>  $methods
      */
-    protected function oneOfEach(array $classes): array
+    protected function assertWalkedAndOnlyNamedHandlersRun(array $classes, array $events, array $methods): void
     {
-        return array_map(fn (string $class): object => (new ReflectionClass($class))->newInstanceWithoutConstructor(), $classes);
+        $this->assertGreaterThanOrEqual(self::EVENT_SOURCED_CLASSES_AT_LEAST, count($classes));
+        $this->assertGreaterThanOrEqual(self::EVENTS_AT_LEAST, count($events));
+        $this->assertGreaterThanOrEqual(self::HANDLERS_AT_LEAST, count(array_filter($methods)));
+        $this->assertSame([], array_keys(array_filter($methods, fn (bool $isNamedHandler): bool => ! $isNamedHandler)));
+        $this->assertSame([], $this->eventReceiversOutsideTheWalk(), 'An aggregate partial or an event query receives events too: widen this walk before adding one.');
     }
 
     /**
-     * Every class a file under app/ declares.
+     * The library's two other event receivers, which this walk does not read; none exists yet.
      *
      * @return list<class-string>
      */
-    protected function appClasses(): array
+    protected function eventReceiversOutsideTheWalk(): array
     {
-        $classes = [];
+        return array_values(array_filter(
+            $this->appClasses(),
+            fn (string $class): bool => is_subclass_of($class, AggregatePartial::class) || is_subclass_of($class, EventQuery::class),
+        ));
+    }
 
-        foreach (File::allFiles(app_path()) as $splFileInfo) {
-            $class = 'App\\'.str_replace(['/', '\\\\', '.php'], ['\\', '\\', ''], $splFileInfo->getRelativePathname());
+    /**
+     * Each aggregate method the library would hand a command, as "Class::method(Type)" => whether it is public.
+     *
+     * @param  list<class-string>  $aggregates
+     * @param  list<object>  $commands
+     * @return array<string, bool>
+     */
+    protected function methodsHandedACommand(array $aggregates, array $commands): array
+    {
+        $methods = [];
 
-            if (class_exists($class)) {
-                $classes[] = $class;
+        foreach ($aggregates as $aggregate) {
+            foreach ($commands as $command) {
+                foreach ($this->methodsTheLibraryHands($aggregate, $command) as $name => $isPublic) {
+                    $methods[$this->signatureOf($aggregate, $name)] = $isPublic;
+                }
             }
         }
 
-        sort($classes);
+        ksort($methods);
 
-        return $classes;
+        return $methods;
     }
 }

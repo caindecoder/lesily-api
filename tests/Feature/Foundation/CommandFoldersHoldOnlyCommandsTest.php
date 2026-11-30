@@ -14,6 +14,7 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
 {
     protected const int COMMAND_FILES_AT_LEAST = 73;
 
+    // Happy
     #[Test]
     public function when_the_command_folders_are_walked_then_every_file_declares_a_data_class(): void
     {
@@ -41,16 +42,6 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
     }
 
     /**
-     * @param  array<string, string>  $files
-     * @param  list<string>  $listed
-     */
-    protected function assertWalkedAndNoneListed(array $files, array $listed): void
-    {
-        $this->assertGreaterThanOrEqual(self::COMMAND_FILES_AT_LEAST, count($files));
-        $this->assertSame([], $listed);
-    }
-
-    /**
      * Every file under a UseCases/Commands folder, keyed by its path below app/.
      *
      * @return array<string, string>
@@ -70,5 +61,15 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
         ksort($files);
 
         return $files;
+    }
+
+    /**
+     * @param  array<string, string>  $files
+     * @param  list<string>  $listed
+     */
+    protected function assertWalkedAndNoneListed(array $files, array $listed): void
+    {
+        $this->assertGreaterThanOrEqual(self::COMMAND_FILES_AT_LEAST, count($files));
+        $this->assertSame([], $listed);
     }
 }

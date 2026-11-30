@@ -11,8 +11,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class ViewSessionsTest extends AuthTestCase
 {
-    // Sad — the session-list endpoint is guarded: a request with no token is
-    // rejected by the Sanctum guard before any listing runs (proves auth:sanctum).
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_session_list_is_rejected(): void
     {
@@ -25,10 +24,8 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad/isolation — the list is scoped to the requester. Another user's sessions
-    // are never exposed. The UC's cross-tenant scenario collapses here: account-level
-    // tokens carry no company scope, so "own only" IS the tenant boundary. The foreign
-    // session has a future expiry so that dropping the OR-grouping would leak it.
+    // Edge
+    // The other user's session has a future expiry, so a broken OR-grouping in the query would leak it
     #[Test]
     public function when_listing_sessions_then_only_the_users_own_sessions_are_returned(): void
     {
@@ -45,9 +42,7 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertOnlyOwnSessions($response, $viewer, $foreignTokenId);
     }
 
-    // Edge — the list shows only ACTIVE sessions: an expired token (a dead session
-    // whose row lingers until pruned) is excluded. Sanctum won't authenticate it and
-    // the UI must not surface terminated devices (wireframe WF-1-024 §8).
+    // An expired session's row lingers until pruned, so the list itself must leave it out
     #[Test]
     public function when_a_session_has_expired_then_it_is_excluded_from_the_list(): void
     {
@@ -63,10 +58,7 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertSessionExcluded($response, $expiredTokenId);
     }
 
-    // Edge — a session whose created_at predates the global expiry window is excluded,
-    // even with a null/future expires_at. Mirrors Sanctum's auth rule (a token older than
-    // config('sanctum.expiration') from creation is rejected), so the list can never show
-    // a session that would in fact fail to authenticate.
+    // Sanctum rejects a token older than the expiration window, so the list must not show it
     #[Test]
     public function when_a_session_predates_the_global_expiry_window_then_it_is_excluded(): void
     {
@@ -83,9 +75,7 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertSessionExcluded($response, $staleTokenId);
     }
 
-    // Edge — the requesting token is flagged as the current session; the user's other
-    // sessions are not. "Current" is the token that authenticated THIS request (Sanctum
-    // currentAccessToken), letting the UI mark "this device" and guard it from self-revoke.
+    // The UI marks the current session as this device and guards it from self-revoke
     #[Test]
     public function when_listing_sessions_then_the_requesting_token_is_flagged_as_current(): void
     {
@@ -101,9 +91,8 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertExactlyCurrentSession($response, $currentNewAccessToken->accessToken->getKey());
     }
 
-    // Happy — a session is listed with its full row shape: id, the device it was minted
-    // for, when it was last active, and the current-session flag. This is exactly what
-    // the Active Sessions screen renders per row (wireframe WF-1-024).
+    // Happy
+    // The row shape is exactly what the Active Sessions screen renders per device
     #[Test]
     public function when_a_user_has_active_sessions_then_each_is_listed_with_its_device_and_last_active_time(): void
     {
@@ -130,19 +119,6 @@ class ViewSessionsTest extends AuthTestCase
     }
 
     /**
-     * Mint a null-expiry token whose created_at predates the global expiration window —
-     * Sanctum would refuse to authenticate it, so the active-session list must exclude it.
-     */
-    protected function aSessionPredatingTheWindow(User $user, string $name): NewAccessToken
-    {
-        $newAccessToken = $user->createToken($name); // null expires_at — relies on the global window
-        $window = Config::integer('sanctum.expiration');
-        $newAccessToken->accessToken->forceFill(['created_at' => now()->subMinutes($window + 1)])->save();
-
-        return $newAccessToken;
-    }
-
-    /**
      * The list contains exactly the viewer's own tokens and never the foreign one.
      */
     protected function assertOnlyOwnSessions(TestResponse $response, User $viewer, int $foreignTokenId): void
@@ -164,6 +140,19 @@ class ViewSessionsTest extends AuthTestCase
         $this->assertNotEmpty($tokenIds);
         $this->assertNotContains($excludedTokenId, $tokenIds);
         $this->assertCount(1, $tokenIds);
+    }
+
+    /**
+     * Mint a null-expiry token whose created_at predates the global expiration window —
+     * Sanctum would refuse to authenticate it, so the active-session list must exclude it.
+     */
+    protected function aSessionPredatingTheWindow(User $user, string $name): NewAccessToken
+    {
+        $newAccessToken = $user->createToken($name); // null expires_at — relies on the global window
+        $window = Config::integer('sanctum.expiration');
+        $newAccessToken->accessToken->forceFill(['created_at' => now()->subMinutes($window + 1)])->save();
+
+        return $newAccessToken;
     }
 
     /**

@@ -27,6 +27,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
 
     protected const string COMPANY_A_UPPERCASE = 'company A in upper case';
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_records_a_breach_then_it_is_refused_as_unauthenticated(): void
     {
@@ -100,6 +101,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Edge
     #[Test]
     public function when_the_breach_was_discovered_this_moment_then_it_is_recorded(): void
     {
@@ -155,21 +157,6 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_a_breach_is_recorded_then_the_deadline_is_72_hours_after_the_discovery_moment(): void
-    {
-        // Given a breach discovered on 2026-05-04 at 14:00 UTC
-        $payload = $this->validPayload(['dateDiscovered' => '2026-05-04T14:00:00Z']);
-
-        // When the platform admin records it
-        $response = $this->recordBreach($this->platformAdmin, $payload);
-
-        // Then its deadline is 2026-05-07 at 14:00 UTC
-        $breachId = $this->assertIncidentCreated($response);
-        $this->assertSame('2026-05-07T14:00:00.000000Z', $response->json('data.deadline'));
-        $this->assertTrue(BreachIncidentRecord::query()->findOrFail($breachId)->deadline->equalTo(CarbonImmutable::parse('2026-05-07T14:00:00Z')));
-    }
-
-    #[Test]
     public function when_two_companies_are_affected_then_each_keeps_its_own_data_types_and_count(): void
     {
         // Given company A lost contact details of 40 people and company B payroll and bank details of 7
@@ -214,6 +201,22 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         // Then the incident row and its company row are both projected
         $this->assertTrue(BreachIncidentRecord::query()->whereKey($breachId)->exists());
         $this->assertSame([$this->contosoCompany->getKey()], BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->pluck('company_id')->all());
+    }
+
+    // Happy
+    #[Test]
+    public function when_a_breach_is_recorded_then_the_deadline_is_72_hours_after_the_discovery_moment(): void
+    {
+        // Given a breach discovered on 2026-05-04 at 14:00 UTC
+        $payload = $this->validPayload(['dateDiscovered' => '2026-05-04T14:00:00Z']);
+
+        // When the platform admin records it
+        $response = $this->recordBreach($this->platformAdmin, $payload);
+
+        // Then its deadline is 2026-05-07 at 14:00 UTC
+        $breachId = $this->assertIncidentCreated($response);
+        $this->assertSame('2026-05-07T14:00:00.000000Z', $response->json('data.deadline'));
+        $this->assertTrue(BreachIncidentRecord::query()->findOrFail($breachId)->deadline->equalTo(CarbonImmutable::parse('2026-05-07T14:00:00Z')));
     }
 
     #[Test]
@@ -282,6 +285,12 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         return $payload;
     }
 
+    protected function assertRecordFailedSafely(TestResponse $response): void
+    {
+        $response->assertInternalServerError();
+        $response->assertJsonPath('error_code', 'INTERNAL_ERROR');
+    }
+
     protected function assertIncidentCreated(TestResponse $response): string
     {
         $response->assertCreated();
@@ -289,12 +298,6 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertIsString($breachId);
 
         return $breachId;
-    }
-
-    protected function assertRecordFailedSafely(TestResponse $response): void
-    {
-        $response->assertInternalServerError();
-        $response->assertJsonPath('error_code', 'INTERNAL_ERROR');
     }
 
     protected function assertIncidentResponded(TestResponse $response): string

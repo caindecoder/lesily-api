@@ -29,6 +29,7 @@ use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
  */
 class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_an_incident_was_never_recorded_then_the_aggregate_refuses_the_false_alarm(): void
     {
@@ -67,6 +68,15 @@ class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
             $this->assertSame($message, $domainException->getMessage());
             $this->assertSame($eventsBefore, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->count());
         }
+    }
+
+    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
+    {
+        return MarkBreachFalseAlarmCommand::from([
+            'breachId' => $breachId,
+            'reason' => 'monitoring misconfiguration',
+            'findings' => 'The alert fired on the company\'s own test export.',
+        ]);
     }
 
     /**
@@ -141,14 +151,5 @@ class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)->markFalseAlarm($this->aFalseAlarmFor($breachId), $this->platformAdmin)->persist();
 
         return $breachId;
-    }
-
-    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
-    {
-        return MarkBreachFalseAlarmCommand::from([
-            'breachId' => $breachId,
-            'reason' => 'monitoring misconfiguration',
-            'findings' => 'The alert fired on the company\'s own test export.',
-        ]);
     }
 }

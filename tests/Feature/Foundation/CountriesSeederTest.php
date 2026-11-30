@@ -14,6 +14,7 @@ use App\Foundation\CountryConfig\Exceptions\CountrySourceException;
  */
 class CountriesSeederTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_the_source_file_is_missing_then_the_seeder_throws_with_the_file_path(): void
     {
@@ -46,6 +47,7 @@ class CountriesSeederTest extends FoundationTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_the_source_file_lists_no_country_then_the_stored_countries_are_unchanged(): void
     {
@@ -106,6 +108,7 @@ class CountriesSeederTest extends FoundationTestCase
         $this->assertCountryRowUpdated($country, 6);
     }
 
+    // Happy
     #[Test]
     public function when_the_bundled_file_is_seeded_then_sri_lanka_has_its_six_defaults(): void
     {
@@ -122,6 +125,14 @@ class CountriesSeederTest extends FoundationTestCase
     protected function newSeeder(string $path): CountriesSeeder
     {
         return new CountriesSeeder(countriesYamlPath: $path);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    protected function storedCountries(): array
+    {
+        return DB::table('countries')->orderBy('code')->get()->map(fn (object $row): array => (array) $row)->all();
     }
 
     protected function givenTempSource(string $yaml): string
@@ -171,13 +182,5 @@ class CountriesSeederTest extends FoundationTestCase
             'working_days_per_week' => 5,
             'default_work_hours_per_day' => 8.00,
         ]);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function storedCountries(): array
-    {
-        return DB::table('countries')->orderBy('code')->get()->map(fn (object $row): array => (array) $row)->all();
     }
 }

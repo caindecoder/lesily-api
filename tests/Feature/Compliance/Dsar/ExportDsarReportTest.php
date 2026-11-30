@@ -28,6 +28,7 @@ class ExportDsarReportTest extends DsarTestCase
         $this->subject = $this->aCompanyMember($this->company);
     }
 
+    // Sad
     #[Test]
     public function when_the_report_cannot_be_rendered_then_the_export_fails_without_fulfilling(): void
     {
@@ -45,6 +46,7 @@ class ExportDsarReportTest extends DsarTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_the_export_is_built_then_no_secret_appears_in_the_report(): void
     {
@@ -91,33 +93,6 @@ class ExportDsarReportTest extends DsarTestCase
         $this->assertSame(9, substr_count($this->recordingDsarReportRenderer->html, 'None recorded'));
     }
 
-    /**
-     * @return array<string, array{string, mixed, string}>
-     */
-    public static function provideValuesAndTheirReadableForms(): array
-    {
-        return [
-            'a time' => ['recorded_at', '2026-09-15T14:30:00.000000Z', '15 Sep 2026, 14:30 UTC'],
-            'a yes' => ['two_factor_enabled', true, 'Yes'],
-            'a no' => ['two_factor_enabled', false, 'No'],
-            'nothing' => ['last_logged_at', null, '—'],
-            'an action code' => ['action', 'dsar_withdrawn', 'Withdrew a data request (dsar_withdrawn)'],
-            'an expired download action' => ['action', 'dsar_download_expired', "A data export's download window closed (dsar_download_expired)"],
-            'a missed deadline action' => ['action', 'dsar_deadline_missed', 'A data request missed its 30-day deadline (dsar_deadline_missed)'],
-            'a download action' => ['action', 'dsar_downloaded', 'Downloaded a copy of personal data (dsar_downloaded)'],
-            "an admin's view action" => ['action', 'dsar_admin_viewed', 'Viewed a data request (dsar_admin_viewed)'],
-            "an admin's queue view action" => ['action', 'dsar_queue_viewed', 'Viewed the data requests (dsar_queue_viewed)'],
-            'the data request queue' => ['subject_type', 'dsar_request_queue', 'The data requests (dsar_request_queue)'],
-            'a role code' => ['role', 'hr_officer', 'HR Officer (hr_officer)'],
-            'a ready data export notice' => ['notification_type', 'dsar_export_ready', 'Data export ready (dsar_export_ready)'],
-            'a failed data export notice' => ['notification_type', 'dsar_export_failed', 'Data export failed (dsar_export_failed)'],
-            'a withdrawn data request notice' => ['notification_type', 'dsar_request_withdrawn', 'Data request withdrawn (dsar_request_withdrawn)'],
-            'a missed data request deadline notice' => ['notification_type', 'dsar_deadline_missed', 'Data request deadline missed (dsar_deadline_missed)'],
-            'a code with no explanation yet' => ['action', 'a_new_action', 'a_new_action'],
-            'a role code outside a role field' => ['device_name', 'employee', 'employee'],
-        ];
-    }
-
     #[Test, DataProvider('provideValuesAndTheirReadableForms')]
     public function when_a_value_is_a_date_flag_empty_or_code_then_the_report_writes_it_readably(string $field, mixed $value, string $readable): void
     {
@@ -132,19 +107,6 @@ class ExportDsarReportTest extends DsarTestCase
         $this->assertReportCell($readable);
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideLoggedCodes(): array
-    {
-        return [
-            ...collect(AuditAction::cases())->mapWithKeys(fn (AuditAction $auditAction): array => ["action {$auditAction->value}" => ['action', $auditAction->value]])->all(),
-            ...collect(AuditSubjectType::cases())->mapWithKeys(fn (AuditSubjectType $auditSubjectType): array => ["subject type {$auditSubjectType->value}" => ['subject_type', $auditSubjectType->value]])->all(),
-            ...collect(AccessEvent::cases())->mapWithKeys(fn (AccessEvent $accessEvent): array => ["access event {$accessEvent->value}" => ['access_event', $accessEvent->value]])->all(),
-            ...collect(AccessEventReason::cases())->mapWithKeys(fn (AccessEventReason $accessEventReason): array => ["access reason {$accessEventReason->value}" => ['access_reason', $accessEventReason->value]])->all(),
-        ];
-    }
-
     #[Test, DataProvider('provideLoggedCodes')]
     public function when_any_logged_code_is_exported_then_the_report_has_words_for_it(string $field, string $code): void
     {
@@ -157,41 +119,6 @@ class ExportDsarReportTest extends DsarTestCase
 
         // Then the report explains the code in words
         $this->assertReportExplains($field, $code);
-    }
-
-    #[Test]
-    public function when_a_section_holds_one_entry_then_the_report_lists_each_field_label_before_its_value(): void
-    {
-        // Given an export whose profile holds a name and a two-step sign-in flag
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
-        $this->withSections($this->aSectionHolding('profile', ['name' => 'Nimal Perera', 'two_factor_enabled' => true]));
-
-        // When their export is built
-        $this->runTheExportFor($dsarRequest);
-
-        // Then each field reads as its label, then its value
-        $this->assertReportShowsInOrder(['Name', 'Nimal Perera', 'Two-step sign-in turned on', 'Yes']);
-    }
-
-    #[Test]
-    public function when_a_section_lists_entries_then_the_report_tables_them_under_column_headings(): void
-    {
-        // Given an export whose section lists two entries
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
-        $this->withSections($this->aSectionHolding('audit_trail', [
-            ['recorded_at' => '2026-09-15T14:30:00.000000Z', 'action' => 'dsar_requested'],
-            ['recorded_at' => '2026-09-16T08:05:00.000000Z', 'action' => 'dsar_withdrawn'],
-        ]));
-
-        // When their export is built
-        $this->runTheExportFor($dsarRequest);
-
-        // Then the entries are rows under labelled column headings, each value readable, in order
-        $this->assertReportShowsInOrder([
-            'When', 'What happened',
-            '15 Sep 2026, 14:30 UTC', 'Asked for a copy of personal data (dsar_requested)',
-            '16 Sep 2026, 08:05 UTC', 'Withdrew a data request (dsar_withdrawn)',
-        ]);
     }
 
     #[Test]
@@ -254,6 +181,57 @@ class ExportDsarReportTest extends DsarTestCase
     }
 
     #[Test]
+    public function when_a_subject_who_downloaded_an_export_asks_again_then_the_report_names_the_download(): void
+    {
+        // Given a member who downloaded their ready export, then asked for their data again
+        $firstDsarRequest = $this->aReadyExportFor($this->company, $this->subject);
+        $this->downloadDsarExport($this->subject, $this->company, $firstDsarRequest->getKey());
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
+
+        // When their new export is built
+        $this->runTheExportFor($dsarRequest);
+
+        // Then the report names the download in words
+        $this->assertReportCell('Downloaded a copy of personal data (dsar_downloaded)');
+    }
+
+    // Happy
+    #[Test]
+    public function when_a_section_holds_one_entry_then_the_report_lists_each_field_label_before_its_value(): void
+    {
+        // Given an export whose profile holds a name and a two-step sign-in flag
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
+        $this->withSections($this->aSectionHolding('profile', ['name' => 'Nimal Perera', 'two_factor_enabled' => true]));
+
+        // When their export is built
+        $this->runTheExportFor($dsarRequest);
+
+        // Then each field reads as its label, then its value
+        $this->assertReportShowsInOrder(['Name', 'Nimal Perera', 'Two-step sign-in turned on', 'Yes']);
+    }
+
+    #[Test]
+    public function when_a_section_lists_entries_then_the_report_tables_them_under_column_headings(): void
+    {
+        // Given an export whose section lists two entries
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
+        $this->withSections($this->aSectionHolding('audit_trail', [
+            ['recorded_at' => '2026-09-15T14:30:00.000000Z', 'action' => 'dsar_requested'],
+            ['recorded_at' => '2026-09-16T08:05:00.000000Z', 'action' => 'dsar_withdrawn'],
+        ]));
+
+        // When their export is built
+        $this->runTheExportFor($dsarRequest);
+
+        // Then the entries are rows under labelled column headings, each value readable, in order
+        $this->assertReportShowsInOrder([
+            'When', 'What happened',
+            '15 Sep 2026, 14:30 UTC', 'Asked for a copy of personal data (dsar_requested)',
+            '16 Sep 2026, 08:05 UTC', 'Withdrew a data request (dsar_withdrawn)',
+        ]);
+    }
+
+    #[Test]
     public function when_the_export_is_built_then_the_zip_holds_the_report_beside_the_data(): void
     {
         // Given a member's submitted request
@@ -294,19 +272,44 @@ class ExportDsarReportTest extends DsarTestCase
         $this->assertReportShowsInOrder(['Contents', ...$titles, ...$titles]);
     }
 
-    #[Test]
-    public function when_a_subject_who_downloaded_an_export_asks_again_then_the_report_names_the_download(): void
+    /**
+     * @return array<string, array{string, mixed, string}>
+     */
+    public static function provideValuesAndTheirReadableForms(): array
     {
-        // Given a member who downloaded their ready export, then asked for their data again
-        $firstDsarRequest = $this->aReadyExportFor($this->company, $this->subject);
-        $this->downloadDsarExport($this->subject, $this->company, $firstDsarRequest->getKey());
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
+        return [
+            'a time' => ['recorded_at', '2026-09-15T14:30:00.000000Z', '15 Sep 2026, 14:30 UTC'],
+            'a yes' => ['two_factor_enabled', true, 'Yes'],
+            'a no' => ['two_factor_enabled', false, 'No'],
+            'nothing' => ['last_logged_at', null, '—'],
+            'an action code' => ['action', 'dsar_withdrawn', 'Withdrew a data request (dsar_withdrawn)'],
+            'an expired download action' => ['action', 'dsar_download_expired', "A data export's download window closed (dsar_download_expired)"],
+            'a missed deadline action' => ['action', 'dsar_deadline_missed', 'A data request missed its 30-day deadline (dsar_deadline_missed)'],
+            'a download action' => ['action', 'dsar_downloaded', 'Downloaded a copy of personal data (dsar_downloaded)'],
+            "an admin's view action" => ['action', 'dsar_admin_viewed', 'Viewed a data request (dsar_admin_viewed)'],
+            "an admin's queue view action" => ['action', 'dsar_queue_viewed', 'Viewed the data requests (dsar_queue_viewed)'],
+            'the data request queue' => ['subject_type', 'dsar_request_queue', 'The data requests (dsar_request_queue)'],
+            'a role code' => ['role', 'hr_officer', 'HR Officer (hr_officer)'],
+            'a ready data export notice' => ['notification_type', 'dsar_export_ready', 'Data export ready (dsar_export_ready)'],
+            'a failed data export notice' => ['notification_type', 'dsar_export_failed', 'Data export failed (dsar_export_failed)'],
+            'a withdrawn data request notice' => ['notification_type', 'dsar_request_withdrawn', 'Data request withdrawn (dsar_request_withdrawn)'],
+            'a missed data request deadline notice' => ['notification_type', 'dsar_deadline_missed', 'Data request deadline missed (dsar_deadline_missed)'],
+            'a code with no explanation yet' => ['action', 'a_new_action', 'a_new_action'],
+            'a role code outside a role field' => ['device_name', 'employee', 'employee'],
+        ];
+    }
 
-        // When their new export is built
-        $this->runTheExportFor($dsarRequest);
-
-        // Then the report names the download in words
-        $this->assertReportCell('Downloaded a copy of personal data (dsar_downloaded)');
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideLoggedCodes(): array
+    {
+        return [
+            ...collect(AuditAction::cases())->mapWithKeys(fn (AuditAction $auditAction): array => ["action {$auditAction->value}" => ['action', $auditAction->value]])->all(),
+            ...collect(AuditSubjectType::cases())->mapWithKeys(fn (AuditSubjectType $auditSubjectType): array => ["subject type {$auditSubjectType->value}" => ['subject_type', $auditSubjectType->value]])->all(),
+            ...collect(AccessEvent::cases())->mapWithKeys(fn (AccessEvent $accessEvent): array => ["access event {$accessEvent->value}" => ['access_event', $accessEvent->value]])->all(),
+            ...collect(AccessEventReason::cases())->mapWithKeys(fn (AccessEventReason $accessEventReason): array => ["access reason {$accessEventReason->value}" => ['access_reason', $accessEventReason->value]])->all(),
+        ];
     }
 
     /**

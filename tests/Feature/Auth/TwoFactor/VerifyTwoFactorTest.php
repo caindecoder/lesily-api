@@ -18,6 +18,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class VerifyTwoFactorTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideInvalidVerifyPayloads')]
     public function when_required_fields_are_missing_then_the_request_is_rejected(array $payload, string $invalidField, string $expectedMessage): void
@@ -101,9 +102,6 @@ class VerifyTwoFactorTest extends AuthTestCase
         $response->assertJsonMissingPath('data.token');
     }
 
-    // Sad — the device cap is enforced at the 2FA-verify mint site too: a Pro member
-    // already at three active devices is refused a fourth even with a valid second factor
-    // (UC-1-002 alt-5a). The guard runs before the factor is consumed.
     #[Test]
     public function when_a_capped_account_completes_2fa_on_a_4th_device_then_it_is_rejected(): void
     {
@@ -126,9 +124,6 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertNotNull(app(LoginChallengeStore::class)->find($challengeId), 'A capped rejection must not consume the challenge.');
     }
 
-    // Sad — a capped rejection at verify must not BURN the second factor: a Pro member at the
-    // device limit who submits a VALID recovery code is rejected with both codes intact — the
-    // guard fires before consumption, so the one-time code is not spent (UC-1-002 alt-5a).
     #[Test]
     public function when_a_capped_account_submits_a_recovery_code_then_it_is_rejected_without_burning_the_code(): void
     {
@@ -178,24 +173,8 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    #[Test]
-    public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
-    {
-        // Given a 2FA user with an open challenge and an authenticator that accepts the code
-        $user = $this->aTwoFactorUser();
-        $challengeId = $this->openChallenge($user);
-        $this->fakeTotpVerifier(verifies: true);
-
-        // When the current TOTP code is submitted
-        $response = $this->verify($challengeId, '123456');
-
-        // Then a working session token is issued and no domain event is recorded (token-only)
-        $this->assertSessionTokenIssued($response, $user, $challengeId);
-        $this->assertNoEventRecorded();
-    }
-
-    // Edge — completing 2FA mints the session, so the device name + "last seen" stamp
-    // apply here too (the cap/naming/stamp are enforced at the mint, sessions slice).
+    // Edge
+    // Completing 2FA mints the session, so the device name and last-seen stamp apply here too
     #[Test]
     public function when_a_two_factor_verify_completes_then_the_token_is_named_for_the_device_and_last_logged_at_is_stamped(): void
     {
@@ -218,10 +197,7 @@ class VerifyTwoFactorTest extends AuthTestCase
         $this->assertLastLoggedAtStamped($user);
     }
 
-    // Edge — completing 2FA via a RECOVERY code (the distinct lost-authenticator branch)
-    // also names the token + stamps "last seen". Both factors route the mint through the
-    // shared issueSession, but the recovery branch deserves its own oracle so a future
-    // divergence of the two branches can't regress recovery logins to unnamed tokens.
+    // Both factors share one mint, so the recovery branch names and stamps the session the same way
     #[Test]
     public function when_a_recovery_code_verify_completes_then_the_token_is_named_for_the_device_and_last_logged_at_is_stamped(): void
     {
@@ -242,6 +218,23 @@ class VerifyTwoFactorTest extends AuthTestCase
         // Then the issued token carries the device name and last_logged_at is stamped
         $this->assertTokenNamed($user, 'Alice iPhone');
         $this->assertLastLoggedAtStamped($user);
+    }
+
+    // Happy
+    #[Test]
+    public function when_a_valid_totp_code_is_submitted_then_a_session_token_is_issued(): void
+    {
+        // Given a 2FA user with an open challenge and an authenticator that accepts the code
+        $user = $this->aTwoFactorUser();
+        $challengeId = $this->openChallenge($user);
+        $this->fakeTotpVerifier(verifies: true);
+
+        // When the current TOTP code is submitted
+        $response = $this->verify($challengeId, '123456');
+
+        // Then a working session token is issued and no domain event is recorded (token-only)
+        $this->assertSessionTokenIssued($response, $user, $challengeId);
+        $this->assertNoEventRecorded();
     }
 
     #[Test]

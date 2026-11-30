@@ -31,6 +31,7 @@ class FileInvoiceDisputeTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_a_dispute_is_filed_on_an_invoice_with_an_open_dispute_then_the_filing_is_rejected(): void
     {
@@ -74,6 +75,7 @@ class FileInvoiceDisputeTest extends BillingTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_a_dispute_is_filed_then_the_dispute_flag_is_projected_without_a_state_change(): void
     {
@@ -101,6 +103,7 @@ class FileInvoiceDisputeTest extends BillingTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_a_dispute_is_filed_on_a_failed_invoice_then_the_dispute_flag_is_projected_without_a_state_change(): void
     {

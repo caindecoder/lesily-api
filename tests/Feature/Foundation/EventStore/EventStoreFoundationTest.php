@@ -17,7 +17,7 @@ use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEventCollection;
  */
 class EventStoreFoundationTest extends FoundationTestCase
 {
-    // Sad / degenerate — the simplest thing that can be stored: a tenant-less event.
+    // Edge
     #[Test]
     public function when_an_aggregate_records_an_event_without_a_company_then_it_is_stored_with_no_company_scope(): void
     {
@@ -33,7 +33,6 @@ class EventStoreFoundationTest extends FoundationTestCase
         $this->assertEventStoredForCompany($eloquentStoredEvents, FixtureThingHappened::class, null);
     }
 
-    // Edge — the tenant boundary: a company scope must exclude other companies' events.
     #[Test]
     public function when_two_companies_have_events_then_the_company_scope_returns_only_the_matching_companys_events(): void
     {
@@ -50,7 +49,7 @@ class EventStoreFoundationTest extends FoundationTestCase
         $this->assertEventStoredForCompany($eloquentStoredEvents, FixtureThingHappened::class, $companyA);
     }
 
-    // Happy — the headline behaviour: a company's event is stored and retrievable in its scope.
+    // Happy
     #[Test]
     public function when_an_aggregate_records_an_event_for_a_company_then_the_event_is_stored_in_that_companys_scope(): void
     {
@@ -67,7 +66,6 @@ class EventStoreFoundationTest extends FoundationTestCase
         $this->assertEventStoredForCompany($eloquentStoredEvents, FixtureThingHappened::class, $companyId);
     }
 
-    // Happy — the event-sourcing loop closes: state is rebuilt by replaying stored events.
     #[Test]
     public function when_an_aggregate_is_retrieved_then_its_state_is_rebuilt_from_the_stored_events(): void
     {
@@ -82,7 +80,6 @@ class EventStoreFoundationTest extends FoundationTestCase
         $this->assertSame(1, $fixtureAggregate->thingCount());
     }
 
-    // Happy — tenant identity survives reconstitution: a reconstituted aggregate keeps scoping new events.
     #[Test]
     public function when_a_reconstituted_aggregate_records_a_further_event_then_it_stays_in_the_original_company_scope(): void
     {

@@ -23,8 +23,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->makeFreeTierCompany();
     }
 
-    // Sad — the switcher list is guarded: a request with no token is rejected by
-    // the Sanctum guard before any listing runs (proves auth:sanctum, UC-1-034).
+    // Sad
     #[Test]
     public function when_request_has_no_token_then_unauthenticated(): void
     {
@@ -37,9 +36,8 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — a removed membership (soft-deleted pivot, UC-1-024) must not resurface
-    // in the switcher: the list reads live pivots only. Eloquent's SoftDeletes scope
-    // does not reach pivot-table reads, so the query must filter deleted_at itself.
+    // Edge
+    // SoftDeletes does not reach pivot-table reads, so the query must filter deleted_at itself
     #[Test]
     public function when_membership_was_removed_then_that_company_absent_from_list(): void
     {
@@ -53,9 +51,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertCompaniesListed($response, ['Contoso']);
     }
 
-    // Sad — the list is scoped to the requester: another user's memberships are
-    // never exposed. Account-level read (no company context), so own-only IS the
-    // tenant boundary here (the sessions-list precedent).
+    // An account-level read has no company context, so own-only is the tenant boundary
     #[Test]
     public function when_other_users_have_companies_then_only_my_memberships_listed(): void
     {
@@ -69,10 +65,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertCompaniesListed($response, ['Contoso']);
     }
 
-    // Edge — an invitation alone is not a membership: a company that has only
-    // INVITED the user (a live-pending invitations row, no accepted pivot) must
-    // not appear. The roster's invited-row union (UC-1-017) is deliberately not
-    // replicated here — the switcher reads live pivots only.
+    // The roster's invited-row union is deliberately not replicated: the switcher reads live pivots
     #[Test]
     public function when_only_a_pending_invitation_exists_then_that_company_absent_from_list(): void
     {
@@ -86,9 +79,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertCompaniesListed($response, ['Contoso']);
     }
 
-    // Edge — every live membership is listed regardless of the company's status:
-    // a trial-expired company stays in the switcher carrying its status, so the
-    // client can render the read-only/expired state screens (UC-1-034 3a/3b).
+    // The client renders the read-only and expired screens from this status
     #[Test]
     public function when_a_company_is_trial_expired_then_listed_with_its_status(): void
     {
@@ -103,8 +94,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $response->assertJsonPath('data.0.status', 'trial_expired');
     }
 
-    // Edge — a single-company user still gets their one-row list: hiding the
-    // switcher is a client concern (UC-1-034 alt-2a), never a server-side gate.
+    // Hiding the switcher for one company is a client concern, never a server-side gate
     #[Test]
     public function when_user_belongs_to_one_company_then_single_row_returned(): void
     {
@@ -117,9 +107,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertCompaniesListed($response, ['Contoso']);
     }
 
-    // Edge — a user whose only membership was removed has an EMPTY list: 200 with
-    // data: [] (the client renders the no-companies state — there is never a
-    // server-side minimum-membership gate; exact envelope locks out pagination).
+    // There is no server-side minimum-membership gate; the exact envelope rules out pagination
     #[Test]
     public function when_user_has_no_live_memberships_then_empty_list_returned(): void
     {
@@ -134,9 +122,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $response->assertExactJson(['data' => []]);
     }
 
-    // Edge — identically-named companies keep a stable order: the membership id
-    // (time-ordered uuid) breaks the name tie, so the earlier-joined company leads
-    // deterministically (companies.name carries no unique constraint).
+    // companies.name has no unique constraint, so the time-ordered membership id breaks the tie
     #[Test]
     public function when_two_companies_share_a_name_then_join_order_breaks_the_tie(): void
     {
@@ -152,8 +138,6 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertSame([$this->company->getKey(), $secondCompany->getKey()], $response->json('data.*.id'));
     }
 
-    // Edge — edge row values serialize faithfully: a planless (trial) company and
-    // a skipped onboarding wizard surface as plan: null and skipped: true.
     #[Test]
     public function when_onboarding_was_skipped_in_a_planless_company_then_row_reflects_both(): void
     {
@@ -169,10 +153,7 @@ class ListMyCompaniesTest extends AuthTestCase
         $response->assertJsonPath('data.0.onboarding', ['completed' => false, 'skipped' => true]);
     }
 
-    // Edge — the B2 read-time fallback (UC-1-139 Gherkin 5): a default pointing at
-    // a since-removed membership degrades gracefully — the row is excluded (live
-    // pivots only) so NOTHING is flagged; the stale users.default_company_id value
-    // is harmless and needs no cleanup job.
+    // The stale users.default_company_id value is harmless and needs no cleanup job
     #[Test]
     public function when_the_default_membership_was_removed_then_no_row_flagged_default(): void
     {
@@ -190,11 +171,8 @@ class ListMyCompaniesTest extends AuthTestCase
         $this->assertListFlagsDefault($this->member, null);
     }
 
-    // Happy — the full switcher contract (slice-companies B4): every live
-    // membership with its role, plan, status, onboarding flags and join date,
-    // name-ordered, in the exact non-paginated envelope (leak-lock). Zeta is
-    // attached FIRST so the name ordering has teeth; is_default is false
-    // everywhere until UC-1-139 lands the default-company column.
+    // Happy
+    // Zeta is attached first so the name ordering has teeth
     #[Test]
     public function when_user_belongs_to_multiple_companies_then_all_live_memberships_returned_name_ordered(): void
     {
@@ -217,6 +195,17 @@ class ListMyCompaniesTest extends AuthTestCase
                 $this->expectedCompanyRow($zetaCompany, 'admin', onboarded: true),
             ],
         ]);
+    }
+
+    /**
+     * The list responded with exactly the expected companies, in order: 200, one
+     * row per expected name, data.*.name matching $expectedNames verbatim.
+     */
+    protected function assertCompaniesListed(TestResponse $response, array $expectedNames): void
+    {
+        $response->assertOk();
+        $response->assertJsonCount(count($expectedNames), 'data');
+        $this->assertSame($expectedNames, $response->json('data.*.name'));
     }
 
     /**
@@ -270,16 +259,5 @@ class ListMyCompaniesTest extends AuthTestCase
             ],
             'joined_at' => now()->toISOString(),
         ];
-    }
-
-    /**
-     * The list responded with exactly the expected companies, in order: 200, one
-     * row per expected name, data.*.name matching $expectedNames verbatim.
-     */
-    protected function assertCompaniesListed(TestResponse $response, array $expectedNames): void
-    {
-        $response->assertOk();
-        $response->assertJsonCount(count($expectedNames), 'data');
-        $this->assertSame($expectedNames, $response->json('data.*.name'));
     }
 }

@@ -31,6 +31,7 @@ class RefundInvoiceTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test, DataProvider('provideNonRefundableStates')]
     public function when_a_pending_or_voided_or_refunded_invoice_is_refunded_then_the_refund_is_rejected(
         string $state,
@@ -74,6 +75,37 @@ class RefundInvoiceTest extends BillingTestCase
         }
     }
 
+    // Edge
+    #[Test]
+    public function when_a_failed_invoice_is_credited_then_the_invoice_is_refunded_without_a_payment_reference(): void
+    {
+        // Given an invoice whose payment failed and whose dispute was resolved in the owner's favor
+        $subscription = $this->subscriptionOf($this->company);
+        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
+
+        // When the full credit memo is recorded (no money ever moved — no PayHere refund)
+        Invoice::retrieve($invoice->getKey())
+            ->refund($this->refundInvoiceCommand($invoice, [
+                'payHereRefundTransactionId' => null,
+                'source' => 'dispute-resolved-in-favor',
+                'reason' => 'Dispute resolved in favor of the owner.',
+            ]))
+            ->persist();
+
+        // Then the credit is recorded as a refund with no payment reference
+        $this->assertInvoiceEventRecorded(InvoiceRefunded::class, $invoice->getKey(), [
+            'refundAmountCents' => 60000,
+            'source' => 'dispute-resolved-in-favor',
+        ]);
+        $this->assertInvoiceRowState($invoice->getKey(), [
+            'status' => 'refunded',
+            'refund_amount_cents' => 60000,
+            'payhere_refund_transaction_id' => null,
+            'refund_source' => 'dispute-resolved-in-favor',
+        ]);
+    }
+
+    // Happy
     #[Test]
     public function when_a_paid_invoice_is_refunded_then_the_invoice_is_refunded(): void
     {
@@ -102,35 +134,6 @@ class RefundInvoiceTest extends BillingTestCase
             'refund_reason' => 'Goodwill refund issued by platform support.',
         ]);
         $this->assertNotNull($invoice->fresh()?->refunded_at);
-    }
-
-    #[Test]
-    public function when_a_failed_invoice_is_credited_then_the_invoice_is_refunded_without_a_payment_reference(): void
-    {
-        // Given an invoice whose payment failed and whose dispute was resolved in the owner's favor
-        $subscription = $this->subscriptionOf($this->company);
-        $invoice = $this->aFailedInvoiceFor($this->company, $subscription);
-
-        // When the full credit memo is recorded (no money ever moved — no PayHere refund)
-        Invoice::retrieve($invoice->getKey())
-            ->refund($this->refundInvoiceCommand($invoice, [
-                'payHereRefundTransactionId' => null,
-                'source' => 'dispute-resolved-in-favor',
-                'reason' => 'Dispute resolved in favor of the owner.',
-            ]))
-            ->persist();
-
-        // Then the credit is recorded as a refund with no payment reference
-        $this->assertInvoiceEventRecorded(InvoiceRefunded::class, $invoice->getKey(), [
-            'refundAmountCents' => 60000,
-            'source' => 'dispute-resolved-in-favor',
-        ]);
-        $this->assertInvoiceRowState($invoice->getKey(), [
-            'status' => 'refunded',
-            'refund_amount_cents' => 60000,
-            'payhere_refund_transaction_id' => null,
-            'refund_source' => 'dispute-resolved-in-favor',
-        ]);
     }
 
     /**

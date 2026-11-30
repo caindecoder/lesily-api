@@ -51,6 +51,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         config(['platform.regulator_address' => self::REGULATOR]);
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_files_then_they_are_refused(): void
     {
@@ -112,18 +113,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertNothingFiled($breachId, $before);
     }
 
-    /**
-     * @return array<string, array{Closure(self): string}>
-     */
-    public static function provideCompaniesNotOnTheIncident(): array
-    {
-        return [
-            'a company not on it' => [fn (self $fileBreachWithRegulatorTest): string => $fileBreachWithRegulatorTest->contosoCompany->getKey()],
-            'an unknown company' => [fn (self $fileBreachWithRegulatorTest): string => '019a5b2e-7c1d-7f00-8a00-0000000000c0'],
-            'not a company id' => [fn (self $fileBreachWithRegulatorTest): string => 'not-a-company'],
-        ];
-    }
-
     #[Test]
     public function when_no_regulator_address_is_configured_then_the_filing_is_unavailable_and_nothing_is_recorded(): void
     {
@@ -160,40 +149,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertNothingFiled($breachIncidentCompany->breach_incident_id, $before);
     }
 
-    /**
-     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory, Closure(BreachIncidentCompanyFactory, string, string): BreachIncidentCompanyFactory, string}>
-     */
-    public static function provideFilingsNotOpen(): array
-    {
-        return [
-            'the company has not asked' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->notified(),
-                'The company has not asked Lesily to file this breach.',
-            ],
-            'already filed for' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId, string $platformAdminId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filed($ownerId, $platformAdminId),
-                'Lesily has already filed this breach with the regulator for the company.',
-            ],
-            'the companies are not yet notified' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory,
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory,
-                'A breach is filed with the regulator only after its companies are notified.',
-            ],
-            'resolved' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($ownerId),
-                'A resolved breach incident is not filed with the regulator.',
-            ],
-            'a false alarm' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory,
-                'A false alarm is not filed with the regulator.',
-            ],
-        ];
-    }
-
     #[Test]
     public function when_the_audit_row_cannot_be_written_then_nothing_is_filed_and_nothing_is_sent(): void
     {
@@ -211,6 +166,24 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertNothingFiledOrAudited($breachId, $before);
     }
 
+    #[Test]
+    public function when_an_admin_files_for_a_company_twice_then_the_second_is_refused_and_one_mail_is_queued(): void
+    {
+        // Given company A's filing was recorded
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $breachId);
+        $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+
+        // When a platform admin files it for company A again
+        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+
+        // Then the second filing is refused, and one filing and one send wait in the queue
+        $this->assertRefusedAsNotOpen($response, 'Lesily has already filed this breach with the regulator for the company.');
+        $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
+        $this->assertSame(1, $this->queuedHandlerCountFor(BreachFiledWithRegulator::class));
+    }
+
+    // Edge
     #[Test]
     public function when_another_company_on_the_incident_asked_then_only_the_filed_company_is_stamped(): void
     {
@@ -398,23 +371,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_an_admin_files_for_a_company_twice_then_the_second_is_refused_and_one_mail_is_queued(): void
-    {
-        // Given company A's filing was recorded
-        $breachId = $this->aNotifiedIncident($this->contosoCompany);
-        $this->aFilingRequestBy($this->contosoCompany, $breachId);
-        $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
-
-        // When a platform admin files it for company A again
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
-
-        // Then the second filing is refused, and one filing and one send wait in the queue
-        $this->assertRefusedAsNotOpen($response, 'Lesily has already filed this breach with the regulator for the company.');
-        $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
-        $this->assertSame(1, $this->queuedHandlerCountFor(BreachFiledWithRegulator::class));
-    }
-
-    #[Test]
     public function when_the_company_has_other_members_then_only_the_owner_and_admins_are_told_it_was_filed(): void
     {
         // Given company A asked Lesily to file, and A has an admin, an HR officer and an employee besides its owner
@@ -435,6 +391,28 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         }
     }
 
+    #[Test]
+    public function when_the_filing_is_recorded_then_the_owner_and_admins_are_told_and_the_other_company_hears_nothing(): void
+    {
+        // Given an incident told to companies A and B, each with an owner and an admin, where only A asked Lesily to file
+        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $breachId);
+        $others = [$this->aCompanyMember($this->otherCompany, 'owner'), $this->aCompanyMember($this->otherCompany, 'admin')];
+        $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
+
+        // When a platform admin files it for company A and the queued reactors run
+        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        $this->runTheFilingReactors();
+
+        // Then A's owner and admin are told Lesily filed for them, and B's people hear nothing
+        $response->assertOk();
+        $this->assertToldFiled($this->contosoCompany, $breachId);
+        foreach ($others as $member) {
+            Notification::assertNothingSentTo($member);
+        }
+    }
+
+    // Happy
     #[Test]
     public function when_an_admin_files_for_a_company_that_asked_then_it_is_recorded_projected_and_audited(): void
     {
@@ -469,27 +447,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertRegulatorMailed((string) $this->filingOf($breachId, $this->contosoCompany)->filed_body_hash);
     }
 
-    #[Test]
-    public function when_the_filing_is_recorded_then_the_owner_and_admins_are_told_and_the_other_company_hears_nothing(): void
-    {
-        // Given an incident told to companies A and B, each with an owner and an admin, where only A asked Lesily to file
-        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
-        $this->aFilingRequestBy($this->contosoCompany, $breachId);
-        $others = [$this->aCompanyMember($this->otherCompany, 'owner'), $this->aCompanyMember($this->otherCompany, 'admin')];
-        $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
-
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
-        $this->runTheFilingReactors();
-
-        // Then A's owner and admin are told Lesily filed for them, and B's people hear nothing
-        $response->assertOk();
-        $this->assertToldFiled($this->contosoCompany, $breachId);
-        foreach ($others as $member) {
-            Notification::assertNothingSentTo($member);
-        }
-    }
-
     protected function fileFor(?User $actor, string $breachId, string $companyId): TestResponse
     {
         if ($actor !== null) {
@@ -497,6 +454,89 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         }
 
         return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/companies/{$companyId}/filing");
+    }
+
+    /**
+     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
+     */
+    protected function assertNothingFiled(string $breachId, array $before): void
+    {
+        $this->assertSame($before, $this->snapshotOf($breachId));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        $this->assertNoHandlersQueuedFor(BreachFiledWithRegulator::class);
+    }
+
+    /**
+     * @return array<string, array{Closure(self): string}>
+     */
+    public static function provideCompaniesNotOnTheIncident(): array
+    {
+        return [
+            'a company not on it' => [fn (self $fileBreachWithRegulatorTest): string => $fileBreachWithRegulatorTest->contosoCompany->getKey()],
+            'an unknown company' => [fn (self $fileBreachWithRegulatorTest): string => '019a5b2e-7c1d-7f00-8a00-0000000000c0'],
+            'not a company id' => [fn (self $fileBreachWithRegulatorTest): string => 'not-a-company'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory, Closure(BreachIncidentCompanyFactory, string, string): BreachIncidentCompanyFactory, string}>
+     */
+    public static function provideFilingsNotOpen(): array
+    {
+        return [
+            'the company has not asked' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->notified(),
+                'The company has not asked Lesily to file this breach.',
+            ],
+            'already filed for' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId, string $platformAdminId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filed($ownerId, $platformAdminId),
+                'Lesily has already filed this breach with the regulator for the company.',
+            ],
+            'the companies are not yet notified' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory,
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory,
+                'A breach is filed with the regulator only after its companies are notified.',
+            ],
+            'resolved' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($ownerId),
+                'A resolved breach incident is not filed with the regulator.',
+            ],
+            'a false alarm' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory,
+                'A false alarm is not filed with the regulator.',
+            ],
+        ];
+    }
+
+    /**
+     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
+     */
+    protected function assertNothingFiledOrAudited(string $breachId, array $before): void
+    {
+        $this->assertSame($before, $this->snapshotOf($breachId));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    protected function filingOf(string $breachId, Company $company): BreachIncidentCompany
+    {
+        return BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereCompany($company)->sole();
+    }
+
+    protected function assertAuditCitesTheFilingOf(string $breachId, Company $company): void
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $breachId)
+            ->where('event_class', BreachFiledWithRegulator::class)
+            ->where('event_properties->companyId', $company->getKey())
+            ->sole();
+
+        $this->assertDatabaseHas('audit_trail', ['stored_event_id' => $eloquentStoredEvent->getKey(), 'subject_id' => $breachId, 'action' => 'breach_filed_with_regulator']);
     }
 
     /**
@@ -508,6 +548,18 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->notifyCompanies($this->platformAdmin, $breachId);
 
         return $breachId;
+    }
+
+    protected function runTheFilingReactors(): void
+    {
+        $this->runQueuedHandlersFor(BreachFiledWithRegulator::class);
+    }
+
+    protected function theRegulatorMail(): BreachRegulatorNoticeMail
+    {
+        Mail::assertQueuedCount(1);
+
+        return Mail::queued(BreachRegulatorNoticeMail::class)->sole();
     }
 
     protected function correctTheCount(string $breachId, Company $company, int $count): void
@@ -523,6 +575,15 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         return LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', $eventClass)->sole()->event_properties['part'];
     }
 
+    protected function assertRegulatorMailed(string $bodyHash): void
+    {
+        $breachRegulatorNoticeMail = $this->theRegulatorMail();
+
+        $this->assertTrue($breachRegulatorNoticeMail->hasTo(self::REGULATOR));
+        $this->assertSame($bodyHash, hash('sha256', $breachRegulatorNoticeMail->noticeText()));
+        $this->assertStringContainsString($breachRegulatorNoticeMail->noticeText(), html_entity_decode(strip_tags($breachRegulatorNoticeMail->render()), ENT_QUOTES));
+    }
+
     protected function assertToldFiled(Company $company, string $breachId): void
     {
         $recipients = $company->ownerAndAdmins();
@@ -535,32 +596,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
                 && $systemNotification->companyId === $company->getKey()
                 && $systemNotification->details === ['incident' => $breachId, 'filed_at' => self::FILED_AT_WORDS]);
         }
-    }
-
-    protected function runTheFilingReactors(): void
-    {
-        $this->runQueuedHandlersFor(BreachFiledWithRegulator::class);
-    }
-
-    protected function theRegulatorMail(): BreachRegulatorNoticeMail
-    {
-        Mail::assertQueuedCount(1);
-
-        return Mail::queued(BreachRegulatorNoticeMail::class)->sole();
-    }
-
-    protected function assertRegulatorMailed(string $bodyHash): void
-    {
-        $breachRegulatorNoticeMail = $this->theRegulatorMail();
-
-        $this->assertTrue($breachRegulatorNoticeMail->hasTo(self::REGULATOR));
-        $this->assertSame($bodyHash, hash('sha256', $breachRegulatorNoticeMail->noticeText()));
-        $this->assertStringContainsString($breachRegulatorNoticeMail->noticeText(), html_entity_decode(strip_tags($breachRegulatorNoticeMail->render()), ENT_QUOTES));
-    }
-
-    protected function filingOf(string $breachId, Company $company): BreachIncidentCompany
-    {
-        return BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereCompany($company)->sole();
     }
 
     protected function assertFiledFor(TestResponse $response, Company $company, User $platformAdmin): void
@@ -619,37 +654,5 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
         $this->assertSame('Symfony', $auditEntry->user_agent);
-    }
-
-    protected function assertAuditCitesTheFilingOf(string $breachId, Company $company): void
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $breachId)
-            ->where('event_class', BreachFiledWithRegulator::class)
-            ->where('event_properties->companyId', $company->getKey())
-            ->sole();
-
-        $this->assertDatabaseHas('audit_trail', ['stored_event_id' => $eloquentStoredEvent->getKey(), 'subject_id' => $breachId, 'action' => 'breach_filed_with_regulator']);
-    }
-
-    /**
-     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
-     */
-    protected function assertNothingFiledOrAudited(string $breachId, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    /**
-     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
-     */
-    protected function assertNothingFiled(string $breachId, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-        $this->assertNoHandlersQueuedFor(BreachFiledWithRegulator::class);
     }
 }

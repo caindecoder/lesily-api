@@ -30,6 +30,7 @@ class UnlinkGoogleAccountTest extends AuthTestCase
             ->create();
     }
 
+    // Sad
     #[Test]
     public function when_not_signed_in_then_the_unlink_is_refused_as_unauthenticated(): void
     {
@@ -151,6 +152,7 @@ class UnlinkGoogleAccountTest extends AuthTestCase
         $this->assertStillLinked(2);
     }
 
+    // Happy
     #[Test]
     public function when_google_is_unlinked_then_the_users_other_sessions_are_revoked(): void
     {
@@ -179,6 +181,13 @@ class UnlinkGoogleAccountTest extends AuthTestCase
         $this->assertUnlinked($response);
     }
 
+    protected function assertStillLinked(int $sessions): void
+    {
+        $this->assertSame(self::GOOGLE_SUBJECT, $this->user->fresh()?->google_id, 'A refused unlink must keep the link.');
+        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $this->user->getKey())->count());
+        $this->assertSame($sessions, $this->user->tokens()->count(), 'A refused unlink must end no session.');
+    }
+
     /** @return array<string, array{array<string, mixed>, string}> */
     public static function provideInvalidUnlinkPayloads(): array
     {
@@ -186,6 +195,15 @@ class UnlinkGoogleAccountTest extends AuthTestCase
             'missing' => [[], 'The password field is required.'],
             'not a string' => [['password' => 123], 'The password field must be a string.'],
         ];
+    }
+
+    protected function assertNotLinkedRefusal(TestResponse $response, User $user): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::GoogleNotLinked);
+        $response->assertJsonPath('message', 'Google is not linked to this account.');
+        $this->assertSame(2, $user->tokens()->count(), 'A not-linked refusal must end no session.');
+        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $user->getKey())->count());
+        $this->assertNull($user->fresh()?->google_unlinked_at, 'A not-linked refusal must not mark an unlink.');
     }
 
     protected function assertUnlinked(TestResponse $response): void
@@ -201,21 +219,5 @@ class UnlinkGoogleAccountTest extends AuthTestCase
             ['userId' => $this->user->getKey(), 'unlinkedAt' => now()->toAtomString()],
             Arr::only($eloquentStoredEvent->event_properties, ['userId', 'unlinkedAt']),
         );
-    }
-
-    protected function assertNotLinkedRefusal(TestResponse $response, User $user): void
-    {
-        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::GoogleNotLinked);
-        $response->assertJsonPath('message', 'Google is not linked to this account.');
-        $this->assertSame(2, $user->tokens()->count(), 'A not-linked refusal must end no session.');
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $user->getKey())->count());
-        $this->assertNull($user->fresh()?->google_unlinked_at, 'A not-linked refusal must not mark an unlink.');
-    }
-
-    protected function assertStillLinked(int $sessions): void
-    {
-        $this->assertSame(self::GOOGLE_SUBJECT, $this->user->fresh()?->google_id, 'A refused unlink must keep the link.');
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $this->user->getKey())->count());
-        $this->assertSame($sessions, $this->user->tokens()->count(), 'A refused unlink must end no session.');
     }
 }

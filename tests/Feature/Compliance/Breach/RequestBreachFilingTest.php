@@ -42,6 +42,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_a_guest_asks_lesily_to_file_then_they_are_unauthenticated(): void
     {
@@ -152,17 +153,6 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertNothingRequested($breachIncidentCompany->breach_incident_id, $before);
     }
 
-    /**
-     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory}>
-     */
-    public static function provideStagesNeverTold(): array
-    {
-        return [
-            'recorded' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory],
-            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm()],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideClosedFilings')]
     public function when_the_filing_is_no_longer_open_then_the_request_is_refused_with_the_reason(Closure $atStage, Closure $rowState, string $message): void
@@ -177,30 +167,6 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         // Then the request is refused with the reason and nothing is requested
         $this->assertRefusedAsNotOpen($response, $message);
         $this->assertNothingRequested($breachIncidentCompany->breach_incident_id, $before);
-    }
-
-    /**
-     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory, Closure(BreachIncidentCompanyFactory, string, string): BreachIncidentCompanyFactory, string}>
-     */
-    public static function provideClosedFilings(): array
-    {
-        return [
-            'already requested' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($ownerId),
-                'Lesily has already been asked to file this breach for the company.',
-            ],
-            'already filed for' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId, string $platformAdminId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filed($ownerId, $platformAdminId),
-                'Lesily has already filed this breach with the regulator for the company.',
-            ],
-            'resolved' => [
-                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(),
-                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->notified(),
-                'A resolved breach incident takes no filing request.',
-            ],
-        ];
     }
 
     #[Test]
@@ -219,6 +185,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertNothingStored($breachId, $before);
     }
 
+    // Edge
     #[Test]
     public function when_the_request_is_recorded_then_no_alert_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -313,6 +280,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertSame([$eloquentStoredEvent->getKey(), $secondId], [$auditEntry->stored_event_id, $auditEntry->subject_id]);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_asks_then_the_instruction_is_recorded_and_the_notices_list_shows_it_requested(): void
     {
@@ -356,6 +324,25 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
     }
 
     /**
+     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
+     */
+    protected function assertNothingRequested(string $breachId, array $before): void
+    {
+        $this->assertNothingStored($breachId, $before);
+        $this->assertNoHandlersQueuedFor(BreachFilingRequested::class);
+    }
+
+    /**
+     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
+     */
+    protected function assertNothingStored(string $breachId, array $before): void
+    {
+        $this->assertSame($before, $this->snapshotOf($breachId));
+        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFilingRequested::class)->count());
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    /**
      * @return array<string, array{string}>
      */
     public static function provideRolesWithoutTheRequestPermission(): array
@@ -367,6 +354,41 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
             'employee' => ['employee'],
             'auditor' => ['auditor'],
             'manager' => ['manager'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory}>
+     */
+    public static function provideStagesNeverTold(): array
+    {
+        return [
+            'recorded' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory],
+            'a false alarm' => [fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->falseAlarm()],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(BreachIncidentRecordFactory): BreachIncidentRecordFactory, Closure(BreachIncidentCompanyFactory, string, string): BreachIncidentCompanyFactory, string}>
+     */
+    public static function provideClosedFilings(): array
+    {
+        return [
+            'already requested' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($ownerId),
+                'Lesily has already been asked to file this breach for the company.',
+            ],
+            'already filed for' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->companiesNotified(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory, string $ownerId, string $platformAdminId): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filed($ownerId, $platformAdminId),
+                'Lesily has already filed this breach with the regulator for the company.',
+            ],
+            'resolved' => [
+                fn (BreachIncidentRecordFactory $breachIncidentRecordFactory): BreachIncidentRecordFactory => $breachIncidentRecordFactory->resolved(),
+                fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->notified(),
+                'A resolved breach incident takes no filing request.',
+            ],
         ];
     }
 
@@ -387,6 +409,22 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertNotNull($breachIncidentCompany->filing_requested_at);
         $this->assertTrue(CarbonImmutable::parse(self::REQUESTED_AT)->equalTo($breachIncidentCompany->filing_requested_at));
         $this->assertSame($owner->getKey(), $breachIncidentCompany->filing_requested_by);
+    }
+
+    protected function assertRequestStored(string $breachId, Company $company, User $owner): int
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('aggregate_uuid', $breachId)
+            ->where('event_class', BreachFilingRequested::class)
+            ->sole();
+
+        $this->assertSame([$company->getKey(), $owner->getKey(), CarbonImmutable::parse(self::REQUESTED_AT)->toIso8601String()], [
+            $eloquentStoredEvent->event_properties['companyId'],
+            $eloquentStoredEvent->event_properties['requestedByUserId'],
+            CarbonImmutable::parse($eloquentStoredEvent->event_properties['requestedAt'])->toIso8601String(),
+        ]);
+
+        return (int) $eloquentStoredEvent->getKey();
     }
 
     protected function assertRequestAudited(TestResponse $response, string $breachId, int $storedEventId): void
@@ -434,40 +472,5 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $breachIncidentCompany = BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereCompany($company)->sole();
         $this->assertSame([null, null], [$breachIncidentCompany->filing_requested_at, $breachIncidentCompany->filing_requested_by]);
         Notification::assertNothingSentTo($owner);
-    }
-
-    protected function assertRequestStored(string $breachId, Company $company, User $owner): int
-    {
-        $eloquentStoredEvent = LesilyStoredEvent::query()
-            ->where('aggregate_uuid', $breachId)
-            ->where('event_class', BreachFilingRequested::class)
-            ->sole();
-
-        $this->assertSame([$company->getKey(), $owner->getKey(), CarbonImmutable::parse(self::REQUESTED_AT)->toIso8601String()], [
-            $eloquentStoredEvent->event_properties['companyId'],
-            $eloquentStoredEvent->event_properties['requestedByUserId'],
-            CarbonImmutable::parse($eloquentStoredEvent->event_properties['requestedAt'])->toIso8601String(),
-        ]);
-
-        return (int) $eloquentStoredEvent->getKey();
-    }
-
-    /**
-     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
-     */
-    protected function assertNothingRequested(string $breachId, array $before): void
-    {
-        $this->assertNothingStored($breachId, $before);
-        $this->assertNoHandlersQueuedFor(BreachFilingRequested::class);
-    }
-
-    /**
-     * @param  array{0: array<string, mixed>, 1: array<int, array<string, mixed>>}  $before
-     */
-    protected function assertNothingStored(string $breachId, array $before): void
-    {
-        $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFilingRequested::class)->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 }

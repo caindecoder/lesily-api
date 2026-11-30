@@ -30,7 +30,7 @@ class InviteUserTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     public function when_the_email_is_already_an_active_member_then_the_invite_is_rejected(): void
@@ -110,20 +110,6 @@ class InviteUserTest extends MembershipsTestCase
         $this->assertNoInvitationCreated();
     }
 
-    /**
-     * @return array<string, array{array<string, string>, string, string}>
-     */
-    public static function provideInvalidInviteInputs(): array
-    {
-        return [
-            'malformed email' => [['email' => 'not-an-email', 'roleCode' => 'employee'], 'email', 'The email field must be a valid email address.'],
-            'empty email' => [['email' => '', 'roleCode' => 'employee'], 'email', 'The email field is required.'],
-            'over-long email' => [['email' => str_repeat('a', 64).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.'.str_repeat('d', 60).'.'.str_repeat('e', 60).'.lk', 'roleCode' => 'employee'], 'email', 'The email field must not be greater than 255 characters.'],
-            'missing role code' => [['email' => 'newuser@contoso.lk'], 'roleCode', 'The role code field is required.'],
-            'unknown role code' => [['email' => 'newuser@contoso.lk', 'roleCode' => 'super_admin'], 'roleCode', 'The selected role code is invalid.'],
-        ];
-    }
-
     #[Test]
     #[DataProvider('provideNonInvitingRoles')]
     public function when_the_actor_role_lacks_the_invite_permission_then_the_invite_is_denied(string $roleCode): void
@@ -143,25 +129,6 @@ class InviteUserTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_invites_fail_validation_then_they_spend_no_allowance(): void
-    {
-        // Given an admin whose twenty invites were all refused as malformed
-        for ($i = 0; $i < InvitationAllowance::PER_HOUR; $i++) {
-            $this->invite($this->admin, $this->company, ['email' => 'not-an-email', 'roleCode' => 'employee']);
-        }
-
-        // When they send a well-formed invite within the hour
-        $response = $this->invite($this->admin, $this->company, [
-            'email' => 'well-formed@contoso.lk',
-            'roleCode' => 'employee',
-        ]);
-
-        // Then it is sent, the malformed ones having cost nothing
-        $response->assertCreated();
-        $this->assertDatabaseCount('invitations', 1);
-    }
-
-    #[Test]
     public function when_the_hourly_invite_allowance_is_spent_then_the_next_invite_is_throttled(): void
     {
         // Given an admin who has spent the full hourly invite allowance
@@ -175,23 +142,6 @@ class InviteUserTest extends MembershipsTestCase
 
         // Then the invite is throttled
         $this->assertThrottled($response);
-    }
-
-    #[Test]
-    public function when_another_admin_has_spent_their_allowance_then_this_admin_can_still_invite(): void
-    {
-        // Given two admins of one company, the first of whom has spent the hourly allowance
-        $actor = $this->aCompanyMember($this->company, 'admin');
-        $this->exhaustInviteLimit($this->admin, $this->company);
-
-        // When the second admin sends an invite within the hour
-        $response = $this->invite($actor, $this->company, [
-            'email' => 'from-the-other-admin@contoso.lk',
-            'roleCode' => 'employee',
-        ]);
-
-        // Then it is sent — each admin has their own allowance
-        $response->assertCreated();
     }
 
     #[Test]
@@ -251,7 +201,42 @@ class InviteUserTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    // --- Edge ---
+    // Edge
+    #[Test]
+    public function when_invites_fail_validation_then_they_spend_no_allowance(): void
+    {
+        // Given an admin whose twenty invites were all refused as malformed
+        for ($i = 0; $i < InvitationAllowance::PER_HOUR; $i++) {
+            $this->invite($this->admin, $this->company, ['email' => 'not-an-email', 'roleCode' => 'employee']);
+        }
+
+        // When they send a well-formed invite within the hour
+        $response = $this->invite($this->admin, $this->company, [
+            'email' => 'well-formed@contoso.lk',
+            'roleCode' => 'employee',
+        ]);
+
+        // Then it is sent, the malformed ones having cost nothing
+        $response->assertCreated();
+        $this->assertDatabaseCount('invitations', 1);
+    }
+
+    #[Test]
+    public function when_another_admin_has_spent_their_allowance_then_this_admin_can_still_invite(): void
+    {
+        // Given two admins of one company, the first of whom has spent the hourly allowance
+        $actor = $this->aCompanyMember($this->company, 'admin');
+        $this->exhaustInviteLimit($this->admin, $this->company);
+
+        // When the second admin sends an invite within the hour
+        $response = $this->invite($actor, $this->company, [
+            'email' => 'from-the-other-admin@contoso.lk',
+            'roleCode' => 'employee',
+        ]);
+
+        // Then it is sent — each admin has their own allowance
+        $response->assertCreated();
+    }
 
     #[Test]
     public function when_the_body_names_another_company_then_the_invite_stays_in_the_context_company(): void
@@ -413,41 +398,6 @@ class InviteUserTest extends MembershipsTestCase
         $this->assertNotNull(Invitation::query()->whereKey($membershipId)->sole()->accepted_at);
     }
 
-    // --- Happy ---
-
-    #[Test]
-    #[DataProvider('provideInvitingRoles')]
-    public function when_an_authorized_role_invites_a_new_email_then_a_pending_invitation_is_created(string $roleCode): void
-    {
-        // Given a member holding a role that may invite
-        $actor = $this->memberWithRole($roleCode);
-
-        // When they invite a brand-new email
-        $response = $this->invite($actor, $this->company, [
-            'email' => 'newuser@contoso.lk',
-            'roleCode' => 'employee',
-        ]);
-
-        // Then a pending invitation is stored (hashed token at rest, 7-day expiry,
-        // event-sourced) and the invite email is queued with the plaintext accept-link
-        $response->assertCreated();
-        $response->assertJsonStructure(['data' => ['id', 'email', 'role', 'expires_at']]);
-        $this->assertPendingInvitationCreated($this->company, 'newuser@contoso.lk', 'employee');
-        $this->assertInvitationMailQueued($this->company, 'newuser@contoso.lk');
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideInvitingRoles(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-        ];
-    }
-
     #[Test]
     public function when_an_existing_nonmember_user_is_invited_then_a_pending_invitation_is_created_without_a_membership(): void
     {
@@ -497,6 +447,29 @@ class InviteUserTest extends MembershipsTestCase
             ->count());
     }
 
+    // Happy
+
+    #[Test]
+    #[DataProvider('provideInvitingRoles')]
+    public function when_an_authorized_role_invites_a_new_email_then_a_pending_invitation_is_created(string $roleCode): void
+    {
+        // Given a member holding a role that may invite
+        $actor = $this->memberWithRole($roleCode);
+
+        // When they invite a brand-new email
+        $response = $this->invite($actor, $this->company, [
+            'email' => 'newuser@contoso.lk',
+            'roleCode' => 'employee',
+        ]);
+
+        // Then a pending invitation is stored (hashed token at rest, 7-day expiry,
+        // event-sourced) and the invite email is queued with the plaintext accept-link
+        $response->assertCreated();
+        $response->assertJsonStructure(['data' => ['id', 'email', 'role', 'expires_at']]);
+        $this->assertPendingInvitationCreated($this->company, 'newuser@contoso.lk', 'employee');
+        $this->assertInvitationMailQueued($this->company, 'newuser@contoso.lk');
+    }
+
     #[Test]
     public function when_an_invite_is_sent_then_the_audit_trail_records_who_was_invited_as_what(): void
     {
@@ -513,6 +486,20 @@ class InviteUserTest extends MembershipsTestCase
         $response->assertCreated();
         $this->assertInvitationAudited($response, Invitation::query()->sole(), AuditAction::UserInvited);
         $this->assertActedBy(AuditAction::UserInvited, $this->admin, 'admin');
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string, string}>
+     */
+    public static function provideInvalidInviteInputs(): array
+    {
+        return [
+            'malformed email' => [['email' => 'not-an-email', 'roleCode' => 'employee'], 'email', 'The email field must be a valid email address.'],
+            'empty email' => [['email' => '', 'roleCode' => 'employee'], 'email', 'The email field is required.'],
+            'over-long email' => [['email' => str_repeat('a', 64).'@'.str_repeat('b', 60).'.'.str_repeat('c', 60).'.'.str_repeat('d', 60).'.'.str_repeat('e', 60).'.lk', 'roleCode' => 'employee'], 'email', 'The email field must not be greater than 255 characters.'],
+            'missing role code' => [['email' => 'newuser@contoso.lk'], 'roleCode', 'The role code field is required.'],
+            'unknown role code' => [['email' => 'newuser@contoso.lk', 'roleCode' => 'super_admin'], 'roleCode', 'The selected role code is invalid.'],
+        ];
     }
 
     /**
@@ -557,5 +544,17 @@ class InviteUserTest extends MembershipsTestCase
             $response->collect('data')->pluck('id')->all(),
             'The re-invited pending row must appear in the roster.'
         );
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideInvitingRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+        ];
     }
 }

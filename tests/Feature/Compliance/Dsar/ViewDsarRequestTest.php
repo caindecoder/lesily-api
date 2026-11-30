@@ -9,6 +9,7 @@ use App\Compliance\Dsar\Entities\DsarRequestRecord;
 
 class ViewDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_a_guest_views_a_request_then_they_are_refused_as_unauthenticated(): void
     {
@@ -69,6 +70,7 @@ class ViewDsarRequestTest extends DsarTestCase
         $this->assertHiddenAsNotFound($response, $dsarRequest->getKey());
     }
 
+    // Edge
     #[Test]
     public function when_the_download_window_has_closed_then_no_download_is_offered(): void
     {
@@ -118,6 +120,7 @@ class ViewDsarRequestTest extends DsarTestCase
         $this->assertDsarRequestShown($response, $dsarRequest, false);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRolesWithViewAll')]
     public function when_a_view_all_holder_views_any_company_request_then_it_is_shown(string $roleCode): void

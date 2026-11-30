@@ -31,6 +31,7 @@ class ResendInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_invitation_unknown_then_resend_refused(): void
     {
@@ -59,22 +60,6 @@ class ResendInvitationTest extends MembershipsTestCase
         // Then
         $response->assertForbidden();
         $this->assertInvitationNotResent($response, ApiErrorCode::RoleInsufficient, $invitation->token_hash);
-    }
-
-    /**
-     * Roles WITHOUT users.invite — resend is denied for them (matrix D4/R1:
-     * owner/admin/hr_officer hold it; auditor is read-only).
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function provideDeniedResendRoles(): array
-    {
-        return [
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
-            'manager' => ['manager'],
-            'auditor' => ['auditor'],
-        ];
     }
 
     #[Test]
@@ -242,6 +227,7 @@ class ResendInvitationTest extends MembershipsTestCase
         $this->assertInvitationNotConsumed($this->company, 'invitee@contoso.lk');
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideAllowedResendRoles')]
     public function when_pending_invitation_resent_then_token_rotated_and_mail_requeued(string $roleCode): void
@@ -300,20 +286,6 @@ class ResendInvitationTest extends MembershipsTestCase
     }
 
     /**
-     * Roles WITH users.invite (matrix D4/R1) — each may resend.
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function provideAllowedResendRoles(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-        ];
-    }
-
-    /**
      * Resend the invitation $invitationId as $actor acting in $company's context.
      */
     protected function resendInvitation(User $actor, Company $company, string $invitationId): TestResponse
@@ -327,12 +299,51 @@ class ResendInvitationTest extends MembershipsTestCase
         );
     }
 
+    /**
+     * Roles WITHOUT users.invite — resend is denied for them (matrix D4/R1:
+     * owner/admin/hr_officer hold it; auditor is read-only).
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function provideDeniedResendRoles(): array
+    {
+        return [
+            'payroll officer' => ['payroll_officer'],
+            'employee' => ['employee'],
+            'manager' => ['manager'],
+            'auditor' => ['auditor'],
+        ];
+    }
+
     protected function theInvitation(Company $company, string $email): Invitation
     {
         return Invitation::query()
             ->where('company_id', $company->getKey())
             ->where('email', $email)
             ->sole();
+    }
+
+    /**
+     * The resend was refused with $apiErrorCode (the caller pins the status) and changed nothing: the stored token
+     * hash is untouched (no rotation) and no InvitationMail was queued beyond
+     * the single arrange-time invite mail.
+     */
+    protected function assertInvitationNotResent(TestResponse $response, ApiErrorCode $apiErrorCode, string $oldTokenHash): void
+    {
+        $response->assertJsonPath('error_code', $apiErrorCode->value);
+        $this->assertDatabaseHas('invitations', ['token_hash' => $oldTokenHash]);
+        Mail::assertQueued(InvitationMail::class, 1);
+    }
+
+    /**
+     * The resend was refused as not-pending with the collapsed admin-facing
+     * message the UC pins (s110 R3), and changed nothing.
+     */
+    protected function assertResendRefusedAsNotPending(TestResponse $response, string $oldTokenHash): void
+    {
+        $response->assertUnprocessable();
+        $this->assertInvitationNotResent($response, ApiErrorCode::InviteNotPending, $oldTokenHash);
+        $response->assertJsonPath('message', 'This invitation is no longer pending.');
     }
 
     /**
@@ -360,18 +371,6 @@ class ResendInvitationTest extends MembershipsTestCase
     }
 
     /**
-     * The resend was refused with $apiErrorCode (the caller pins the status) and changed nothing: the stored token
-     * hash is untouched (no rotation) and no InvitationMail was queued beyond
-     * the single arrange-time invite mail.
-     */
-    protected function assertInvitationNotResent(TestResponse $response, ApiErrorCode $apiErrorCode, string $oldTokenHash): void
-    {
-        $response->assertJsonPath('error_code', $apiErrorCode->value);
-        $this->assertDatabaseHas('invitations', ['token_hash' => $oldTokenHash]);
-        Mail::assertQueued(InvitationMail::class, 1);
-    }
-
-    /**
      * The resend failed after its event write and was rolled back whole: a
      * 500, the old token hash still stored, only the arrange-time email, and
      * no UserInvitationResent left on the stream.
@@ -381,6 +380,20 @@ class ResendInvitationTest extends MembershipsTestCase
         $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
         $this->assertInvitationNotResent($response, ApiErrorCode::InternalError, $oldTokenHash);
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserInvitationResent::class)->count());
+    }
+
+    /**
+     * Roles WITH users.invite (matrix D4/R1) — each may resend.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function provideAllowedResendRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'admin' => ['admin'],
+            'hr officer' => ['hr_officer'],
+        ];
     }
 
     /**
@@ -395,17 +408,6 @@ class ResendInvitationTest extends MembershipsTestCase
         $response->assertOk();
         $response->assertJsonPath('data.id', $invitationId);
         $response->assertJsonPath('data.expires_at', $invitation->expires_at->toJSON());
-    }
-
-    /**
-     * The resend was refused as not-pending with the collapsed admin-facing
-     * message the UC pins (s110 R3), and changed nothing.
-     */
-    protected function assertResendRefusedAsNotPending(TestResponse $response, string $oldTokenHash): void
-    {
-        $response->assertUnprocessable();
-        $this->assertInvitationNotResent($response, ApiErrorCode::InviteNotPending, $oldTokenHash);
-        $response->assertJsonPath('message', 'This invitation is no longer pending.');
     }
 
     /**
