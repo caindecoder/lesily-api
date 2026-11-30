@@ -36,7 +36,7 @@ class ListInvoicesTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
-    // --- Sad ---
+    // Sad
 
     /**
      * @param  array<string, mixed>  $query
@@ -108,7 +108,7 @@ class ListInvoicesTest extends BillingTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
-    // --- Edge ---
+    // Edge
 
     #[Test]
     #[DataProvider('provideInvoicelessCompanyKinds')]
@@ -303,7 +303,7 @@ class ListInvoicesTest extends BillingTestCase
         $this->assertInvoiceIdsExactly($response, [$atFloorInvoice->getKey(), $atCeilingInvoice->getKey()]);
     }
 
-    // --- Happy ---
+    // Happy
 
     #[Test]
     #[DataProvider('provideStoredStatuses')]

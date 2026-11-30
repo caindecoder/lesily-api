@@ -15,6 +15,7 @@ use App\Foundation\Auth\Totp\LoginChallengeStore;
  */
 class LoginChallengeStoreTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_a_cached_challenge_payload_is_incomplete_then_it_does_not_resolve(): void
     {
@@ -72,6 +73,7 @@ class LoginChallengeStoreTest extends AuthTestCase
         $this->assertNull($this->store()->find($challengeId), 'A failure must not extend the challenge lifetime.');
     }
 
+    // Edge
     #[Test]
     public function when_a_failure_is_recorded_for_an_unknown_challenge_then_it_is_a_no_op(): void
     {
@@ -129,6 +131,7 @@ class LoginChallengeStoreTest extends AuthTestCase
         $this->assertSame(LoginChallengeStore::MAX_ATTEMPTS - 1, $twoFactorChallenge->attemptsRemaining);
     }
 
+    // Happy
     #[Test]
     public function when_a_failure_is_recorded_then_the_remaining_attempts_decrement(): void
     {

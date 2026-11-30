@@ -32,6 +32,7 @@ class IssueInvoiceTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_an_issued_invoice_is_issued_again_then_the_reissue_is_rejected(): void
     {
@@ -156,6 +157,7 @@ class IssueInvoiceTest extends BillingTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_an_invoice_is_issued_for_the_minimum_one_cent_then_it_is_accepted(): void
     {
@@ -204,6 +206,7 @@ class IssueInvoiceTest extends BillingTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_an_invoice_is_issued_then_the_pending_invoice_and_its_line_items_are_projected(): void
     {

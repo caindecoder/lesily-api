@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class DownloadDsarExportTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_a_guest_downloads_an_export_then_they_must_sign_in(): void
     {
@@ -118,6 +119,7 @@ class DownloadDsarExportTest extends DsarTestCase
         $this->assertDownloadsAudited($dsarRequest, 0);
     }
 
+    // Edge
     #[Test]
     public function when_downloaded_one_second_before_the_window_closes_then_the_export_is_served(): void
     {
@@ -178,6 +180,7 @@ class DownloadDsarExportTest extends DsarTestCase
         $this->assertDownloadsAudited($dsarRequest, 2);
     }
 
+    // Happy
     #[Test]
     public function when_the_subject_downloads_a_ready_export_then_the_zip_is_served_and_audited(): void
     {

@@ -27,6 +27,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         $this->deadIgnoreEntries = new DeadIgnoreEntries;
     }
 
+    // Sad
     #[Test]
     public function when_an_entry_names_a_missing_class_then_it_is_reported(): void
     {
@@ -87,6 +88,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         );
     }
 
+    // Happy
     #[Test]
     public function when_entries_name_a_live_class_and_method_without_a_line_then_nothing_is_reported(): void
     {

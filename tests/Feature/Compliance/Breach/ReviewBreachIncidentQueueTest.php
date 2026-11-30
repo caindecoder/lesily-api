@@ -17,6 +17,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_opens_the_queue_then_they_are_refused(): void
     {
@@ -91,6 +92,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         $this->assertEmptyFilterValueRejected(ReviewBreachQueueCommand::class, $field, $value);
     }
 
+    // Edge
     #[Test]
     public function when_no_incident_is_recorded_then_an_empty_page_is_shown_and_the_read_is_audited(): void
     {
@@ -191,6 +193,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         );
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideStages')]
     public function when_the_stage_filter_is_set_then_only_incidents_at_that_stage_are_listed(string $stage): void

@@ -46,7 +46,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->travelTo('2026-06-08 00:00:00');
     }
 
-    // Sad (validation) — a malformed payload is rejected before any aggregate runs.
+    // Sad
     #[Test]
     #[DataProvider('invalidPayloadProvider')]
     public function when_the_registration_payload_is_invalid_then_it_is_rejected_and_nothing_is_created(array $override, string $invalidField, string $expectedMessage): void
@@ -61,9 +61,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertRejectedAndNothingCreated($response, $invalidField, $expectedMessage);
     }
 
-    // Sad (conflict) — a globally-unique identifier already in use is rejected
-    // with 409 (well-formed but conflicts with current state — api-conventions §6),
-    // and nothing new is persisted.
     #[Test]
     #[DataProvider('duplicateFieldProvider')]
     public function when_a_registration_field_is_already_registered_then_it_conflicts(array $override, string $expectedCode, string $expectedMessage): void
@@ -81,8 +78,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingCreatedOrSent($usersBefore, $companiesBefore);
     }
 
-    // Sad (conflict precedence) — when several identifiers collide at once, the
-    // guard reports the first in its own order (email, then BR, then EPF).
     #[Test]
     #[DataProvider('collidingFieldsProvider')]
     public function when_several_registration_fields_are_already_registered_then_the_first_conflict_in_guard_order_is_reported(array $override, string $expectedCode, string $expectedMessage): void
@@ -100,8 +95,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingCreatedOrSent($usersBefore, $companiesBefore);
     }
 
-    // Sad — a registration whose client IP can't be resolved (an empty REMOTE_ADDR) is rejected
-    // with a clean 422, NOT a 500, and no consent record is minted without its IP.
     #[Test]
     public function when_the_client_ip_is_undeterminable_then_registration_is_rejected_as_invalid(): void
     {
@@ -133,9 +126,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingPersisted();
     }
 
-    // Sad (race backstop) — two concurrent signups can both pass the pre-tx
-    // check-then-act guard; the second to persist hits the DB UNIQUE constraint.
-    // That backstop must surface the same field-specific 409, never a 500.
     #[Test]
     #[DataProvider('duplicateFieldProvider')]
     public function when_a_race_slips_past_the_uniqueness_guard_then_the_database_backstop_still_conflicts(array $override, string $expectedCode, string $expectedMessage): void
@@ -155,10 +145,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNoNewAccounts($usersBefore, $companiesBefore);
     }
 
-    // Sad (re-raise) — a unique violation the translator cannot map (an index
-    // outside email/BR/EPF) must surface as the original 500, never be masked as a
-    // registration 409. Bypassing the guard AND nulling the translation forces the
-    // backstop down the unmapped path while a real duplicate still trips the index.
     #[Test]
     public function when_the_backstop_cannot_map_the_violation_then_the_original_error_is_not_masked(): void
     {
@@ -186,9 +172,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNoNewAccounts($usersBefore, $companiesBefore);
     }
 
-    // Sad (atomic rollback) — an unsupported country passes shape validation but
-    // throws mid-transaction (after the owner is written), proving the whole
-    // registration rolls back as one unit.
+    // The country check throws after the owner is written, so this proves the whole signup rolls back.
     #[Test]
     public function when_an_unsupported_country_is_submitted_then_nothing_is_persisted(): void
     {
@@ -220,8 +204,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertNothingPersisted();
     }
 
-    // Sad (rate limit) — the public register endpoint runs under the auth-tier
-    // per-IP limit (10/min) so credential-stuffing and signup abuse are throttled.
+    // The per-IP auth limit is what throttles credential stuffing and signup abuse.
     #[Test]
     public function when_registration_attempts_exceed_the_auth_rate_limit_then_they_are_throttled(): void
     {
@@ -235,6 +218,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
+    // Edge
     #[Test]
     public function when_a_country_with_a_stored_row_is_submitted_then_the_company_is_registered(): void
     {
@@ -250,9 +234,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertSame($country->code, Company::query()->sole()->country);
     }
 
-    // Edge (rate limit) — the limit is keyed per-IP, so one abusive client can't
-    // throttle signups for everyone (the limiter is excluded from mutation testing,
-    // so this behavioural test is the only guard on the ->by(ip) key).
+    // The limiter is outside mutation testing, so this is the only guard on its per-IP key.
     #[Test]
     public function when_a_separate_ip_registers_then_it_is_unaffected_by_another_ips_throttle(): void
     {
@@ -296,9 +278,7 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertSame(2, Company::query()->where('name', 'Contoso')->count());
     }
 
-    // Edge — register is UA-derived (no deviceName on the register contract, per design):
-    // a client-supplied deviceName smuggled into the body is ignored in favour of the
-    // User-Agent, so the signup seam can't be used to set an arbitrary token name.
+    // Stops the signup body from setting an arbitrary token name.
     #[Test]
     public function when_an_owner_registers_with_a_supplied_device_name_then_it_is_ignored_in_favour_of_the_user_agent(): void
     {
@@ -329,8 +309,8 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertOwnerEnrolledWithEmergencyContact('nimal@contoso.lk');
     }
 
-    // Edge — registration mints the owner's first session, so the device name + "last
-    // seen" stamp apply here too (register has no deviceName field — UA-derived).
+    // Happy
+    // Registration mints the first session, so the device name and last-seen stamp apply here too.
     #[Test]
     public function when_an_owner_registers_then_the_token_is_named_for_the_device_and_last_logged_at_is_stamped(): void
     {
@@ -346,7 +326,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertLastLoggedAtStamped($owner);
     }
 
-    // Happy — the walking skeleton: one POST stands up the whole owner account.
     #[Test]
     public function when_a_valid_owner_registers_then_the_company_starts_its_trial_with_the_owner_enrolled(): void
     {
@@ -364,8 +343,6 @@ class RegisterOwnerTest extends AuthTestCase
         $this->assertCompanyFollowsItsCountry('nimal@contoso.lk');
     }
 
-    // Happy — the issued token is a real credential: it authenticates the new owner
-    // straight through auth:sanctum + auth.company (#03) with the fresh membership.
     #[Test]
     public function when_the_registration_token_is_used_then_it_authenticates_the_new_owner(): void
     {

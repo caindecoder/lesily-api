@@ -43,6 +43,7 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_a_non_owner_member_attempts_the_transfer_then_it_is_refused(): void
     {
@@ -215,6 +216,7 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
+    // Edge
     #[Test]
     public function when_the_transfer_reads_the_rows_it_will_write_then_it_locks_them_in_ascending_order(): void
     {
@@ -291,6 +293,7 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
         $this->assertReactorDeferred(CompanyOwnershipTransferred::class, SystemNotification::class);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_transfers_ownership_to_an_active_teammate_then_ownership_moves_atomically(): void
     {

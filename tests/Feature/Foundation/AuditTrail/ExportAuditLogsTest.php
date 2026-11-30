@@ -52,6 +52,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         $this->putOnPlan($this->company, BillingPlan::Enterprise);
     }
 
+    // Sad
     #[Test]
     public function when_a_guest_exports_the_audit_logs_then_it_is_unauthenticated(): void
     {
@@ -223,6 +224,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         $this->assertRefusedWith($response, Response::HTTP_TOO_MANY_REQUESTS, ApiErrorCode::RateLimitExceeded);
     }
 
+    // Edge
     #[Test]
     public function when_nine_exports_were_made_this_hour_then_the_tenth_is_served(): void
     {
@@ -505,6 +507,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         ));
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideSearchKeys')]
     public function when_a_search_filter_is_given_then_only_matching_rows_are_exported(string $key): void

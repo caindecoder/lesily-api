@@ -29,6 +29,7 @@ use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
  */
 class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_an_incident_was_never_recorded_then_the_aggregate_refuses_the_false_alarm(): void
     {

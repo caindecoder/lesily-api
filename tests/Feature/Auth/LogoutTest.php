@@ -8,8 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class LogoutTest extends AuthTestCase
 {
-    // Sad — the logout endpoint is guarded: a request with no token is rejected
-    // by the Sanctum guard before any revocation runs (proves auth:sanctum is on).
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_logout_is_rejected(): void
     {
@@ -22,9 +21,8 @@ class LogoutTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Edge — the revert-verified oracle: after logout the same token no longer
-    // authenticates a protected route. Goes RED if currentAccessToken()->delete()
-    // is removed, since a no-op logout would leave the token live.
+    // Edge
+    // A logout that deleted nothing would leave this token live.
     #[Test]
     public function when_a_user_has_logged_out_then_the_revoked_token_no_longer_authenticates(): void
     {
@@ -39,9 +37,7 @@ class LogoutTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Edge — logout revokes only the CURRENT session's token: the user's other
-    // active sessions keep working. Distinguishes UC-1-004 from UC-1-011 logout-all
-    // and catches a wrong tokens()->delete() that the single-token oracle would miss.
+    // Catches a logout that deletes every token, which the single-token check would miss.
     #[Test]
     public function when_one_session_logs_out_then_the_users_other_sessions_remain_active(): void
     {
@@ -57,7 +53,7 @@ class LogoutTest extends AuthTestCase
         $this->assertOnlyCurrentSessionRevoked($this->probeWith($current), $this->probeWith($other), $user);
     }
 
-    // Happy — an authenticated user logs out and the request succeeds with no body.
+    // Happy
     #[Test]
     public function when_an_authenticated_user_logs_out_then_the_session_ends(): void
     {

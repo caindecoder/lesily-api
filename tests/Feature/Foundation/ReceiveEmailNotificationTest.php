@@ -16,6 +16,7 @@ use App\Foundation\Notifications\Notifications\SystemNotification;
 
 class ReceiveEmailNotificationTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_email_delivery_fails_then_the_failure_is_logged_without_alerting_the_user(): void
     {
@@ -27,6 +28,7 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         $this->assertFailureLoggedWithRetryConfig($systemNotificationMail);
     }
 
+    // Edge
     #[Test]
     public function when_a_notice_carries_details_then_its_email_and_in_app_record_keep_them(): void
     {
@@ -128,6 +130,7 @@ class ReceiveEmailNotificationTest extends FoundationTestCase
         $this->assertInAppCreatedAndEmailQueuedIndependently($recipient);
     }
 
+    // Happy
     #[Test]
     public function when_the_email_is_built_then_its_subject_is_the_localised_template_with_the_company_name(): void
     {

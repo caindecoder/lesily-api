@@ -32,6 +32,7 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         parent::tearDown();
     }
 
+    // Sad
     #[Test]
     public function when_a_successful_request_is_seen_outside_local_then_it_is_not_recorded(): void
     {
@@ -45,6 +46,7 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         $this->assertFalse($recorded);
     }
 
+    // Edge
     #[Test]
     public function when_running_locally_then_a_successful_request_is_recorded(): void
     {
@@ -58,6 +60,7 @@ class TelescopeKeepsOnlyFailuresOutsideLocalTest extends FoundationTestCase
         $this->assertTrue($recorded);
     }
 
+    // Happy
     /**
      * @param  array<string, mixed>  $content
      */

@@ -14,6 +14,7 @@ class ListDsarRequestsTest extends DsarTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_a_guest_lists_dsar_requests_then_they_are_unauthenticated(): void
     {
@@ -56,6 +57,7 @@ class ListDsarRequestsTest extends DsarTestCase
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
     }
 
+    // Edge
     #[Test]
     public function when_a_view_all_holder_lists_then_other_companies_requests_stay_hidden(): void
     {
@@ -193,6 +195,7 @@ class ListDsarRequestsTest extends DsarTestCase
         $this->assertListedWithFewerQueriesThanRows($response, $queryCount);
     }
 
+    // Happy
     #[Test]
     public function when_a_status_filter_is_given_then_only_requests_in_that_status_are_listed(): void
     {

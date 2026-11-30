@@ -28,6 +28,7 @@ class ExportDsarReportTest extends DsarTestCase
         $this->subject = $this->aCompanyMember($this->company);
     }
 
+    // Sad
     #[Test]
     public function when_the_report_cannot_be_rendered_then_the_export_fails_without_fulfilling(): void
     {
@@ -45,6 +46,7 @@ class ExportDsarReportTest extends DsarTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_the_export_is_built_then_no_secret_appears_in_the_report(): void
     {
@@ -193,6 +195,7 @@ class ExportDsarReportTest extends DsarTestCase
         $this->assertReportCell('Downloaded a copy of personal data (dsar_downloaded)');
     }
 
+    // Happy
     #[Test]
     public function when_a_section_holds_one_entry_then_the_report_lists_each_field_label_before_its_value(): void
     {

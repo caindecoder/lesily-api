@@ -19,6 +19,7 @@ use App\Foundation\Auth\Totp\CacheLoginChallengeStore;
 
 class RecordSignInOutcomesTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_the_password_is_wrong_then_a_failed_sign_in_is_logged(): void
     {
@@ -199,6 +200,7 @@ class RecordSignInOutcomesTest extends AuthTestCase
         $this->assertSame([AccessEventReason::WrongPassword], AccessLogEntry::query()->pluck('reason')->unique()->values()->all());
     }
 
+    // Edge
     #[Test]
     public function when_the_log_write_fails_then_the_sign_in_still_answers_and_the_failure_is_reported(): void
     {
@@ -299,6 +301,7 @@ class RecordSignInOutcomesTest extends AuthTestCase
         $this->assertStringNotContainsString('RECOVER-ONE', (string) json_encode($accessLogEntry->getAttributes()));
     }
 
+    // Happy
     #[Test]
     public function when_a_user_without_two_factor_signs_in_then_a_successful_sign_in_is_logged(): void
     {

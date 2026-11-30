@@ -31,6 +31,7 @@ class ResendInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_invitation_unknown_then_resend_refused(): void
     {
@@ -226,6 +227,7 @@ class ResendInvitationTest extends MembershipsTestCase
         $this->assertInvitationNotConsumed($this->company, 'invitee@contoso.lk');
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideAllowedResendRoles')]
     public function when_pending_invitation_resent_then_token_rotated_and_mail_requeued(string $roleCode): void

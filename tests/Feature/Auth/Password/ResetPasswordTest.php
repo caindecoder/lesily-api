@@ -38,6 +38,7 @@ class ResetPasswordTest extends AuthTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     #[DataProvider('provideInvalidResetPayloads')]
     public function when_the_submission_is_invalid_then_it_is_rejected(array $payload, string $invalidField, string $expectedMessage): void
@@ -214,6 +215,7 @@ class ResetPasswordTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
+    // Edge
     #[Test]
     public function when_the_confirmation_reactor_fails_after_the_reset_commits_then_the_reset_revocation_and_token_consumption_survive(): void
     {
@@ -267,6 +269,7 @@ class ResetPasswordTest extends AuthTestCase
         $this->assertDatabaseCount('audit_trail', 2);
     }
 
+    // Happy
     #[Test]
     public function when_a_valid_reset_is_submitted_then_the_password_is_replaced(): void
     {

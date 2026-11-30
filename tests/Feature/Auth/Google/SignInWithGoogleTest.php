@@ -38,6 +38,7 @@ class SignInWithGoogleTest extends AuthTestCase
         $this->user = User::factory()->withEmail(self::LOGIN_EMAIL)->linkedToGoogle(self::GOOGLE_SUBJECT)->create();
     }
 
+    // Sad
     #[Test]
     public function when_the_google_token_is_invalid_then_sign_in_is_refused_and_nothing_changes(): void
     {
@@ -318,6 +319,7 @@ class SignInWithGoogleTest extends AuthTestCase
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserGoogleOAuthLinked::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_a_google_linked_user_with_an_unverified_email_signs_in_then_a_session_is_issued(): void
     {
@@ -464,6 +466,7 @@ class SignInWithGoogleTest extends AuthTestCase
         $this->assertGoogleLinkedWith($otherUser, 'daves-google-subject');
     }
 
+    // Happy
     #[Test]
     public function when_a_google_linked_user_signs_in_then_a_session_is_issued(): void
     {

@@ -30,6 +30,7 @@ class RecordInvoicePaymentFailureTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test, DataProvider('provideNonFailableStates')]
     public function when_a_payment_failure_is_recorded_on_a_paid_or_terminal_invoice_then_the_failure_is_rejected(
         string $state,
@@ -55,6 +56,7 @@ class RecordInvoicePaymentFailureTest extends BillingTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_a_replayed_failure_webhook_event_is_recorded_again_then_no_duplicate_event_is_stored(): void
     {
@@ -125,6 +127,7 @@ class RecordInvoicePaymentFailureTest extends BillingTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_a_pending_invoice_first_payment_fails_then_the_invoice_is_failed(): void
     {

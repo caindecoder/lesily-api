@@ -21,6 +21,7 @@ class WelcomeEmailTest extends AuthTestCase
         Notification::fake();
     }
 
+    // Edge
     // Side-effect (deferral) — the welcome notification is dispatched as a queued
     // after-commit job, not sent inline; that deferral is what lets a rolled-back
     // registration send nothing (after_commit discards the job). The async
@@ -40,7 +41,7 @@ class WelcomeEmailTest extends AuthTestCase
         Notification::assertNothingSent();
     }
 
-    // Happy — registering as owner sends the welcome notification (Pattern D).
+    // Happy
     #[Test]
     public function when_an_owner_registers_then_a_welcome_notification_is_sent(): void
     {

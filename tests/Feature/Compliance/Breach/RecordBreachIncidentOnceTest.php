@@ -18,6 +18,7 @@ use App\Compliance\Breach\Exceptions\BreachIncidentAlreadyRecordedException;
  */
 class RecordBreachIncidentOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_a_recorded_incident_is_recorded_again_then_it_is_refused(): void
     {

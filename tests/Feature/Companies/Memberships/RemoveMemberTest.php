@@ -30,6 +30,7 @@ class RemoveMemberTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     #[DataProvider('provideDeniedRemoveRoles')]
     public function when_actor_lacks_remove_permission_then_removal_is_denied(string $roleCode): void
@@ -193,6 +194,7 @@ class RemoveMemberTest extends MembershipsTestCase
         $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
+    // Edge
     #[Test]
     public function when_a_removed_member_is_re_invited_then_the_same_membership_row_is_restored(): void
     {
@@ -248,6 +250,7 @@ class RemoveMemberTest extends MembershipsTestCase
         $this->assertOwnerGuardDecidedUnderLock($capture, 'company_user');
     }
 
+    // Happy
     #[Test]
     public function when_a_member_with_active_sessions_is_removed_then_their_sessions_are_revoked(): void
     {

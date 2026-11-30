@@ -51,6 +51,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         config(['platform.regulator_address' => self::REGULATOR]);
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_files_then_they_are_refused(): void
     {
@@ -182,6 +183,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->assertSame(1, $this->queuedHandlerCountFor(BreachFiledWithRegulator::class));
     }
 
+    // Edge
     #[Test]
     public function when_another_company_on_the_incident_asked_then_only_the_filed_company_is_stamped(): void
     {
@@ -410,6 +412,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         }
     }
 
+    // Happy
     #[Test]
     public function when_an_admin_files_for_a_company_that_asked_then_it_is_recorded_projected_and_audited(): void
     {

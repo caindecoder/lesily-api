@@ -53,6 +53,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_notifies_then_they_are_refused(): void
     {
@@ -134,6 +135,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertStillRecorded($breachId);
     }
 
+    // Edge
     #[Test]
     public function when_the_companies_are_notified_then_no_notice_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -288,6 +290,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->assertToldOnceEach([$this->owner, $this->admin], $this->contosoCompany, $this->partFor($words, '40'));
     }
 
+    // Happy
     #[Test]
     public function when_an_admin_notifies_the_companies_then_they_are_recorded_projected_audited_and_told(): void
     {

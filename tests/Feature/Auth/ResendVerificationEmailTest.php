@@ -24,6 +24,7 @@ class ResendVerificationEmailTest extends AuthTestCase
         $this->owner = User::factory()->unverified()->create();
     }
 
+    // Sad
     #[Test]
     public function when_a_guest_asks_for_a_new_link_then_they_must_sign_in(): void
     {
@@ -66,6 +67,7 @@ class ResendVerificationEmailTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
+    // Edge
     #[Test]
     public function when_the_email_is_already_verified_then_nothing_is_sent(): void
     {
@@ -124,6 +126,7 @@ class ResendVerificationEmailTest extends AuthTestCase
         $this->assertNewLinkQueuedFor($response, $this->owner);
     }
 
+    // Happy
     #[Test]
     public function when_an_unverified_owner_asks_for_a_new_link_then_a_fresh_link_is_sent(): void
     {

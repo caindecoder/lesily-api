@@ -29,6 +29,7 @@ use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
  */
 class ResolveBreachIncidentOnceTest extends BreachIncidentsTestCase
 {
+    // Sad
     /**
      * @param  class-string<DomainException>  $refusal
      */

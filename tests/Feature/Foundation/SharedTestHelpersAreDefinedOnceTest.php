@@ -17,6 +17,7 @@ class SharedTestHelpersAreDefinedOnceTest extends FoundationTestCase
 
     protected const array LIFECYCLE_METHODS = ['setup', 'teardown'];
 
+    // Happy
     #[Test]
     public function when_the_shared_test_files_are_walked_then_no_helper_is_defined_in_two_of_them(): void
     {

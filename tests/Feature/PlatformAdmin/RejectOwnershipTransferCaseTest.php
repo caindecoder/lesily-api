@@ -23,6 +23,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_reject_request_is_rejected_as_unauthenticated(): void
     {
@@ -147,6 +148,7 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertRefusedWith($response, $expectedStatus, $apiErrorCode);
     }
 
+    // Edge
     #[Test]
     public function when_the_reason_is_exactly_at_the_limit_then_the_rejection_succeeds(): void
     {
@@ -219,6 +221,7 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNoOwnershipMoved($ownershipTransferCase, $this->company->owner_id);
     }
 
+    // Happy
     #[Test]
     public function when_an_open_case_is_rejected_then_it_closes_with_the_reason_on_the_record(): void
     {

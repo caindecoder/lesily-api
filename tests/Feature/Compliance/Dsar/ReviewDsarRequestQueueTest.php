@@ -32,6 +32,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
     }
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_queue_request_is_rejected_as_unauthenticated(): void
     {
@@ -108,6 +109,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->assertNoQueueReadRecorded();
     }
 
+    // Edge
     #[Test]
     public function when_no_requests_match_then_the_queue_is_empty_with_zero_kpis_and_the_read_is_still_recorded(): void
     {
@@ -250,6 +252,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
+    // Happy
     #[Test]
     public function when_requests_exist_across_companies_then_the_queue_lists_them_soonest_deadline_first(): void
     {

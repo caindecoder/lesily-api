@@ -15,6 +15,7 @@ use Conventions\PHPStan\VariableNameRule;
  */
 class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
 {
+    // Sad
     #[Test]
     public function when_a_parameter_is_not_named_after_its_type_then_it_is_flagged(): void
     {
@@ -236,6 +237,7 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         ]);
     }
 
+    // Edge
     #[Test]
     public function when_a_role_word_stands_before_the_type_name_then_it_passes(): void
     {
@@ -321,6 +323,7 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         $this->assertSame($this->sorted(VariableNameRule::COLLECTORS), $this->sorted($this->registeredCollectors()));
     }
 
+    // Happy
     #[Test]
     public function when_every_variable_is_named_by_role_or_type_then_nothing_is_flagged(): void
     {

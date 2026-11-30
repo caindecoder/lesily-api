@@ -33,6 +33,7 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 {
     use InteractsWithQueuedReactors;
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_execute_request_is_rejected_as_unauthenticated(): void
     {
@@ -250,6 +251,7 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNothingExecuted($ownershipTransferCase, $this->company->owner_id);
     }
 
+    // Edge
     #[Test]
     public function when_the_incoming_owner_has_no_emergency_contact_then_the_execution_still_completes(): void
     {
@@ -309,6 +311,7 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertClosedCaseCitesItsOwnTransferEvent($ownershipTransferCase);
     }
 
+    // Happy
     #[Test]
     public function when_the_admin_executes_a_verified_case_then_both_role_changes_are_audited_as_lesily_support(): void
     {

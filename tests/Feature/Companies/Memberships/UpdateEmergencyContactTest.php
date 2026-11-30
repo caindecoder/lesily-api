@@ -30,6 +30,7 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_update_is_rejected(): void
     {
@@ -120,6 +121,7 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->assertSame(self::READY_MADE_CONTACT_EVENTS, LesilyStoredEvent::query()->where('event_class', UserMembershipEmergencyContactSet::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_the_owner_of_two_companies_updates_one_then_the_other_keeps_its_contact(): void
     {
@@ -250,6 +252,7 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_updates_the_contact_then_it_is_recorded_stored_and_returned(): void
     {

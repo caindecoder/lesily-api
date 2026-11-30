@@ -20,6 +20,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class ExpireDsarDownloadsTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_expires(): void
     {
@@ -46,6 +47,7 @@ class ExpireDsarDownloadsTest extends DsarTestCase
         $this->assertNotExpired($dsarRequest);
     }
 
+    // Edge
     #[Test]
     public function when_no_download_window_has_closed_then_nothing_is_expired(): void
     {
@@ -190,6 +192,7 @@ class ExpireDsarDownloadsTest extends DsarTestCase
             === [$this->exportPathOf($dsarRequest), 3, [60, 300]]);
     }
 
+    // Happy
     #[Test]
     public function when_the_download_window_has_closed_then_the_expiry_is_recorded_and_audited(): void
     {

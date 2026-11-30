@@ -23,6 +23,7 @@ class ViewEmergencyContactTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_contact_request_is_rejected(): void
     {
@@ -89,6 +90,7 @@ class ViewEmergencyContactTest extends MembershipsTestCase
         $this->assertResourceNotFound($response);
     }
 
+    // Edge
     #[Test]
     public function when_the_owner_of_two_companies_views_one_then_only_that_companys_contact_is_returned(): void
     {
@@ -121,6 +123,7 @@ class ViewEmergencyContactTest extends MembershipsTestCase
         $response->assertExactJson(['data' => self::CONTACT]);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_views_the_contact_then_it_is_returned(): void
     {

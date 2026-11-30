@@ -14,6 +14,7 @@ use App\Foundation\Notifications\Enums\NotificationType;
 
 class FulfilDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_the_request_is_withdrawn_while_the_export_is_built_then_the_fulfil_is_refused_and_the_file_deleted(): void
     {
@@ -49,6 +50,7 @@ class FulfilDsarRequestTest extends DsarTestCase
         }
     }
 
+    // Edge
     #[Test]
     #[DataProvider('provideUnfulfilledClosedRequests')]
     public function when_the_request_was_withdrawn_or_rejected_then_the_job_records_nothing_and_discards_the_leftover_file(string $closedBy, DsarRequestStatus $dsarRequestStatus): void
@@ -94,6 +96,7 @@ class FulfilDsarRequestTest extends DsarTestCase
         $this->assertNoticeSentOnceEach($dsarRequest, NotificationType::DsarExportReady, $notices);
     }
 
+    // Happy
     #[Test]
     public function when_the_export_is_built_then_the_request_is_fulfilled_for_seven_days(): void
     {

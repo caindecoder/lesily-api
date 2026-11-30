@@ -56,6 +56,7 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
         parent::tearDown();
     }
 
+    // Sad
     #[Test]
     public function when_the_token_is_signed_by_an_unknown_key_then_it_is_refused(): void
     {
@@ -125,6 +126,7 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
         $googleAuthIdTokenVerifier->verify($this->aSignedToken());
     }
 
+    // Edge
     #[Test]
     public function when_the_token_carries_no_name_then_the_identity_is_read_without_one(): void
     {
@@ -158,6 +160,7 @@ class GoogleAuthIdTokenVerifierTest extends AuthTestCase
         $this->assertSame('alice@contoso.lk', $googleIdentity->email);
     }
 
+    // Happy
     #[Test]
     public function when_the_token_is_valid_then_the_google_identity_is_read(): void
     {

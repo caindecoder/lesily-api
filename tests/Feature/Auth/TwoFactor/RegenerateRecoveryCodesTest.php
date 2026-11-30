@@ -17,6 +17,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class RegenerateRecoveryCodesTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_regeneration_is_rejected(): void
     {
@@ -110,6 +111,7 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
+    // Edge
     #[Test]
     public function when_codes_are_regenerated_then_each_company_of_the_user_records_it(): void
     {
@@ -127,6 +129,7 @@ class RegenerateRecoveryCodesTest extends AuthTestCase
         $this->assertDatabaseCount('audit_trail', 2);
     }
 
+    // Happy
     #[Test]
     public function when_the_correct_password_is_submitted_then_the_recovery_codes_are_rotated(): void
     {

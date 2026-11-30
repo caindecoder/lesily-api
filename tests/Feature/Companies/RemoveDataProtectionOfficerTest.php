@@ -33,6 +33,7 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_removal_is_rejected(): void
     {
@@ -124,6 +125,7 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', CompanyDataProtectionOfficerRemoved::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_no_dpo_is_recorded_then_nothing_is_recorded(): void
     {
@@ -177,6 +179,7 @@ class RemoveDataProtectionOfficerTest extends CompaniesTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRolesWithThePermission')]
     public function when_a_role_with_the_permission_removes_the_dpo_then_it_is_recorded_gone_and_audited(string $roleCode): void

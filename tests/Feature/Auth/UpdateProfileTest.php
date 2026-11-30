@@ -26,7 +26,7 @@ class UpdateProfileTest extends AuthTestCase
 
     protected const CURRENT_LOCALE = 'en';
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     public function when_the_locale_is_not_supported_then_the_update_is_rejected(): void
@@ -120,7 +120,7 @@ class UpdateProfileTest extends AuthTestCase
         $this->assertNothingAudited();
     }
 
-    // --- Edge ---
+    // Edge
 
     #[Test]
     public function when_identical_values_are_submitted_then_no_event_is_recorded(): void
@@ -216,7 +216,7 @@ class UpdateProfileTest extends AuthTestCase
         );
     }
 
-    // --- Happy ---
+    // Happy
 
     #[Test]
     public function when_valid_name_and_locale_are_submitted_then_the_profile_is_updated(): void

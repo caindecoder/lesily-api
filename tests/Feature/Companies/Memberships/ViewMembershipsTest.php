@@ -31,7 +31,7 @@ class ViewMembershipsTest extends MembershipsTestCase
         $this->member->update(['name' => 'Chamil Silva', 'email' => 'chamil@contoso.lk']);
     }
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     public function when_request_has_no_token_then_unauthenticated(): void
@@ -102,7 +102,7 @@ class ViewMembershipsTest extends MembershipsTestCase
         $this->assertEmptyFilterValueRejected(ListMembershipsCommand::class, $field, $value);
     }
 
-    // --- Edge ---
+    // Edge
 
     #[Test]
     public function when_member_is_soft_deleted_then_absent_from_roster(): void
@@ -312,7 +312,7 @@ class ViewMembershipsTest extends MembershipsTestCase
         $this->assertPaginationMeta($response, ['page' => 1, 'per_page' => 15, 'total' => 4, 'last_page' => 1]);
     }
 
-    // --- Happy ---
+    // Happy
 
     /**
      * @param  list<string>  $expectedNames

@@ -15,6 +15,7 @@ class RecordAccessOutcomeOnEveryApiRouteTest extends FoundationTestCase
         'GET|HEAD api/oauth2-callback',
     ];
 
+    // Edge
     #[Test]
     public function when_a_route_is_exempted_then_it_exists_and_skips_the_hook(): void
     {
@@ -27,6 +28,7 @@ class RecordAccessOutcomeOnEveryApiRouteTest extends FoundationTestCase
         $this->assertExemptionsExistWithoutTheHook($walked);
     }
 
+    // Happy
     #[Test]
     public function when_the_routes_are_walked_then_every_api_route_records_its_access_outcome(): void
     {

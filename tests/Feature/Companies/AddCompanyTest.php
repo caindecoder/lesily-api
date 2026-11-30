@@ -58,6 +58,7 @@ class AddCompanyTest extends CompaniesTestCase
         $this->idempotencyKey = (string) Str::uuid();
     }
 
+    // Sad
     #[Test]
     public function when_a_guest_adds_a_company_then_they_are_refused(): void
     {
@@ -197,6 +198,7 @@ class AddCompanyTest extends CompaniesTestCase
         $this->assertNoCompanyAdded();
     }
 
+    // Edge
     #[Test]
     public function when_another_company_already_has_the_name_then_the_company_is_still_added(): void
     {
@@ -273,6 +275,7 @@ class AddCompanyTest extends CompaniesTestCase
         $this->assertSame([4, 4], [AuditEntry::query()->count(), AuditEntry::query()->where('company_id', $companyId)->count()]);
     }
 
+    // Happy
     #[Test]
     public function when_an_owner_adds_another_company_then_it_opens_on_its_own_trial_with_its_contact_and_consent(): void
     {

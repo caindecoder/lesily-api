@@ -38,8 +38,8 @@ class UpdateCompanyTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
-    // Sad — the update is auth-gated: a guest is refused before any company
-    // resolution and learns nothing about the company id.
+    // Sad
+    // A guest is refused before the company is resolved, so it learns nothing about the id.
     #[Test]
     public function when_unauthenticated_then_company_update_rejected(): void
     {
@@ -52,9 +52,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — the crux immutability guard: br_number, epf_number, country and the
-    // other non-editable columns are refused by the command whitelist before any
-    // write. Any key outside the editable set — including an unknown one — is a 422.
+    // Any key outside the editable set, an unknown one included, is refused before any write.
     #[Test]
     #[DataProvider('provideImmutableFields')]
     public function when_immutable_field_submitted_then_update_rejected(array $payload, string $field, string $message): void
@@ -68,9 +66,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertValidationRejected($response, $field, $message);
     }
 
-    // Sad — an editable field carrying an out-of-range value is refused: the name
-    // has a length cap, the timezone must be a real IANA zone, and the fiscal
-    // month / working days / work hours sit within their domain bounds.
     #[Test]
     #[DataProvider('provideInvalidEditableFields')]
     public function when_editable_field_is_invalid_then_update_rejected(array $payload, string $field, string $message): void
@@ -84,9 +79,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertValidationRejected($response, $field, $message);
     }
 
-    // Sad — the minimal guarantee (UC-1-033): a rejected update changes nothing.
-    // A blank company name is refused and Contoso keeps its name, its settings and
-    // an empty event stream (no partial write escaped the guard).
     #[Test]
     public function when_editable_field_is_invalid_then_company_is_unchanged(): void
     {
@@ -100,9 +92,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyUnchanged($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
-    // Sad — R8 teeth on the write route: the URL names a company the member does
-    // not belong to. auth.company resolves the URL company (param-first) and the
-    // membership check runs against it, so a foreign company is denied.
+    // auth.company resolves the company from the URL first, so membership is checked against it.
     #[Test]
     public function when_member_updates_another_companys_details_then_company_access_denied(): void
     {
@@ -116,8 +106,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
-    // Sad — an unknown URL company id is a plain 404 (the shared resolver's
-    // findOrFail on the param): existence is not leaked, mirroring the view route.
+    // A plain 404, so the update route leaks no more about existence than the view route.
     #[Test]
     public function when_requested_company_is_unknown_then_resource_not_found(): void
     {
@@ -130,8 +119,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertResourceNotFound($response);
     }
 
-    // Sad — the update is owner/admin only (companies.update seeded to those two):
-    // every other seeded role is refused with the missing grant named.
     #[Test]
     #[DataProvider('provideNonUpdatingRoles')]
     public function when_role_lacks_companies_update_then_update_forbidden(string $roleCode): void
@@ -146,8 +133,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertRoleInsufficient($response, 'companies.update');
     }
 
-    // Sad — the settings projection fails after the name was already projected:
-    // the update is one unit, so neither change nor either event survives.
+    // The name is projected before the settings fail; the update is one unit, so both roll back.
     #[Test]
     public function when_the_settings_projection_fails_then_neither_the_name_nor_the_settings_change(): void
     {
@@ -183,9 +169,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
-    // Edge — a name-only update records the details event and nothing else:
-    // the settings event fires only when a settings field is present (conditional
-    // emission), so the settings stream stays silent.
+    // Edge
     #[Test]
     public function when_only_name_submitted_then_only_the_details_event_is_recorded(): void
     {
@@ -199,8 +183,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertOnlyDetailsEventRecorded($this->company, 'New Co', self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
-    // Edge — a settings-only update records the settings event and nothing else:
-    // the details event fires only when a name is present (conditional emission).
     #[Test]
     public function when_only_settings_submitted_then_only_the_settings_event_is_recorded(): void
     {
@@ -288,8 +270,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, ['working_days_per_week' => ['from' => 6, 'to' => 4]]);
     }
 
-    // Edge — an empty payload is a no-op: nothing is submitted, so no event fires
-    // and the company is untouched (Chamil's s122 ruling — 200, not a 422).
+    // An empty update is a deliberate 200, not a 422.
     #[Test]
     public function when_no_fields_submitted_then_update_is_a_no_op(): void
     {
@@ -363,9 +344,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanyDetailsUpdated, ['name' => ['from' => 'Contoso Lanka', 'to' => 'Contoso (Pvt) Ltd']]);
     }
 
-    // Edge — a single-setting update writes only the submitted field and preserves
-    // the rest (the projector filters to non-null keys): the fiscal year moves to
-    // its upper bound while timezone, working days and work hours keep their values.
+    // The projector writes only non-null keys, so the untouched settings keep their values.
     #[Test]
     public function when_one_setting_is_updated_then_the_others_are_preserved(): void
     {
@@ -386,9 +365,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         ]);
     }
 
-    // Edge — zero is a valid work-hours value (0-24), distinct from "absent": the
-    // strict null check (not a truthy one) records the settings event and writes
-    // 0.0, rather than treating zero as no change.
+    // Zero is a real value, not absent: a truthy check would treat it as no change.
     #[Test]
     public function when_work_hours_are_set_to_zero_then_the_update_is_recorded(): void
     {
@@ -406,8 +383,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         ]);
     }
 
-    // Happy — the update is permitted for owner and admin (companies.update):
-    // both roles land a 200 with the new name (the denied side is covered above).
+    // Happy
     #[Test]
     #[DataProvider('provideUpdatingRoles')]
     public function when_authorized_role_updates_company_then_update_succeeds(string $roleCode): void
@@ -423,10 +399,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $response->assertJsonPath('data.name', 'After');
     }
 
-    // Happy — the owner edits the name and all four settings in one request: the
-    // updated resource is returned, both read models reflect the new values, and
-    // both edits are stored the event-sourced way (amendment R — updatedBy /
-    // updatedAt / the changed fields), locking the exact wire shape (B7 teeth).
     #[Test]
     public function when_owner_updates_name_and_settings_then_company_is_updated(): void
     {

@@ -42,6 +42,7 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_is_flagged(): void
     {
@@ -68,6 +69,7 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         $this->assertNothingFlagged();
     }
 
+    // Edge
     #[Test]
     public function when_no_recorded_incident_is_past_its_deadline_then_nothing_is_flagged(): void
     {
@@ -302,6 +304,7 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         $this->assertEquals(CarbonImmutable::parse('2026-05-09 00:00:00'), BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
     }
 
+    // Happy
     #[Test]
     public function when_a_recorded_incident_misses_its_deadline_then_the_flag_is_recorded_and_audited(): void
     {

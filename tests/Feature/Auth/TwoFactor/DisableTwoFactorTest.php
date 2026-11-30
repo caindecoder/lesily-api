@@ -20,6 +20,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class DisableTwoFactorTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_disabling_is_rejected(): void
     {
@@ -117,8 +118,8 @@ class DisableTwoFactorTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    // Sad — disabling resets the enrollment flag, so a later re-enable is recorded rather
-    // than swallowed by confirmTwoFactor's already-enabled guard (proves applyUser2FADisabled).
+    // Edge
+    // Disabling resets the enrolled flag, so the already-enabled guard does not swallow a re-enable
     #[Test]
     public function when_two_factor_is_re_enabled_after_being_disabled_then_a_new_enable_marker_is_recorded(): void
     {
@@ -149,6 +150,7 @@ class DisableTwoFactorTest extends AuthTestCase
         $this->assertOtherSessionsRevoked($response, $currentNewAccessToken->plainTextToken, $otherNewAccessToken->plainTextToken);
     }
 
+    // Happy
     #[Test]
     public function when_the_correct_password_is_submitted_then_two_factor_is_disabled(): void
     {

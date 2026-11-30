@@ -35,6 +35,7 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_enrollment_is_confirmed_without_a_code_then_the_request_is_rejected_as_invalid(): void
     {
@@ -164,7 +165,7 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    // Sad — 2FA confirm is idempotent on the aggregate: re-confirming records no second marker.
+    // Edge
     #[Test]
     public function when_two_factor_is_already_confirmed_then_re_confirming_records_no_further_change(): void
     {
@@ -265,6 +266,7 @@ class EnableTwoFactorTest extends AuthTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
+    // Happy
     #[Test]
     public function when_enrollment_starts_then_a_provisioning_uri_and_secret_are_returned_without_persisting(): void
     {

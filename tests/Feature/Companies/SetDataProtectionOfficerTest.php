@@ -35,6 +35,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_dpo_update_is_rejected(): void
     {
@@ -151,6 +152,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertNoDpo($this->company);
     }
 
+    // Edge
     #[Test]
     public function when_the_same_dpo_is_submitted_again_then_nothing_is_recorded(): void
     {
@@ -281,6 +283,7 @@ class SetDataProtectionOfficerTest extends CompaniesTestCase
         $this->assertEventHoldsNoPlainText($this->company, self::CHANGED_DPO);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRolesWithThePermission')]
     public function when_a_role_with_the_permission_sets_the_dpo_then_it_is_recorded_stored_audited_and_returned(string $roleCode): void

@@ -26,6 +26,7 @@ class ViewRolesTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_request_has_no_token_then_unauthenticated(): void
     {
@@ -67,6 +68,7 @@ class ViewRolesTest extends MembershipsTestCase
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::RoleInsufficient);
     }
 
+    // Edge
     #[Test]
     public function when_members_are_removed_or_in_another_company_then_they_are_not_counted(): void
     {
@@ -117,6 +119,7 @@ class ViewRolesTest extends MembershipsTestCase
         $this->assertListedWithFewerPermissionQueriesThanRoles($response, $permissionQueries);
     }
 
+    // Happy
     #[Test]
     public function when_owner_lists_roles_then_the_six_assignable_roles_arrive_in_order_with_permissions_and_counts(): void
     {

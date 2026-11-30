@@ -14,6 +14,7 @@ class CommandFoldersHoldOnlyCommandsTest extends FoundationTestCase
 {
     protected const int COMMAND_FILES_AT_LEAST = 73;
 
+    // Happy
     #[Test]
     public function when_the_command_folders_are_walked_then_every_file_declares_a_data_class(): void
     {

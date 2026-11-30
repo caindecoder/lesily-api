@@ -36,6 +36,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         'capturedAt' => '2026-08-09T10:30:00Z',
     ];
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_verify_request_is_rejected_as_unauthenticated(): void
     {
@@ -270,6 +271,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNothingVerified($ownershipTransferCase);
     }
 
+    // Edge
     #[Test]
     public function when_a_verification_is_recorded_then_the_prose_notes_never_reach_the_event_or_the_audit_row(): void
     {
@@ -320,6 +322,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             ->stored_event_id);
     }
 
+    // Happy
     #[Test]
     public function when_the_admin_verifies_an_open_case_then_the_verification_is_recorded_whole(): void
     {

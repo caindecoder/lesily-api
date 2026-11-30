@@ -28,6 +28,7 @@ class RecordRefusedRequestsTest extends FoundationTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_refusal_cannot_be_logged_then_it_still_answers_and_the_failure_is_reported(): void
     {
@@ -170,6 +171,7 @@ class RecordRefusedRequestsTest extends FoundationTestCase
         $this->assertNotSame($allowedId, $accessLogEntry->request_id);
     }
 
+    // Edge
     #[Test]
     #[DataProvider('provideAnswersThatAreNotRefusals')]
     public function when_the_request_is_not_refused_then_nothing_is_logged(string $route, int $answeredWith): void

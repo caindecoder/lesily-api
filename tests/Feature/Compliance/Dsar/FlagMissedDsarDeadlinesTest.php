@@ -38,6 +38,7 @@ class FlagMissedDsarDeadlinesTest extends DsarTestCase
         Notification::fake();
     }
 
+    // Sad
     #[Test]
     public function when_the_date_is_not_a_date_then_the_scan_is_refused_and_nothing_is_flagged(): void
     {
@@ -64,6 +65,7 @@ class FlagMissedDsarDeadlinesTest extends DsarTestCase
         $this->assertNotFlagged($dsarRequest);
     }
 
+    // Edge
     #[Test]
     public function when_no_open_request_is_past_its_deadline_then_nothing_is_flagged(): void
     {
@@ -266,6 +268,7 @@ class FlagMissedDsarDeadlinesTest extends DsarTestCase
         $this->assertBreachRecorded($secondDsarRequest, now());
     }
 
+    // Happy
     #[Test]
     public function when_an_open_request_misses_its_deadline_then_the_breach_is_recorded_and_audited(): void
     {

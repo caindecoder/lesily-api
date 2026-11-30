@@ -29,6 +29,7 @@ class DefaultCompanyTest extends AuthTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_setting_default_without_token_then_unauthenticated(): void
     {
@@ -108,6 +109,7 @@ class DefaultCompanyTest extends AuthTestCase
         $this->assertSetRefusedLeavingDefault($response, $this->member, $this->company->getKey());
     }
 
+    // Edge
     #[Test]
     public function when_clearing_with_no_default_set_then_clear_still_succeeds(): void
     {
@@ -191,6 +193,7 @@ class DefaultCompanyTest extends AuthTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_member_sets_a_default_company_then_stored_and_flagged_in_list(): void
     {

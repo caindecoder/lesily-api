@@ -15,6 +15,7 @@ use App\Compliance\Dsar\UseCases\Jobs\BuildDsarExportJob;
 
 class RejectDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_a_section_fails_then_the_job_fails_without_fulfilling(): void
     {
@@ -56,6 +57,7 @@ class RejectDsarRequestTest extends DsarTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_the_request_was_withdrawn_before_the_final_failure_then_nothing_is_rejected(): void
     {
@@ -130,6 +132,7 @@ class RejectDsarRequestTest extends DsarTestCase
         $this->assertNoticeSentOnceEach($dsarRequest, NotificationType::DsarExportFailed, $notices);
     }
 
+    // Happy
     #[Test]
     public function when_the_export_fails_for_good_then_the_request_is_rejected_with_a_fixed_reason(): void
     {

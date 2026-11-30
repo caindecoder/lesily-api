@@ -38,8 +38,7 @@ class StartTrialTest extends BillingTestCase
         $this->subscriptionId = (string) Str::uuid();
     }
 
-    // Sad — a trial can only be started once: re-starting an existing subscription is
-    // rejected, and the rejection persists nothing new.
+    // Sad
     #[Test]
     public function when_a_subscription_that_already_started_a_trial_starts_one_again_then_it_is_rejected(): void
     {
@@ -57,8 +56,7 @@ class StartTrialTest extends BillingTestCase
         }
     }
 
-    // Happy — genesis: starting a trial stores the trial-started event scoped to the
-    // owning company AND projects the trial subscription row, in one walk.
+    // Happy
     #[Test]
     public function when_a_trial_is_started_then_the_genesis_is_stored_in_the_owning_company_scope_and_projected(): void
     {

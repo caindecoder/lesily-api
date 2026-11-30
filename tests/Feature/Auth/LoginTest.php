@@ -22,8 +22,8 @@ class LoginTest extends AuthTestCase
         $this->travelTo('2026-06-21 00:00:00');
     }
 
-    // Sad — a correct email with the wrong password is rejected with the generic
-    // credentials error (no hint that the email exists).
+    // Sad
+    // The generic error gives no hint that the email exists.
     #[Test]
     public function when_the_password_is_wrong_then_login_is_rejected_with_a_generic_credentials_error(): void
     {
@@ -40,8 +40,7 @@ class LoginTest extends AuthTestCase
         $this->assertCredentialsRejected($response);
     }
 
-    // Sad — an unknown email is rejected identically to a wrong password, so the
-    // response never discloses whether an email is registered (anti-enumeration).
+    // Identical rejections never disclose whether an email is registered.
     #[Test]
     public function when_the_email_is_unknown_then_login_is_rejected_with_the_same_generic_error(): void
     {
@@ -63,9 +62,7 @@ class LoginTest extends AuthTestCase
         $this->assertSameRejection($unknownEmailResponse, $wrongPasswordResponse);
     }
 
-    // Sad — a missing or malformed credential field is rejected by shape validation
-    // before the credential check runs (the login seam stays lenient otherwise: no
-    // password policy is surfaced here — a too-short password is a 401, not a 422).
+    // Shape checks only: no password policy runs here, so a too-short password is a 401, not a 422.
     #[Test]
     #[DataProvider('invalidCredentialPayloadProvider')]
     public function when_a_required_credential_field_is_missing_or_malformed_then_the_request_is_rejected_as_invalid(array $override, string $invalidField, string $expectedMessage): void
@@ -84,8 +81,7 @@ class LoginTest extends AuthTestCase
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
     }
 
-    // Sad — the public login endpoint runs under the auth-tier per-IP limit
-    // (10/min) so credential stuffing against one IP is throttled.
+    // The per-IP limit throttles credential stuffing against one address.
     #[Test]
     public function when_login_attempts_from_one_ip_exceed_the_limit_then_further_attempts_are_throttled(): void
     {
@@ -99,8 +95,7 @@ class LoginTest extends AuthTestCase
         $this->assertThrottled($response);
     }
 
-    // Sad — a Pro/Enterprise account already at its three active-device limit is refused
-    // a fourth session at login (UC-1-002 alt-5a); the cap is enforced before the mint.
+    // The device cap is enforced before the session is minted.
     #[Test]
     #[DataProvider('provideDeviceCappedPlans')]
     public function when_a_capped_account_at_the_limit_logs_in_then_it_is_rejected(BillingPlan $billingPlan): void
@@ -123,7 +118,7 @@ class LoginTest extends AuthTestCase
         $this->assertNull($user->refresh()->last_logged_at, 'A capped login must not stamp last_logged_at.');
     }
 
-    // Sad — a company on its trial acts as the top plan, so its members meet the device cap too.
+    // A company on its trial acts as the top plan, so its members meet the device cap.
     #[Test]
     public function when_a_trial_company_member_at_the_limit_logs_in_then_it_is_rejected(): void
     {
@@ -145,8 +140,6 @@ class LoginTest extends AuthTestCase
         $this->assertNull($user->refresh()->last_logged_at, 'A capped login must not stamp last_logged_at.');
     }
 
-    // Sad — the cap is per-account across memberships: a user in BOTH an uncapped (Free) and
-    // a capped (Pro) company is capped — one capped membership is enough (UC-1-002 alt-5a).
     #[Test]
     public function when_a_member_of_a_capped_and_an_uncapped_company_is_at_the_limit_then_login_is_rejected(): void
     {
@@ -168,8 +161,7 @@ class LoginTest extends AuthTestCase
         $this->assertDeviceLimitRejected($response, $user, 3);
     }
 
-    // Edge — the issued token carries the locked 90-day expiry (api-conventions §7 /
-    // sanctum config), surfaced to the client as `expiresAt`.
+    // Edge
     #[Test]
     public function when_a_token_is_issued_then_it_carries_the_ninety_day_expiry(): void
     {
@@ -191,9 +183,7 @@ class LoginTest extends AuthTestCase
         );
     }
 
-    // Edge — the issued token is named for the device so the Active Sessions list can
-    // identify it: an explicit device name wins, else the parsed User-Agent, else a
-    // safe "Unknown device" floor (sessions slice).
+    // The device name lets the Active Sessions list identify each token.
     #[Test]
     #[DataProvider('deviceNameResolutionProvider')]
     public function when_login_issues_a_token_then_it_is_named_by_the_device_resolution_rules(?string $suppliedDeviceName, string $userAgent, string $expectedTokenName): void
@@ -214,9 +204,7 @@ class LoginTest extends AuthTestCase
         $this->assertTokenNamed($user, $expectedTokenName);
     }
 
-    // Edge — a malformed (non-string) deviceName is tolerated, not a 500: the resolver
-    // runs before validation, so an array body must be treated as "not supplied" and
-    // fall back to the User-Agent rather than reaching the typed sink and crashing.
+    // The device-name resolver runs before validation, so a non-string must not reach the typed sink.
     #[Test]
     public function when_the_supplied_device_name_is_not_a_string_then_it_is_ignored_in_favour_of_the_user_agent(): void
     {
@@ -235,10 +223,7 @@ class LoginTest extends AuthTestCase
         $this->assertTokenNamed($user, 'Mozilla/5.0 (TestAgent)');
     }
 
-    // Edge — a member removed from their device-capped company (soft-deleted pivot) is
-    // no longer capped: the trashed pivot must not count toward the per-account device
-    // limit. UC-1-024 is the first path that soft-deletes a pivot, so it activates this
-    // latent leak in User::companies() — the R7 sweep must close it (DeviceLimitGuard).
+    // A soft-deleted membership pivot must not count toward the device limit.
     #[Test]
     public function when_a_capped_membership_is_removed_then_the_account_is_no_longer_device_limited(): void
     {
@@ -260,8 +245,7 @@ class LoginTest extends AuthTestCase
         $response->assertOk();
     }
 
-    // Edge — Free and Starter accounts are uncapped: a fourth concurrent device logs in
-    // normally; the cap applies only to Pro+ members (UC-1-002 alt-5a / S14).
+    // Only Pro and higher plans carry the device cap.
     #[Test]
     #[DataProvider('provideUncappedPlans')]
     public function when_an_uncapped_plan_exceeds_three_devices_then_login_is_allowed(BillingPlan $billingPlan): void
@@ -283,9 +267,6 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    // Edge — only active sessions count toward the cap: a Pro member with two live
-    // sessions plus one expired (unpruned) row is under the limit, so a third device
-    // logs in — the expired row must not be counted (UC-1-002 alt-5a).
     #[Test]
     public function when_an_expired_token_does_not_count_toward_the_limit(): void
     {
@@ -306,7 +287,6 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    // Edge — once the trial has expired with no plan chosen, the account is uncapped again.
     #[Test]
     public function when_an_expired_trial_company_member_exceeds_three_devices_then_login_is_allowed(): void
     {
@@ -327,9 +307,7 @@ class LoginTest extends AuthTestCase
         $this->assertSessionIssued($response, $user, 4);
     }
 
-    // Edge — a 2FA-enrolled capped user is NOT rejected at login: the cap is deferred to the
-    // verify mint site, so login still returns the 202 challenge (the guard sits after the
-    // 2FA gate, which mints no token) — UC-1-002 alt-5a / alt-4a.
+    // The device-cap guard sits after the 2FA gate, which mints no token.
     #[Test]
     public function when_a_capped_two_factor_user_logs_in_then_the_challenge_is_issued_not_the_cap_error(): void
     {
@@ -352,8 +330,7 @@ class LoginTest extends AuthTestCase
         $this->assertSame(3, $user->tokens()->count(), 'No token is minted at the challenge step.');
     }
 
-    // Edge — a 2FA-enrolled user gets a challenge instead of a token: the challenge
-    // resolves to that user and advertises its real expiry (the clock is frozen in setUp).
+    // The challenge advertises its real expiry; the clock is frozen in setUp.
     #[Test]
     public function when_a_two_factor_user_submits_valid_credentials_then_a_challenge_is_issued_without_a_token(): void
     {
@@ -367,8 +344,7 @@ class LoginTest extends AuthTestCase
         $this->assertChallengeIssued($response, $user);
     }
 
-    // Happy — an unverified user can still log in: email verification is NOT enforced
-    // this slice (slice-auth-login C4). Guards against a verification gate creeping in.
+    // Signing in does not require a verified email.
     #[Test]
     public function when_an_unverified_user_submits_valid_credentials_then_login_still_succeeds(): void
     {
@@ -389,8 +365,7 @@ class LoginTest extends AuthTestCase
         $this->assertLoginSucceeded($response, $user);
     }
 
-    // Edge — the issued token is a real credential: it authenticates a Sanctum-guarded
-    // route as the logged-in user (the token round-trip truth oracle).
+    // Happy
     #[Test]
     public function when_a_valid_login_succeeds_then_the_issued_token_authenticates_a_protected_route(): void
     {
@@ -410,8 +385,7 @@ class LoginTest extends AuthTestCase
         $response->assertJsonPath('user_id', $user->getKey());
     }
 
-    // Edge — a successful (non-2FA) login stamps the user's "last seen" timestamp
-    // (sessions slice R10); the stamp lives in the interactor, not the mint service.
+    // The stamp lives in the login interactor, not in the token mint service.
     #[Test]
     public function when_a_non_two_factor_login_succeeds_then_last_logged_at_is_stamped(): void
     {
@@ -428,7 +402,6 @@ class LoginTest extends AuthTestCase
         $this->assertLastLoggedAtStamped($user);
     }
 
-    // Happy — valid credentials return a Sanctum token and the user record.
     #[Test]
     public function when_valid_credentials_are_submitted_then_the_token_and_user_are_returned(): void
     {
@@ -445,8 +418,6 @@ class LoginTest extends AuthTestCase
         $this->assertLoginSucceeded($response, $user);
     }
 
-    // Happy — the cap permits a legitimate login: a Pro member below the limit (two active
-    // devices) logs in on a third device and the session is issued (UC-1-002 alt-5a).
     #[Test]
     public function when_a_pro_member_below_the_device_limit_logs_in_then_a_session_is_issued(): void
     {

@@ -35,6 +35,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->user = $this->member;
     }
 
+    // Sad
     #[Test]
     public function when_not_signed_in_then_the_link_is_refused_as_unauthenticated(): void
     {
@@ -239,6 +240,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserGoogleOAuthLinked::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_google_is_relinked_after_an_unlink_then_the_unlink_marker_is_cleared(): void
     {
@@ -291,6 +293,7 @@ class LinkGoogleAccountTest extends AuthTestCase
         $this->assertLinkedTo($response, self::GOOGLE_SUBJECT);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideGoogleSignInPlans')]
     public function when_the_company_plan_allows_google_sign_in_then_the_account_is_linked(string $plan): void

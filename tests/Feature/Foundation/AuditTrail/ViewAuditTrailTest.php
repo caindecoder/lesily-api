@@ -23,6 +23,7 @@ class ViewAuditTrailTest extends AuditTrailTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_a_guest_views_the_audit_trail_then_they_are_unauthenticated(): void
     {
@@ -138,6 +139,7 @@ class ViewAuditTrailTest extends AuditTrailTestCase
         $this->assertDatabaseHas('audit_trail', ['id' => $auditEntry->getKey(), 'description' => $auditEntry->description]);
     }
 
+    // Edge
     #[Test]
     public function when_the_company_has_no_entries_then_the_list_is_empty(): void
     {
@@ -363,6 +365,7 @@ class ViewAuditTrailTest extends AuditTrailTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
+    // Happy
     #[Test]
     public function when_the_entries_span_pages_then_they_are_listed_page_by_page(): void
     {

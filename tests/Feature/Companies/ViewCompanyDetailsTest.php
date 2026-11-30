@@ -32,8 +32,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
-    // Sad — the company-details read is auth-gated: a guest gets the standard
-    // unauthenticated refusal and learns nothing about the company id.
+    // Sad
     #[Test]
     public function when_unauthenticated_then_company_details_request_rejected(): void
     {
@@ -46,10 +45,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — R8's teeth: the URL names a company the member does not belong to. A
-    // param-blind resolver would honor the X-Company-Context header and answer for
-    // the WRONG company; the param must be authoritative, with the membership
-    // check running against the URL company.
+    // The URL company is authoritative; a resolver honouring the header would answer for the wrong one
     #[Test]
     public function when_member_requests_another_companys_details_then_company_access_denied(): void
     {
@@ -63,8 +59,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
-    // Sad — an unknown URL company id is a plain 404 (resolver findOrFail on the
-    // param): existence is not leaked, and a valid header cannot rescue a bad URL.
+    // A valid context header cannot rescue an unknown URL company, and existence is not leaked
     #[Test]
     #[DataProvider('provideUnknownCompanyIds')]
     public function when_requested_company_is_unknown_then_resource_not_found(string $companyId): void
@@ -78,9 +73,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $this->assertResourceNotFound($response);
     }
 
-    // Sad — manager is the ONLY seeded role without companies.view (s117
-    // seed-authoritative reconciliation): a manager member is refused with the
-    // missing grant named.
+    // Manager is the only seeded role without companies.view
     #[Test]
     public function when_manager_requests_company_details_then_role_insufficient(): void
     {
@@ -94,8 +87,8 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $this->assertRoleInsufficient($response, 'companies.view');
     }
 
-    // Edge — a stale switcher context (the pre-R8 header mechanism) accompanies
-    // a param request: the URL company wins and the header is ignored.
+    // Edge
+    // A switcher can leave a stale context header behind; the URL company still wins
     #[Test]
     public function when_company_context_disagrees_with_requested_company_then_requested_company_returned(): void
     {
@@ -110,9 +103,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.id', $this->company->getKey());
     }
 
-    // Edge — the URL alone carries the company claim: no X-Company-Context
-    // header is required on param routes (the R8 fallback is optional, not a
-    // second mandatory claim).
+    // Routes with the company in the URL need no context header
     #[Test]
     public function when_no_company_context_accompanies_the_request_then_requested_company_returned(): void
     {
@@ -126,8 +117,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.id', $this->company->getKey());
     }
 
-    // Edge — a following company reads its country's row live: a changed
-    // country value reaches it at once.
     #[Test]
     public function when_the_country_value_changes_then_a_following_company_shows_the_new_value(): void
     {
@@ -142,7 +131,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.settings.working_days_per_week', 6);
     }
 
-    // Edge — a following company reads its own country, not the first one stored.
     #[Test]
     public function when_the_company_is_in_another_country_then_the_details_show_that_countrys_values(): void
     {
@@ -159,7 +147,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.settings.currency', $country->currency);
     }
 
-    // Edge — the company's own value wins over its country's.
     #[Test]
     public function when_the_company_has_its_own_value_then_the_details_show_it_rather_than_the_country_value(): void
     {
@@ -176,8 +163,6 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.settings.timezone', 'Asia/Singapore');
     }
 
-    // Edge — a company whose country row is gone still renders: the settings it
-    // follows have no value to show.
     #[Test]
     public function when_the_companys_country_has_no_row_then_the_following_settings_are_empty(): void
     {
@@ -198,9 +183,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         ]);
     }
 
-    // Happy variant — a trial-expired company (Day-31 read-only, plan null by
-    // construction) is still viewable: the exact envelope locks the degenerate
-    // wire contract, plan and trial expiry rendering as nulls.
+    // A trial-expired company is read-only, yet its details must stay viewable
     #[Test]
     public function when_owner_views_a_trial_expired_company_then_details_carry_no_plan(): void
     {
@@ -215,9 +198,8 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.plan', null);
     }
 
-    // Happy — every seeded role except manager holds companies.view (s117
-    // matrix/seed-authoritative): the DP locks the grant set in step with the
-    // seed (owner is exercised by the exact-contract test).
+    // Happy
+    // Owner is left out here; the exact-contract test covers it
     #[Test]
     #[DataProvider('provideViewingRoles')]
     public function when_role_holds_companies_view_then_company_details_returned(string $roleCode): void
@@ -233,10 +215,7 @@ class ViewCompanyDetailsTest extends CompaniesTestCase
         $response->assertJsonPath('data.id', $this->company->getKey());
     }
 
-    // Happy — the exact CompanyResource contract: identity, plan/status/trial
-    // and all six settings, nothing more. assertExactJson is the B7 teeth —
-    // employee_count, legal_hold and owner_id are locked OUT of the wire shape
-    // (declared deferrals, slice-companies B7).
+    // The exact match keeps employee_count, legal_hold and owner_id off the wire
     #[Test]
     public function when_owner_views_company_details_then_complete_details_returned(): void
     {

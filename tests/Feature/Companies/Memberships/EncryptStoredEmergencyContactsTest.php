@@ -23,6 +23,7 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
         $this->seedRbacCatalog();
     }
 
+    // Edge
     #[Test]
     public function when_a_membership_has_no_contact_then_the_migration_leaves_it_empty(): void
     {
@@ -54,6 +55,7 @@ class EncryptStoredEmergencyContactsTest extends MembershipsTestCase
         $this->assertStoredEncrypted($company, $owner, self::CONTACT);
     }
 
+    // Happy
     #[Test]
     public function when_contacts_were_stored_in_plain_text_then_the_migration_encrypts_them(): void
     {

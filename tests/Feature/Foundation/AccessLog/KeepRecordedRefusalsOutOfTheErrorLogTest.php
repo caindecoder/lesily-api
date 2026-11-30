@@ -29,6 +29,7 @@ use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 
 class KeepRecordedRefusalsOutOfTheErrorLogTest extends FoundationTestCase
 {
+    // Edge
     /** @param  Closure(): Throwable  $failure */
     #[Test]
     #[DataProvider('provideExceptionsThatStayReported')]
@@ -45,6 +46,7 @@ class KeepRecordedRefusalsOutOfTheErrorLogTest extends FoundationTestCase
         Exceptions::assertReported($throwable::class);
     }
 
+    // Happy
     /** @param  Closure(): Throwable  $refusal */
     #[Test]
     #[DataProvider('provideRecordedRefusals')]

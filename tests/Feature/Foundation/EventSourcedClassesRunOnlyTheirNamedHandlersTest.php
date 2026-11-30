@@ -38,6 +38,7 @@ class EventSourcedClassesRunOnlyTheirNamedHandlersTest extends FoundationTestCas
 
     protected const array SKIPPED_ON_AGGREGATES = ['handleCommand', 'recordThat', 'apply', 'tap'];
 
+    // Happy
     #[Test]
     public function when_the_event_sourced_classes_are_walked_then_the_library_would_hand_each_event_only_to_its_named_handler(): void
     {

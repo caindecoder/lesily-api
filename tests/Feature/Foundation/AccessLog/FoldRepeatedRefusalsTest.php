@@ -43,6 +43,7 @@ class FoldRepeatedRefusalsTest extends FoundationTestCase
         $this->companies['dissolved']->delete();
     }
 
+    // Sad
     #[Test]
     public function when_the_fold_cannot_be_written_then_the_refusal_still_answers_and_the_failure_is_reported(): void
     {

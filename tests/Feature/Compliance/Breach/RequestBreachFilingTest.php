@@ -42,6 +42,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         Queue::fake();
     }
 
+    // Sad
     #[Test]
     public function when_a_guest_asks_lesily_to_file_then_they_are_unauthenticated(): void
     {
@@ -184,6 +185,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertNothingStored($breachId, $before);
     }
 
+    // Edge
     #[Test]
     public function when_the_request_is_recorded_then_no_alert_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -278,6 +280,7 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertSame([$eloquentStoredEvent->getKey(), $secondId], [$auditEntry->stored_event_id, $auditEntry->subject_id]);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_asks_then_the_instruction_is_recorded_and_the_notices_list_shows_it_requested(): void
     {

@@ -26,6 +26,7 @@ class RequireCurrentConsentOnEveryCompanyRouteTest extends FoundationTestCase
         'POST api/v1/companies/{companyId}/consents',
     ];
 
+    // Edge
     #[Test]
     public function when_an_exemption_is_listed_then_it_exists_and_carries_no_gate(): void
     {
@@ -38,6 +39,7 @@ class RequireCurrentConsentOnEveryCompanyRouteTest extends FoundationTestCase
         $this->assertExemptionsExistWithoutTheGate($walked);
     }
 
+    // Happy
     #[Test]
     public function when_any_company_route_is_registered_then_it_carries_the_gate_unless_exempt(): void
     {

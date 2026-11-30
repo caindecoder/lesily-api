@@ -32,6 +32,7 @@ class InfectionWorkersReuseTheMigratedSchemaTest extends FoundationTestCase
         parent::tearDown();
     }
 
+    // Edge
     #[Test]
     public function when_an_infection_worker_finds_the_schema_current_then_it_reuses_it_instead_of_migrating_fresh(): void
     {
@@ -46,6 +47,7 @@ class InfectionWorkersReuseTheMigratedSchemaTest extends FoundationTestCase
         $this->assertSchemaReused();
     }
 
+    // Happy
     #[Test]
     public function when_the_process_is_not_an_infection_worker_then_the_schema_is_migrated_fresh(): void
     {

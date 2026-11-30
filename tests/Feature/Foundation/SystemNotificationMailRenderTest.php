@@ -14,6 +14,7 @@ use App\Foundation\Notifications\Mail\SystemNotificationMail;
  */
 class SystemNotificationMailRenderTest extends FoundationTestCase
 {
+    // Happy
     #[Test]
     public function when_built_then_it_renders_from_the_markdown_template(): void
     {

@@ -16,6 +16,7 @@ use App\Foundation\Notifications\Enums\NotificationType;
 
 class WithdrawDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_a_guest_withdraws_a_request_then_they_are_refused_as_unauthenticated(): void
     {
@@ -139,6 +140,7 @@ class WithdrawDsarRequestTest extends DsarTestCase
         $this->assertStillInProgress($dsarRequest);
     }
 
+    // Edge
     #[Test]
     public function when_an_owner_withdraws_a_request_they_made_for_a_member_then_it_is_withdrawn(): void
     {
@@ -167,6 +169,7 @@ class WithdrawDsarRequestTest extends DsarTestCase
         $this->assertAcceptedAsTheOnlyOpenRequest($response, $this->company, $this->member);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideRequesters')]
     public function when_a_request_is_withdrawn_then_its_subject_and_requester_are_notified_once_each(string $requestedBy, int $notices): void

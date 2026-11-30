@@ -43,6 +43,7 @@ class GoogleAccountUnlinkedNotificationTest extends AuthTestCase
         $this->token = $this->aSessionFor($this->user)->plainTextToken;
     }
 
+    // Sad
     #[Test]
     public function when_the_unlink_is_refused_then_no_notice_is_sent(): void
     {
@@ -57,6 +58,7 @@ class GoogleAccountUnlinkedNotificationTest extends AuthTestCase
         Notification::assertNothingSentTo($this->user);
     }
 
+    // Edge
     #[Test]
     public function when_the_notice_is_queued_then_it_waits_for_the_queue(): void
     {
@@ -73,6 +75,7 @@ class GoogleAccountUnlinkedNotificationTest extends AuthTestCase
         $this->assertUnlinkedNoticeSent($response);
     }
 
+    // Happy
     #[Test]
     public function when_google_is_unlinked_then_the_user_gets_the_google_account_unlinked_security_notice(): void
     {

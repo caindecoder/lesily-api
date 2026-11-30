@@ -10,6 +10,7 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class ApiErrorResponseTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideApiErrors')]
     public function when_an_api_error_occurs_then_the_error_is_machine_readable_and_traceable(
@@ -131,6 +132,7 @@ class ApiErrorResponseTest extends FoundationTestCase
         $response->assertDontSee('sensitive internal detail', false);
     }
 
+    // Edge
     #[Test]
     public function when_the_generic_http_error_code_is_used_without_an_explicit_status_then_it_defaults_to_server_error(): void
     {

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class AssignCorrelationIdTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_response_is_an_error_then_correlation_id_is_still_present(): void
     {
@@ -48,6 +49,7 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $this->assertNotSame($allowedId, $this->assertRefusalCorrelated($response));
     }
 
+    // Edge
     #[Test]
     public function when_client_supplies_correlation_id_then_it_is_propagated_unchanged(): void
     {
@@ -73,6 +75,7 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $this->assertNoCorrelationIdAssigned($response);
     }
 
+    // Happy
     #[Test]
     public function when_no_correlation_id_supplied_then_a_uuid7_is_minted(): void
     {

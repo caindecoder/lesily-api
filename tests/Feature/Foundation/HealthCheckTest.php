@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class HealthCheckTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     #[DataProvider('provideSingleSubsystemDown')]
     public function when_one_subsystem_is_unavailable_then_response_marks_only_that_subsystem_down(string $subsystem): void
@@ -51,6 +52,7 @@ class HealthCheckTest extends FoundationTestCase
         $this->assertSubsystemsUp($response, ['app', 'queue']);
     }
 
+    // Edge
     #[Test]
     public function when_request_is_unauthenticated_then_response_is_processed_normally(): void
     {
@@ -64,6 +66,7 @@ class HealthCheckTest extends FoundationTestCase
         $this->assertResponseIsHealthy($response);
     }
 
+    // Happy
     #[Test]
     public function when_all_subsystems_are_healthy_then_response_marks_everything_up(): void
     {

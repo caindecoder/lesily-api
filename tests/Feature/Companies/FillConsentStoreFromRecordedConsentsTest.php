@@ -31,6 +31,7 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         $this->seedRbacCatalog();
     }
 
+    // Edge
     #[Test]
     public function when_no_consent_was_ever_recorded_then_the_fill_adds_nothing(): void
     {
@@ -62,6 +63,7 @@ class FillConsentStoreFromRecordedConsentsTest extends CompaniesTestCase
         $this->assertSame($copied, $this->consentRowsWithIds());
     }
 
+    // Happy
     #[Test]
     public function when_consents_were_recorded_before_the_store_then_the_fill_copies_each_with_its_time_and_ip(): void
     {

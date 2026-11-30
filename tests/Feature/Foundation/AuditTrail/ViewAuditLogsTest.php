@@ -27,6 +27,7 @@ class ViewAuditLogsTest extends AuditTrailTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_a_guest_views_the_audit_logs_then_they_are_asked_to_sign_in(): void
     {
@@ -120,6 +121,7 @@ class ViewAuditLogsTest extends AuditTrailTestCase
         $this->assertRefusedWith($response, Response::HTTP_METHOD_NOT_ALLOWED, ApiErrorCode::HttpError);
     }
 
+    // Edge
     #[Test]
     public function when_the_company_has_no_logs_then_an_empty_list_with_its_start_is_shown(): void
     {
@@ -454,6 +456,7 @@ class ViewAuditLogsTest extends AuditTrailTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_the_company_has_sign_ins_and_security_changes_then_they_are_listed_together_newest_first(): void
     {

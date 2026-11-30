@@ -34,7 +34,7 @@ class ChangePasswordTest extends AuthTestCase
         config(['app.debug' => false]);
     }
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     public function when_no_session_is_provided_then_the_request_is_unauthenticated(): void
@@ -196,6 +196,7 @@ class ChangePasswordTest extends AuthTestCase
         $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::IdempotencyKeyRequired);
     }
 
+    // Edge
     #[Test]
     public function when_the_confirmation_reactor_fails_after_the_change_commits_then_the_change_and_the_revocation_survive(): void
     {
@@ -224,8 +225,6 @@ class ChangePasswordTest extends AuthTestCase
             $this->assertChangeSurvivedReactorFailure($user, $runtimeException);
         }
     }
-
-    // --- Edge ---
 
     #[Test]
     public function when_the_password_is_changed_then_the_other_sessions_are_revoked(): void
@@ -327,7 +326,7 @@ class ChangePasswordTest extends AuthTestCase
         $this->assertNothingAudited();
     }
 
-    // --- Happy ---
+    // Happy
 
     #[Test]
     public function when_the_current_password_is_correct_then_the_password_is_replaced(): void

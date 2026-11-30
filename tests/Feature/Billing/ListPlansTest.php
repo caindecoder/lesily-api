@@ -29,9 +29,8 @@ class ListPlansTest extends BillingTestCase
         $this->makeFreeTierCompany();
     }
 
-    // Sad — the catalog is billing.view-gated: a member whose seeded role lacks
-    // the grant is refused. The payroll_officer row is the F2/D-A oracle — the
-    // 2026-05-24 matrix says ❌ while the old seed granted it.
+    // Sad
+    // payroll_officer is listed because an older seed wrongly granted it billing.view
     #[Test]
     #[DataProvider('provideDeniedRoles')]
     public function when_role_without_billing_view_requests_plans_then_role_insufficient(string $roleCode): void
@@ -46,8 +45,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertRoleInsufficient($response, 'billing.view');
     }
 
-    // Sad — the catalog is auth-gated: a guest gets the standard unauthenticated
-    // refusal (the catalog is not public — declared LD divergence, spec §6).
+    // The plan catalog is deliberately not public, unlike LeaveDates
     #[Test]
     public function when_request_has_no_token_then_unauthenticated(): void
     {
@@ -59,9 +57,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertUnauthenticated($response);
     }
 
-    // Sad — the company-scope gate runs ahead of the permission gate: an owner of
-    // Company A probing under Company B's context is refused as a non-member,
-    // regardless of their own role's grants.
+    // The company-scope gate runs before the permission gate, so the owner's own grants do not help
     #[Test]
     public function when_actor_uses_foreign_company_context_then_company_access_denied(): void
     {
@@ -75,9 +71,8 @@ class ListPlansTest extends BillingTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
-    // Edge — the catalog's primary consumer is the trial company (Day-31 modal /
-    // upgrade picker): current_billing_plan is NULL during trial (s066 ruling),
-    // and the read is permission-gated only — never plan- or feature-gated.
+    // Edge
+    // The trial company is the catalog's main consumer, and its billing plan is null during the trial
     #[Test]
     public function when_member_of_trial_company_requests_plans_then_catalog_returned(): void
     {
@@ -92,8 +87,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertFullCatalogWithPrices($response);
     }
 
-    // Happy — every role the 2026-05-24 matrix grants billing.view (owner ✅,
-    // admin ✅ operational visibility, auditor 👁️ read-only) sees the catalog.
+    // Happy
     #[Test]
     #[DataProvider('provideViewingRoles')]
     public function when_role_with_billing_view_requests_plans_then_catalog_returned(string $roleCode): void
@@ -108,11 +102,7 @@ class ListPlansTest extends BillingTestCase
         $this->assertCatalogReturned($response);
     }
 
-    // Happy — the exact designed contract: §10 prices as LKR integer cents
-    // (Free 0 · Starter 350 monthly-only · Pro 600|510 annual · Enterprise
-    // 750|600 annual, ×100), chunk-1 feature lists, and NO minimums key —
-    // §10 L261 min-5 is ToS-only, never advertised (R9); assertExactJson
-    // proves the omission.
+    // The five-user minimum lives only in the terms, so the exact JSON proves it is never advertised
     #[Test]
     public function when_owner_requests_plans_then_full_catalog_with_prices_returned(): void
     {

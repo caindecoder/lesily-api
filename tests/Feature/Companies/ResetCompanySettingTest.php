@@ -48,6 +48,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_member_without_update_permission_resets_a_setting_then_refused_and_own_value_kept(): void
     {
@@ -109,6 +110,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertNothingRecorded($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
+    // Edge
     #[Test]
     public function when_setting_already_follows_the_country_then_nothing_is_recorded(): void
     {
@@ -139,6 +141,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertOwnValueKept($otherCompany, 0);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideResettableSettings')]
     public function when_a_setting_with_an_own_value_is_reset_then_it_follows_the_country(string $setting, string $role): void

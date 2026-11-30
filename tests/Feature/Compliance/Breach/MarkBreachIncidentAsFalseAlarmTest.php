@@ -40,6 +40,7 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse('2026-05-05T09:00:00Z'));
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_marks_a_false_alarm_then_it_is_refused_as_unauthenticated(): void
     {
@@ -166,6 +167,7 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $this->assertNothingMarked($breachId, $before);
     }
 
+    // Edge
     #[Test]
     public function when_every_text_is_at_its_longest_then_the_incident_is_marked(): void
     {
@@ -217,6 +219,7 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
+    // Happy
     #[Test]
     public function when_an_incident_is_marked_then_the_queue_shows_it_as_a_false_alarm(): void
     {

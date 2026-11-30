@@ -18,6 +18,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_queue_request_is_rejected_as_unauthenticated(): void
     {
@@ -88,6 +89,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Edge
     #[Test]
     public function when_no_cases_match_then_the_queue_is_empty_and_the_read_is_still_recorded(): void
     {
@@ -205,6 +207,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
+    // Happy
     #[Test]
     public function when_cases_exist_across_tenants_then_the_queue_lists_every_company_newest_first(): void
     {

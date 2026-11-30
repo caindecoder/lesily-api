@@ -45,6 +45,7 @@ class PasswordChangedNotificationTest extends AuthTestCase
         $this->member->update(['password' => self::LOGIN_PASSWORD]);
     }
 
+    // Sad
     #[Test]
     public function when_a_change_attempt_fails_then_no_confirmation_is_sent(): void
     {
@@ -83,6 +84,7 @@ class PasswordChangedNotificationTest extends AuthTestCase
         Notification::assertNothingSent();
     }
 
+    // Edge
     #[Test]
     public function when_the_owner_has_opted_out_then_the_confirmation_is_still_sent(): void
     {
@@ -228,6 +230,7 @@ class PasswordChangedNotificationTest extends AuthTestCase
         $this->assertConfirmationNames($response, $this->member, $this->company->name);
     }
 
+    // Happy
     #[Test]
     public function when_the_password_is_changed_then_a_confirmation_is_sent(): void
     {

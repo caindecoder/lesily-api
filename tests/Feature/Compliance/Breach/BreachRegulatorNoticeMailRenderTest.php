@@ -17,6 +17,7 @@ use App\Compliance\Breach\Mail\BreachRegulatorNoticeMail;
  */
 class BreachRegulatorNoticeMailRenderTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_the_regulator_mail_delivery_fails_then_the_failure_is_reported(): void
     {
@@ -32,6 +33,7 @@ class BreachRegulatorNoticeMailRenderTest extends BreachIncidentsTestCase
         $this->assertSame([3, [1, 5, 15]], [$breachRegulatorNoticeMail->tries, $breachRegulatorNoticeMail->backoff]);
     }
 
+    // Happy
     #[Test]
     public function when_built_then_it_renders_from_the_markdown_template(): void
     {

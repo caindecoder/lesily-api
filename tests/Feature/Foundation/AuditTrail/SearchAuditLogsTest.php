@@ -46,6 +46,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->platformAdmin = User::factory()->createOne();
     }
 
+    // Sad
     /**
      * @param  Closure(CompanyFactory): CompanyFactory  $standing
      * @param  array<string, string>  $search
@@ -118,6 +119,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->assertValidationRejected($response, 'ip', 'The ip field must be a valid IP address.');
     }
 
+    // Edge
     #[Test]
     public function when_filtered_by_a_member_then_staff_rows_under_their_id_are_not_listed(): void
     {
@@ -208,6 +210,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Happy
     /**
      * @param  Closure(CompanyFactory): CompanyFactory  $standing
      */

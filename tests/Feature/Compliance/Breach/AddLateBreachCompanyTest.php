@@ -54,6 +54,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->initechMembers = $this->anOwnerAndAdmins($this->initechCompany);
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_adds_a_company_then_it_is_refused_as_unauthenticated(): void
     {
@@ -190,6 +191,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertNoEventOrRowWritten($breachId, $before);
     }
 
+    // Edge
     #[Test]
     public function when_a_company_is_added_late_then_no_notice_is_sent_until_the_queued_reactor_runs(): void
     {
@@ -290,6 +292,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertNotNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->initechCompany->getKey())->sole()->filing_requested_at);
     }
 
+    // Happy
     #[Test]
     public function when_a_company_found_late_is_added_then_it_is_recorded_projected_audited_and_told(): void
     {

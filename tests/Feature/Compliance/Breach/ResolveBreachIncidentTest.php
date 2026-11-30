@@ -45,6 +45,7 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse('2026-05-05T09:00:00Z'));
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_resolves_then_it_is_refused_as_unauthenticated(): void
     {
@@ -228,6 +229,7 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertNothingResolved($breachId, $before);
     }
 
+    // Edge
     #[Test]
     public function when_resolved_exactly_at_the_deadline_then_the_incident_is_resolved(): void
     {
@@ -298,6 +300,7 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
+    // Happy
     #[Test]
     public function when_an_incident_is_resolved_then_its_companies_see_it_resolved_in_their_list(): void
     {

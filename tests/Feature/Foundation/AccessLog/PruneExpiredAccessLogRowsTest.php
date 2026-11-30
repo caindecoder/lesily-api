@@ -30,6 +30,7 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         $this->shortCompany = Company::factory()->keepingAccessLogFor(1)->create();
     }
 
+    // Sad
     #[Test]
     public function when_the_date_is_not_a_date_then_the_run_fails_and_nothing_is_deleted(): void
     {
@@ -98,6 +99,7 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_no_row_is_past_its_retention_then_nothing_is_deleted_or_audited(): void
     {
@@ -272,6 +274,7 @@ class PruneExpiredAccessLogRowsTest extends FoundationTestCase
         $this->assertModelExists($auditEntry);
     }
 
+    // Happy
     #[Test]
     public function when_old_rows_are_purged_then_each_affected_company_gets_one_info_audit_row_with_its_count(): void
     {

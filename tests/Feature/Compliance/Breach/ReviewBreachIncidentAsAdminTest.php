@@ -17,6 +17,7 @@ use App\Compliance\Breach\Entities\BreachIncidentCompany;
 
 class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
 {
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_opens_an_incident_then_they_are_refused(): void
     {
@@ -75,6 +76,7 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
         $this->assertNoDetailReadRecorded();
     }
 
+    // Edge
     #[Test]
     #[DataProvider('provideCompanyCounts')]
     public function when_some_companies_have_no_estimated_count_then_the_sum_counts_only_the_known_ones(?int $countA, ?int $countB, ?int $expectedTotal): void
@@ -181,6 +183,7 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
         ], $response->json('data.amendments'));
     }
 
+    // Happy
     #[Test]
     public function when_an_admin_opens_an_incident_then_every_company_and_the_sum_are_shown_and_the_read_is_audited(): void
     {

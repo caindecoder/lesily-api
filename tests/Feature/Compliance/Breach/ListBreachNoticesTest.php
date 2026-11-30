@@ -25,6 +25,7 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    // Sad
     #[Test]
     public function when_a_guest_lists_breach_notices_then_they_are_unauthenticated(): void
     {
@@ -111,6 +112,7 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
         $this->assertEmptyFilterValueRejected(ListBreachNoticesCommand::class, $field, $value);
     }
 
+    // Edge
     #[Test]
     public function when_the_company_is_on_no_incident_then_the_list_is_empty(): void
     {
@@ -285,6 +287,7 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
         $this->assertSame($ownersList, $response->json('data'));
     }
 
+    // Happy
     #[Test]
     public function when_notices_are_listed_then_the_newest_notice_comes_first(): void
     {

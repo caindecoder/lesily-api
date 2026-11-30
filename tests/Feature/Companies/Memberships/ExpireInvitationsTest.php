@@ -32,9 +32,7 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
-    // Happy (downstream chain) — after the scan expires an invitation, its token
-    // is dead: accepting it is rejected by the built accept guard (T5 -> 422),
-    // and nothing is provisioned.
+    // Sad
     #[Test]
     public function when_an_expired_invitation_token_is_used_to_accept_then_it_is_rejected(): void
     {
@@ -54,8 +52,7 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationNotConsumed($this->company, 'invitee@contoso.lk');
     }
 
-    // Sad — a pending invitation still inside its 7-day window is not due, so the
-    // daily scan expires nothing (the `expires_at < now()` selection excludes it).
+    // Edge
     #[Test]
     public function when_a_pending_invitation_is_not_yet_expired_then_it_is_left_pending(): void
     {
@@ -67,8 +64,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->runExpireInvitations()->expectsOutputToContain('0 invitation(s) expired.')->assertSuccessful();
     }
 
-    // Edge — an invitation accepted before its window elapsed is no longer
-    // pending, so the scan excludes it (accepted_at is set).
     #[Test]
     public function when_an_accepted_invitation_past_expiry_then_it_is_not_expired(): void
     {
@@ -82,8 +77,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationStillPending($this->company, 'joiner@contoso.lk');
     }
 
-    // Edge — a revoked invitation is dead already, so the scan excludes it
-    // (revoked_at is set).
     #[Test]
     public function when_a_revoked_invitation_past_expiry_then_it_is_not_expired(): void
     {
@@ -97,9 +90,7 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationStillPending($this->company, 'revoked@contoso.lk');
     }
 
-    // Edge (boundary) — an invitation is expired only when its window elapsed
-    // STRICTLY before the run cutoff; the exactly-at-cutoff row pins `<` against
-    // a `<=` mutation.
+    // The exactly-at-cutoff row keeps the comparison strictly before the cutoff, not at-or-before
     #[Test]
     #[DataProvider('cutoffBoundaryProvider')]
     public function when_the_scan_runs_then_an_invitation_is_expired_only_if_its_window_has_elapsed(
@@ -117,9 +108,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->runExpireInvitations()->expectsOutputToContain($expected)->assertSuccessful();
     }
 
-    // Edge (idempotency) — once a row is expired it carries an expired_at stamp;
-    // a later daily scan excludes it (whereNull expired_at), so nothing is
-    // re-expired and the event is recorded exactly once.
     #[Test]
     public function when_an_already_expired_invitation_is_rescanned_then_it_is_not_re_expired(): void
     {
@@ -134,10 +122,7 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationExpired($this->company, 'invitee@contoso.lk');
     }
 
-    // Edge (re-invite) — re-inviting a membership returns it to a CLEAN pending
-    // state, so a later lapse expires it again. The re-pending upsert must clear
-    // the terminal expired_at marker; otherwise a stale stamp silently blocks T5
-    // forever (whereNull expired_at excludes a genuinely-pending row).
+    // Re-inviting must clear the old expired stamp, or the scan would never select the row again
     #[Test]
     public function when_a_re_invited_membership_lapses_again_then_it_is_expired_again(): void
     {
@@ -156,9 +141,7 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->runExpireInvitations()->expectsOutputToContain('1 invitation(s) expired.')->assertSuccessful();
     }
 
-    // Happy — a pending invitation past its 7-day window is expired: the scan
-    // records UserInvitationExpired, the projector stamps expired_at, and the
-    // command reports how many it expired.
+    // Happy
     #[Test]
     public function when_a_pending_invitation_is_past_expiry_then_it_is_expired(): void
     {
@@ -173,8 +156,6 @@ class ExpireInvitationsTest extends MembershipsTestCase
         $this->assertInvitationExpired($this->company, 'invitee@contoso.lk');
     }
 
-    // Happy — one daily run expires EVERY due invitation, not just the first,
-    // and leaves an in-window invitation pending (selectivity + one-to-many).
     #[Test]
     public function when_multiple_invitations_are_due_then_only_the_due_ones_are_expired(): void
     {

@@ -27,6 +27,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
 
     protected const string COMPANY_A_UPPERCASE = 'company A in upper case';
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_records_a_breach_then_it_is_refused_as_unauthenticated(): void
     {
@@ -100,6 +101,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Edge
     #[Test]
     public function when_the_breach_was_discovered_this_moment_then_it_is_recorded(): void
     {
@@ -201,6 +203,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame([$this->contosoCompany->getKey()], BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->pluck('company_id')->all());
     }
 
+    // Happy
     #[Test]
     public function when_a_breach_is_recorded_then_the_deadline_is_72_hours_after_the_discovery_moment(): void
     {

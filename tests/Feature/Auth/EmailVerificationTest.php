@@ -25,7 +25,7 @@ class EmailVerificationTest extends AuthTestCase
         Notification::fake();
     }
 
-    // Sad — a tampered signed link must never verify the email.
+    // Sad
     #[Test]
     public function when_the_verification_link_signature_is_invalid_then_verification_is_rejected(): void
     {
@@ -45,8 +45,7 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertEmailNotVerified($user);
     }
 
-    // Sad — the verification projection fails after the event write: the
-    // verification is one unit, so the email stays unverified with no event.
+    // The verification is one unit, so a failed projection leaves the email unverified.
     #[Test]
     public function when_the_verification_projection_fails_then_the_email_stays_unverified(): void
     {
@@ -65,7 +64,7 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertEmailNotVerified($user);
     }
 
-    // Edge — re-following the link after verification is a harmless no-op.
+    // Edge
     #[Test]
     public function when_the_email_is_already_verified_then_re_verifying_records_no_further_change(): void
     {
@@ -109,7 +108,7 @@ class EmailVerificationTest extends AuthTestCase
         $this->assertTrue(config('queue.connections.database.after_commit'));
     }
 
-    // Happy — a valid signed link verifies the owner's email exactly once, stamped now.
+    // Happy
     #[Test]
     public function when_the_owner_follows_a_valid_verification_link_then_their_email_is_verified(): void
     {

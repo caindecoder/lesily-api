@@ -30,6 +30,7 @@ class UnlinkGoogleAccountTest extends AuthTestCase
             ->create();
     }
 
+    // Sad
     #[Test]
     public function when_not_signed_in_then_the_unlink_is_refused_as_unauthenticated(): void
     {
@@ -151,6 +152,7 @@ class UnlinkGoogleAccountTest extends AuthTestCase
         $this->assertStillLinked(2);
     }
 
+    // Happy
     #[Test]
     public function when_google_is_unlinked_then_the_users_other_sessions_are_revoked(): void
     {

@@ -30,6 +30,7 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_settings_request_is_rejected(): void
     {
@@ -81,6 +82,7 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         $this->assertRoleInsufficient($response, 'companies.view');
     }
 
+    // Edge
     #[Test]
     public function when_the_companys_country_has_no_row_then_the_country_defaults_are_empty(): void
     {
@@ -163,6 +165,7 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_a_new_company_views_its_settings_then_every_setting_follows_the_country(): void
     {

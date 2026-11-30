@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class ViewProfileTest extends AuthTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_provided_then_request_is_unauthenticated(): void
     {
@@ -22,6 +23,7 @@ class ViewProfileTest extends AuthTestCase
         $this->assertUnauthenticated($response);
     }
 
+    // Edge
     #[Test]
     public function when_another_user_exists_then_only_own_profile_is_returned(): void
     {
@@ -77,6 +79,7 @@ class ViewProfileTest extends AuthTestCase
         $this->assertProfileFieldEquals($response, 'default_company_id', null);
     }
 
+    // Happy
     #[Test]
     public function when_authenticated_user_views_profile_then_full_profile_is_returned(): void
     {

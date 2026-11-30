@@ -22,6 +22,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
 
     protected string $serverLog;
 
+    // Sad
     #[Test]
     public function when_chromium_fails_then_rendering_fails_with_the_report_error(): void
     {
@@ -76,6 +77,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
         $this->theRegisteredReportRenderer()->render($this->aReport());
     }
 
+    // Edge
     #[Test, DataProvider('provideWebSchemes')]
     public function when_the_report_references_a_web_resource_then_it_is_never_fetched(string $scheme): void
     {
@@ -117,6 +119,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
         $this->assertSame([], (new Filesystem)->files($directory));
     }
 
+    // Happy
     #[Test]
     public function when_a_report_is_rendered_then_a_pdf_typeset_in_the_brand_font_is_returned(): void
     {

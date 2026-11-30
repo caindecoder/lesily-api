@@ -28,6 +28,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_request_carries_no_token_then_it_is_unauthenticated(): void
     {
@@ -187,6 +188,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
+    // Edge
     #[Test]
     public function when_a_malformed_batch_is_refused_then_it_spends_no_allowance(): void
     {
@@ -323,6 +325,7 @@ class BulkInviteUsersTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideInvitingRoles')]
     public function when_an_owner_admin_or_hr_officer_bulk_invites_then_the_rows_are_sent(string $roleCode): void

@@ -26,6 +26,7 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_invitation_unknown_then_revoke_refused(): void
     {
@@ -171,6 +172,7 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->assertNotAudited(AuditAction::InvitationRevoked);
     }
 
+    // Edge
     #[Test]
     public function when_reason_given_then_revocation_reason_recorded(): void
     {
@@ -204,6 +206,7 @@ class RevokeInvitationTest extends MembershipsTestCase
         $this->assertRevocationReasonRecorded($this->company, 'invitee@contoso.lk', $this->reason);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideAllowedRevokeRoles')]
     public function when_authorized_role_revokes_pending_invitation_then_invitation_revoked(string $roleCode): void

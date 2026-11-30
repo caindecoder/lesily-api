@@ -17,6 +17,7 @@ class FeatureTestsExtendTheirNearestBaseTest extends FoundationTestCase
 
     protected const string FEATURE_ROOT = 'tests/Feature';
 
+    // Happy
     #[Test]
     public function when_feature_tests_are_walked_then_each_extends_the_nearest_base_up_its_path(): void
     {

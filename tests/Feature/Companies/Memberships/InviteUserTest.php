@@ -30,7 +30,7 @@ class InviteUserTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
-    // --- Sad ---
+    // Sad
 
     #[Test]
     public function when_the_email_is_already_an_active_member_then_the_invite_is_rejected(): void
@@ -201,6 +201,7 @@ class InviteUserTest extends MembershipsTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    // Edge
     #[Test]
     public function when_invites_fail_validation_then_they_spend_no_allowance(): void
     {
@@ -236,8 +237,6 @@ class InviteUserTest extends MembershipsTestCase
         // Then it is sent — each admin has their own allowance
         $response->assertCreated();
     }
-
-    // --- Edge ---
 
     #[Test]
     public function when_the_body_names_another_company_then_the_invite_stays_in_the_context_company(): void
@@ -448,7 +447,7 @@ class InviteUserTest extends MembershipsTestCase
             ->count());
     }
 
-    // --- Happy ---
+    // Happy
 
     #[Test]
     #[DataProvider('provideInvitingRoles')]

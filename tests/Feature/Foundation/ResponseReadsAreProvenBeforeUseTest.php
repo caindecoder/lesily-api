@@ -66,6 +66,7 @@ class ResponseReadsAreProvenBeforeUseTest extends FoundationTestCase
     /** @var array<string, list<Node>>|null */
     protected static ?array $parsedTestFiles = null;
 
+    // Happy
     #[Test]
     public function when_the_test_files_are_walked_then_every_response_read_is_proven_before_its_first_use(): void
     {

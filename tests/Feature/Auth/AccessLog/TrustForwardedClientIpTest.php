@@ -13,6 +13,7 @@ class TrustForwardedClientIpTest extends AuthTestCase
 
     private const PROXY_IP = '10.0.0.1';
 
+    // Sad
     #[Test]
     public function when_one_forwarded_client_exceeds_the_sign_in_limit_then_it_is_throttled(): void
     {
@@ -43,6 +44,7 @@ class TrustForwardedClientIpTest extends AuthTestCase
         $this->assertValidationRejected($response, 'email', 'The email field is required.');
     }
 
+    // Happy
     #[Test]
     public function when_a_forwarded_client_signs_in_then_its_address_is_logged(): void
     {

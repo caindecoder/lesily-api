@@ -12,6 +12,7 @@ use App\Compliance\Dsar\Events\DsarRequestSubmitted;
 
 class SubmitDsarRequestTest extends DsarTestCase
 {
+    // Sad
     #[Test]
     public function when_the_request_has_no_token_then_it_is_unauthenticated(): void
     {
@@ -103,6 +104,7 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
+    // Edge
     #[Test]
     public function when_only_a_closed_request_exists_for_the_subject_then_a_new_request_is_accepted(): void
     {
@@ -175,6 +177,7 @@ class SubmitDsarRequestTest extends DsarTestCase
         $this->assertDsarRequestRecorded($response, $this->member, $this->member);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideEveryRole')]
     public function when_a_member_requests_their_own_data_then_the_request_is_recorded_in_progress(string $roleCode): void

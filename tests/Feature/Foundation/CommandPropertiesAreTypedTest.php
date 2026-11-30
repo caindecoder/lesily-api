@@ -32,6 +32,7 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 {
     protected const int COMMANDS_AT_LEAST = 75;
 
+    // Sad
     #[Test]
     public function when_the_marked_strings_are_walked_without_their_markers_then_the_string_checks_fire(): void
     {
@@ -45,6 +46,7 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
         $this->assertSame(['a closed set kept as a string', 'a string reference'], $fired);
     }
 
+    // Happy
     #[Test]
     public function when_the_commands_are_walked_then_no_property_is_untyped(): void
     {

@@ -17,6 +17,7 @@ use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 {
+    // Sad
     #[Test]
     public function when_a_non_allowlisted_caller_attempts_to_open_a_case_then_the_admin_surface_is_not_acknowledged(): void
     {
@@ -102,6 +103,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertNoCaseOpened();
     }
 
+    // Edge
     #[Test]
     public function when_the_incoming_owner_is_not_yet_known_then_the_case_opens_without_one(): void
     {
@@ -126,6 +128,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertCaseOpenAudited($this->platformAdmin, $response);
     }
 
+    // Happy
     #[Test]
     public function when_a_case_is_opened_then_the_companys_live_owner_is_recorded_as_its_expected_owner(): void
     {

@@ -23,6 +23,7 @@ class ExportDsarSectionsTest extends DsarTestCase
 
     protected const HIGHER_ID = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
 
+    // Sad
     #[Test]
     public function when_the_archive_cannot_be_created_then_the_export_fails_without_fulfilling(): void
     {
@@ -41,6 +42,7 @@ class ExportDsarSectionsTest extends DsarTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_another_worker_takes_a_freed_temporary_name_then_the_export_still_builds(): void
     {
@@ -416,6 +418,7 @@ class ExportDsarSectionsTest extends DsarTestCase
         $this->assertSame(['forbidden', 'login_succeeded'], array_column($this->exportedData($dsarRequest)['access_log'], 'access_event'));
     }
 
+    // Happy
     #[Test]
     public function when_the_export_is_built_then_the_audit_section_holds_the_entries_they_acted_in_and_about_them(): void
     {

@@ -12,6 +12,7 @@ use App\Companies\Entities\CompanyDataProtectionOfficer;
 
 class ViewPrivacyNoticeTest extends PrivacyTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_sent_then_the_request_is_unauthenticated(): void
     {
@@ -37,6 +38,7 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertRefusedWith($response, Response::HTTP_FORBIDDEN, ApiErrorCode::CompanyAccessDenied);
     }
 
+    // Edge
     #[Test]
     public function when_a_member_owes_a_new_policy_version_then_the_notice_still_reads(): void
     {
@@ -113,6 +115,7 @@ class ViewPrivacyNoticeTest extends PrivacyTestCase
         $this->assertDpoItem($response, 'Contact: Nimal Silva, dpo@contoso.lk');
     }
 
+    // Happy
     #[Test, DataProvider('provideEveryRole')]
     public function when_any_member_views_the_notice_then_all_thirteen_items_appear_in_order(string $roleCode): void
     {

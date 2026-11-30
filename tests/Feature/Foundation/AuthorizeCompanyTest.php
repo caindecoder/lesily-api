@@ -19,6 +19,7 @@ class AuthorizeCompanyTest extends FoundationTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_unauthenticated_then_the_request_is_rejected_as_unauthenticated(): void
     {
@@ -81,6 +82,7 @@ class AuthorizeCompanyTest extends FoundationTestCase
         $this->assertCompanyAccessDenied($response);
     }
 
+    // Happy
     #[Test]
     public function when_an_authenticated_member_supplies_their_company_context_then_the_company_is_bound_to_the_request(): void
     {

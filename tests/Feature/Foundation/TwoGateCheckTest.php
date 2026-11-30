@@ -27,6 +27,7 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     #[DataProvider('provideUnderTieredFeatures')]
     public function when_a_feature_is_outside_the_companys_plan_then_the_minimum_upgrade_tier_is_returned(
@@ -132,6 +133,7 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->assertFeatureUpgradePromptReturned($response, 'Pro');
     }
 
+    // Edge
     #[Test]
     public function when_a_plan_less_company_has_an_addon_granting_a_feature_then_access_is_allowed(): void
     {
@@ -188,6 +190,7 @@ class TwoGateCheckTest extends FoundationTestCase
         $this->assertGatedActionProceeded($response);
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideGrantedFeatures')]
     public function when_a_companys_plan_grants_a_feature_then_access_proceeds(string $route, BillingPlan $billingPlan): void

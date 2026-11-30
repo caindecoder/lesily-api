@@ -11,6 +11,7 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class ViewProcessingRegisterTest extends PrivacyTestCase
 {
+    // Sad
     #[Test]
     public function when_no_token_is_sent_then_the_request_is_unauthenticated(): void
     {
@@ -75,6 +76,7 @@ class ViewProcessingRegisterTest extends PrivacyTestCase
         $this->assertRefusedWith($response, Response::HTTP_METHOD_NOT_ALLOWED, ApiErrorCode::HttpError);
     }
 
+    // Happy
     #[Test]
     public function when_the_owner_views_the_register_then_every_foundation_activity_is_listed_in_order_with_its_words(): void
     {

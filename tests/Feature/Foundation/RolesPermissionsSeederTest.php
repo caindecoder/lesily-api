@@ -16,6 +16,7 @@ use App\Foundation\RolesPermissions\Exceptions\SeederSourceException;
  */
 class RolesPermissionsSeederTest extends FoundationTestCase
 {
+    // Sad
     #[Test]
     public function when_source_file_missing_then_seeder_throws_with_file_path(): void
     {
@@ -80,6 +81,7 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         }
     }
 
+    // Edge
     #[Test]
     public function when_seeder_runs_twice_then_all_table_counts_are_unchanged(): void
     {
@@ -117,6 +119,7 @@ class RolesPermissionsSeederTest extends FoundationTestCase
         $this->assertSame(2, $queryCount, "Expected 2 queries (role + permissions), got {$queryCount}.");
     }
 
+    // Happy
     #[Test]
     public function when_seeder_runs_then_eight_roles_persisted_with_canonical_codes_and_stable_uuids(): void
     {

@@ -25,6 +25,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
     }
 
+    // Sad
     #[Test]
     public function when_no_token_is_presented_then_the_detail_request_is_rejected_as_unauthenticated(): void
     {
@@ -85,6 +86,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->assertNoAdminReadRecorded();
     }
 
+    // Edge
     #[Test]
     #[DataProvider('provideDaysAroundTheDeadline')]
     public function when_the_deadline_is_near_then_days_remaining_counts_calendar_days(string $viewedAt, int $daysRemaining): void
@@ -190,6 +192,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->assertAdminReadAudited($dsarRequest, $response);
     }
 
+    // Happy
     #[Test]
     public function when_the_admin_opens_a_fulfilled_request_then_its_timeline_shows_the_download_expiry(): void
     {

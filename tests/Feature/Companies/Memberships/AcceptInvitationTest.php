@@ -54,6 +54,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_the_token_is_unknown_then_acceptance_is_refused(): void
     {
@@ -443,6 +444,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         UserAggregate::retrieve($userId)->createFromInvitation($createUserFromInvitationCommand);
     }
 
+    // Edge
     #[Test]
     public function when_an_existing_user_accepts_with_blank_optional_fields_then_their_membership_activates(): void
     {
@@ -622,6 +624,7 @@ class AcceptInvitationTest extends MembershipsTestCase
         $this->assertAcceptDecidedUnderInvitationLock($capture, $invitationId);
     }
 
+    // Happy
     #[Test]
     public function when_an_authenticated_existing_user_accepts_then_they_join_the_new_company(): void
     {

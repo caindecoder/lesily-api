@@ -32,10 +32,8 @@ class MembershipHardDeleteGuardTest extends CompaniesTestCase
         ]);
     }
 
-    // Sad — the membership FK is RESTRICT: the lifecycle soft-deletes, so a hard
-    // delete that would silently sweep live memberships away must be refused by the
-    // database. Pins the restrictOnDelete clause, which sits outside every other
-    // guard (no application seam issues hard deletes; database/ is outside Infection).
+    // Sad
+    // No application path hard-deletes a user, so only the foreign key's RESTRICT stops it.
     #[Test]
     public function when_a_user_with_a_live_membership_is_hard_deleted_then_the_database_refuses(): void
     {
@@ -54,10 +52,7 @@ class MembershipHardDeleteGuardTest extends CompaniesTestCase
         $this->company->delete();
     }
 
-    // Sad — companies.owner_id is RESTRICT for the same reason: hard-deleting an
-    // owner must never silently cascade their company away. The fixture company
-    // deliberately has NO memberships — with members, the company_user FK chain
-    // would throw anyway and mask a cascade regression on owner_id.
+    // The company has no members on purpose: the membership FK would throw anyway and hide an owner_id cascade.
     #[Test]
     public function when_a_companys_owner_is_hard_deleted_then_the_database_refuses(): void
     {
@@ -71,8 +66,8 @@ class MembershipHardDeleteGuardTest extends CompaniesTestCase
         $owner->delete();
     }
 
-    // Happy — attach() routes through the CompanyUser pivot, which mints the
-    // membership's char(36) UUID primary key (ERD-1-01, R-042).
+    // Edge
+    // attach() goes through the CompanyUser pivot model, which mints the UUID key.
     #[Test]
     public function when_a_member_is_attached_then_the_membership_id_is_a_uuid(): void
     {

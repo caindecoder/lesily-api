@@ -38,6 +38,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->makeFreeTierCompany();
     }
 
+    // Sad
     #[Test]
     public function when_membership_is_unknown_then_change_is_refused_as_not_found(): void
     {
@@ -274,6 +275,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->assertRoleChangeStoodOnRemovedMembership($membershipId, $this->seededRole('hr_officer'));
     }
 
+    // Edge
     #[Test]
     public function when_new_role_equals_current_role_then_change_succeeds(): void
     {
@@ -367,6 +369,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         $this->assertOwnerGuardDecidedUnderLock($capture, 'company_user');
     }
 
+    // Happy
     #[Test]
     #[DataProvider('provideAllowedChangeRoleRoles')]
     public function when_authorized_actor_changes_member_role_then_role_is_updated(string $actorRole): void

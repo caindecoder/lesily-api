@@ -12,6 +12,7 @@ use App\Foundation\Http\Services\IdempotencyCache;
  */
 class IdempotencyCacheTest extends FoundationTestCase
 {
+    // Edge
     #[Test]
     public function when_a_pending_reservation_expires_then_the_key_can_be_reserved_again(): void
     {

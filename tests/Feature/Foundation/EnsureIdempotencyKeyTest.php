@@ -29,6 +29,7 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         config(['app.debug' => false]);
     }
 
+    // Sad
     #[Test]
     public function when_required_route_is_called_without_an_idempotency_key_then_the_request_is_rejected_as_missing(): void
     {
@@ -145,6 +146,7 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $this->assertReattemptedAfterError($firstResponse, $secondResponse);
     }
 
+    // Edge
     #[Test]
     public function when_the_store_fails_after_a_mutation_succeeds_then_the_response_is_still_returned(): void
     {
@@ -243,6 +245,7 @@ class EnsureIdempotencyKeyTest extends FoundationTestCase
         $this->assertReplayed($firstResponse, $replayResponse);
     }
 
+    // Happy
     #[Test]
     public function when_a_first_request_carries_a_new_key_then_it_is_processed_and_its_outcome_is_remembered(): void
     {

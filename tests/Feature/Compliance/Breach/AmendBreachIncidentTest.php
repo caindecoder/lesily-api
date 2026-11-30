@@ -39,6 +39,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse('2026-05-05T09:00:00Z'));
     }
 
+    // Sad
     #[Test]
     public function when_an_unauthenticated_caller_amends_an_incident_then_it_is_refused_as_unauthenticated(): void
     {
@@ -322,6 +323,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame(1, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachAmended::class)->count());
     }
 
+    // Edge
     #[Test]
     public function when_a_locked_fact_is_sent_unchanged_beside_an_open_one_after_the_notices_then_only_the_open_one_is_amended(): void
     {
@@ -551,6 +553,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         ]);
     }
 
+    // Happy
     #[Test]
     public function when_the_discovery_date_is_corrected_then_the_deadline_moves_with_it(): void
     {
