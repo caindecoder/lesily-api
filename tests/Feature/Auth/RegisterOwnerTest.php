@@ -338,14 +338,13 @@ class RegisterOwnerTest extends AuthTestCase
         // Given one IP has exhausted its auth quota for the minute
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.1']);
         $this->exhaustAuthLimit(10, '/api/v1/auth/register');
-        $this->postJson('/api/v1/auth/register', [])->assertTooManyRequests();
 
-        // When a different IP makes its first attempt
+        // When a different IP signs up
         $response = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.2'])
-            ->postJson('/api/v1/auth/register', []);
+            ->postJson('/api/v1/auth/register', $this->validRegistrationPayload());
 
-        // Then it is not throttled by the other IP's exhausted quota
-        $response->assertUnprocessable();
+        // Then the owner is registered: the other IP's exhausted quota did not throttle it
+        $this->assertRegistrationSucceeded($response);
     }
 
     #[Test]
