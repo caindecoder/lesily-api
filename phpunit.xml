@@ -9,6 +9,7 @@
     <testsuites>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
+            <exclude>tests/Unit/Conventions/Fixtures</exclude>
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
