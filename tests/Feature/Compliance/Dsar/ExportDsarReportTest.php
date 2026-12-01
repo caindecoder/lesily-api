@@ -5,12 +5,16 @@ namespace Tests\Feature\Compliance\Dsar;
 use App\Models\User;
 use Illuminate\Support\Facades\Lang;
 use PHPUnit\Framework\Attributes\Test;
+use App\Companies\Enums\TransferSource;
+use App\Companies\Enums\RejectionReasonCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AccessLog\Enums\AccessEvent;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Memberships\Entities\Invitation;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Companies\Enums\OwnershipTransferCaseStatus;
+use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Foundation\AccessLog\Enums\AccessEventReason;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Foundation\Notifications\Enums\NotificationType;
@@ -107,10 +111,10 @@ class ExportDsarReportTest extends DsarTestCase
         $this->assertReportCell($readable);
     }
 
-    #[Test, DataProvider('provideLoggedCodes')]
-    public function when_any_logged_code_is_exported_then_the_report_has_words_for_it(string $field, string $code): void
+    #[Test, DataProvider('provideCodedValues')]
+    public function when_any_coded_value_is_exported_then_the_report_has_words_for_it(string $field, string $code): void
     {
-        // Given an export whose section holds the logged code
+        // Given an export whose section holds the coded value
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->subject);
         $this->withSections($this->aSectionHolding('profile', [$field => $code]));
 
@@ -302,13 +306,18 @@ class ExportDsarReportTest extends DsarTestCase
     /**
      * @return array<string, array{string, string}>
      */
-    public static function provideLoggedCodes(): array
+    public static function provideCodedValues(): array
     {
         return [
             ...collect(AuditAction::cases())->mapWithKeys(fn (AuditAction $auditAction): array => ["action {$auditAction->value}" => ['action', $auditAction->value]])->all(),
             ...collect(AuditSubjectType::cases())->mapWithKeys(fn (AuditSubjectType $auditSubjectType): array => ["subject type {$auditSubjectType->value}" => ['subject_type', $auditSubjectType->value]])->all(),
             ...collect(AccessEvent::cases())->mapWithKeys(fn (AccessEvent $accessEvent): array => ["access event {$accessEvent->value}" => ['access_event', $accessEvent->value]])->all(),
             ...collect(AccessEventReason::cases())->mapWithKeys(fn (AccessEventReason $accessEventReason): array => ["access reason {$accessEventReason->value}" => ['access_reason', $accessEventReason->value]])->all(),
+            ...collect(TransferSource::cases())->mapWithKeys(fn (TransferSource $transferSource): array => ["source {$transferSource->value}" => ['source', $transferSource->value]])->all(),
+            ...collect(OwnershipTransferCaseStatus::cases())->mapWithKeys(fn (OwnershipTransferCaseStatus $ownershipTransferCaseStatus): array => ["status {$ownershipTransferCaseStatus->value}" => ['status', $ownershipTransferCaseStatus->value]])->all(),
+            ...collect(OwnershipTransferCaseOutcome::cases())->mapWithKeys(fn (OwnershipTransferCaseOutcome $ownershipTransferCaseOutcome): array => ["outcome {$ownershipTransferCaseOutcome->value}" => ['outcome', $ownershipTransferCaseOutcome->value]])->all(),
+            ...collect(RejectionReasonCode::cases())->mapWithKeys(fn (RejectionReasonCode $rejectionReasonCode): array => ["rejection reason {$rejectionReasonCode->value}" => ['rejection_reason_code', $rejectionReasonCode->value]])->all(),
+            ...collect(NotificationType::cases())->mapWithKeys(fn (NotificationType $notificationType): array => ["notification type {$notificationType->value}" => ['notification_type', $notificationType->value]])->all(),
         ];
     }
 
