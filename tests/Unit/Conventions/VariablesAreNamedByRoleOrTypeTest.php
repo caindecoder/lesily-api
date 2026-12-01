@@ -161,6 +161,20 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
     }
 
     #[Test]
+    public function when_a_paginator_typed_by_its_interface_is_not_the_plural_of_its_item_then_it_is_flagged(): void
+    {
+        // Given a LengthAwarePaginator, a Paginator and a CursorPaginator typed by Laravel's interfaces, and one interface paginator with no item declared
+        // When the rule analyses them
+        // Then each is reported with the plural of its item's name, the undeclared one with its interface's name
+        $this->assertFlags('UnpluralPaginatorInterfaces.php', [
+            20 => $this->message('LengthAwarePaginator $page', 'dsarRequests'),
+            21 => $this->message('Paginator $simple', 'invoices'),
+            22 => $this->message('CursorPaginator $cursor', 'breachIncidents'),
+            23 => $this->message('LengthAwarePaginator $rows', 'lengthAwarePaginator'),
+        ]);
+    }
+
+    #[Test]
     public function when_a_nullable_parameter_is_misnamed_then_it_is_flagged(): void
     {
         // Given ?RequestOrigin $origin

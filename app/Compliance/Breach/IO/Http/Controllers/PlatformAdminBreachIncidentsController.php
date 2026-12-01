@@ -53,9 +53,9 @@ class PlatformAdminBreachIncidentsController extends Controller
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        $lengthAwarePaginator = $reviewBreachQueueInteractor->execute(ReviewBreachQueueCommand::fromQuery($request), $platformAdmin, RequestOrigin::fromRequest($request));
+        $breachIncidents = $reviewBreachQueueInteractor->execute(ReviewBreachQueueCommand::fromQuery($request), $platformAdmin, RequestOrigin::fromRequest($request));
 
-        return (new BreachIncidentAdminCollection($lengthAwarePaginator))->response($request);
+        return (new BreachIncidentAdminCollection($breachIncidents))->response($request);
     }
 
     public function show(Request $request, string $breachId, ReviewBreachAsAdminInteractor $reviewBreachAsAdminInteractor): BreachIncidentAdminDetailResource
