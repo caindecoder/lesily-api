@@ -20,6 +20,8 @@ use PHPStan\Reflection\ParameterReflection;
 use Illuminate\Pagination\AbstractPaginator;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Pagination\AbstractCursorPaginator;
+use Illuminate\Contracts\Pagination\Paginator as PaginatorContract;
+use Illuminate\Contracts\Pagination\CursorPaginator as CursorPaginatorContract;
 
 /**
  * Coding-conventions §2.26: whether a variable's name fits what it holds.
@@ -150,6 +152,14 @@ final class VariableNamer
 
         if ((new ObjectType(AbstractCursorPaginator::class))->isSuperTypeOf($type)->yes()) {
             return self::onlyClass($type->getTemplateType(AbstractCursorPaginator::class, 'TValue'));
+        }
+
+        if ((new ObjectType(PaginatorContract::class))->isSuperTypeOf($type)->yes()) {
+            return self::onlyClass($type->getTemplateType(PaginatorContract::class, 'TValue'));
+        }
+
+        if ((new ObjectType(CursorPaginatorContract::class))->isSuperTypeOf($type)->yes()) {
+            return self::onlyClass($type->getTemplateType(CursorPaginatorContract::class, 'TValue'));
         }
 
         if ((new ObjectType(LazyCollection::class))->isSuperTypeOf($type)->yes()) {

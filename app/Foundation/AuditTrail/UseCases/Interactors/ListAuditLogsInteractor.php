@@ -19,9 +19,10 @@ class ListAuditLogsInteractor
             throw FeatureUnavailableException::forFeature(Feature::AuditLogSearch);
         }
 
-        $lengthAwarePaginator = $this->auditLogRows->of($listAuditLogsCommand, $company)
-            ->paginate(perPage: $listAuditLogsCommand->perPage ?? 15, page: $listAuditLogsCommand->page ?? 1);
-
-        return new AuditLogPage($lengthAwarePaginator, $this->auditLogRows->retentionFrom($company));
+        return new AuditLogPage(
+            $this->auditLogRows->of($listAuditLogsCommand, $company)
+                ->paginate(perPage: $listAuditLogsCommand->perPage ?? 15, page: $listAuditLogsCommand->page ?? 1),
+            $this->auditLogRows->retentionFrom($company),
+        );
     }
 }

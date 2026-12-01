@@ -38,18 +38,18 @@ class ReviewBreachQueueInteractor
     }
 
     /**
-     * @param  LengthAwarePaginator<int, BreachIncidentRecord>  $lengthAwarePaginator
+     * @param  LengthAwarePaginator<int, BreachIncidentRecord>  $breachIncidents
      * @return array<string, mixed>
      */
-    protected function queryContextOf(ReviewBreachQueueCommand $reviewBreachQueueCommand, LengthAwarePaginator $lengthAwarePaginator): array
+    protected function queryContextOf(ReviewBreachQueueCommand $reviewBreachQueueCommand, LengthAwarePaginator $breachIncidents): array
     {
         return [
             'filters' => array_filter(
                 ['stage' => $reviewBreachQueueCommand->stage?->value],
                 fn (?string $value): bool => $value !== null,
             ),
-            'result_count' => count($lengthAwarePaginator->items()),
-            'page' => $lengthAwarePaginator->currentPage(),
+            'result_count' => count($breachIncidents->items()),
+            'page' => $breachIncidents->currentPage(),
         ];
     }
 

@@ -198,8 +198,9 @@
         // carries real, killable mutants of the same mutator (a method-level entry would
         // silence 7 rows owned by T4-T6 plus 18 mutants the suite kills today). If a
         // pinned line moves, the entry goes inert: InfectionIgnoreEntriesPointAtLiveCodeTest
-        // fails on any entry whose class or method is gone or whose line starts no
-        // construct of its mutator's kind. It does NOT detect over-reach - a method-level entry
+        // fails on any entry whose class or method is gone, whose line starts no construct
+        // of its mutator's kind, or whose line no longer holds the code its "// at:" pin
+        // names (every line key carries one). It does NOT detect over-reach - a method-level entry
         // also silences mutants added to that method LATER - so a method-level entry is
         // re-read whenever its method changes (same caveat as the entries above).
         //
@@ -217,28 +218,28 @@
         // the first key and the outer removal is now killed by the min-8 row.)
         "ArrayItemRemoval": {
             ignore: [
-                "App\\Foundation\\Auth\\UseCases\\Commands\\ChangePasswordCommand::rules::19",
-                "App\\Foundation\\Auth\\UseCases\\Commands\\ConfirmTwoFactorCommand::rules::22",
-                "App\\Foundation\\Auth\\UseCases\\Commands\\ConfirmPasswordCommand::rules::22",
-                "App\\Foundation\\Auth\\UseCases\\Commands\\ResetPasswordCommand::rules::21",
-                "App\\Foundation\\Auth\\UseCases\\Commands\\VerifyTwoFactorCommand::rules::30",
+                "App\\Foundation\\Auth\\UseCases\\Commands\\ChangePasswordCommand::rules::19", // at: return [
+                "App\\Foundation\\Auth\\UseCases\\Commands\\ConfirmTwoFactorCommand::rules::22", // at: return [
+                "App\\Foundation\\Auth\\UseCases\\Commands\\ConfirmPasswordCommand::rules::22", // at: return [
+                "App\\Foundation\\Auth\\UseCases\\Commands\\ResetPasswordCommand::rules::21", // at: return [
+                "App\\Foundation\\Auth\\UseCases\\Commands\\VerifyTwoFactorCommand::rules::30", // at: return [
                 // The one-key [required, string] on a typed string property: return [] is
                 // re-inferred to the same rules by Spatie. REMOVE WHEN
                 // idToken gains a rule beyond required+type.
-                "App\\Foundation\\Auth\\UseCases\\Commands\\LinkGoogleAccountCommand::rules::17",
+                "App\\Foundation\\Auth\\UseCases\\Commands\\LinkGoogleAccountCommand::rules::17", // at: return [
                 // L-COLLECTION-REQUIRED: 'required' on the non-nullable #[DataCollectionOf]
                 // companies list is prepended again by Spatie's RequiredRuleInferrer, so a
                 // missing or null list still answers the 'companies.required' message. REMOVE
                 // WHEN companies becomes nullable or optional.
-                "App\\Compliance\\Breach\\UseCases\\Commands\\RecordBreachCommand::rules::47",
+                "App\\Compliance\\Breach\\UseCases\\Commands\\RecordBreachCommand::rules::48", // at: 'companies' =>
                 // L-CHROMIUM: addChromiumArguments(['disable-dev-shm-usage']) is container
                 // tuning (cd-invoices.md:34 names it as config); the rendered PDF bytes are
                 // identical either way. Pinned so loadMissing('lineItems') at :24 stays killable.
-                "App\\Billing\\Invoices\\IO\\Pdf\\ChromiumReceiptPdfRenderer::render::32",
+                "App\\Billing\\Invoices\\IO\\Pdf\\ChromiumReceiptPdfRenderer::render::32", // at: addChromiumArguments(['disable-dev-shm-usage'])
                 // L-CHROMIUM (DSAR report): the same container flag on the DSAR report
                 // renderer; the PDF bytes are identical either way. Pinned so the blockUrls
                 // items at :45 stay killable.
-                "App\\Compliance\\Dsar\\IO\\Pdf\\ChromiumDsarReportRenderer::print::44",
+                "App\\Compliance\\Dsar\\IO\\Pdf\\ChromiumDsarReportRenderer::print::44", // at: addChromiumArguments(['disable-dev-shm-usage'])
                 // L-VERIFY-BODY: the verify-email response message literal -
                 // api-1-auth-onboarding.md:190 leaves the body unpinned (P5 tuning).
                 "App\\Foundation\\Auth\\IO\\Http\\Controllers\\EmailVerificationController::__invoke",
@@ -253,16 +254,16 @@
         // :56 so its allowance spend stays killable; invite's spend sits in execute().
         "IncrementInteger": {
             ignore: [
-                "App\\Foundation\\Auth\\Totp\\CacheLoginChallengeStore::recordFailure::55",
+                "App\\Foundation\\Auth\\Totp\\CacheLoginChallengeStore::recordFailure::55", // at: Cache::lock($this->lockKey($challengeId), seconds: 5)
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\RegenerateRecoveryCodesInteractor::execute",
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeMatchingRecoveryCode",
                 "App\\Companies\\Memberships\\UseCases\\Interactors\\InviteUserInteractor::invite",
-                "App\\Companies\\Memberships\\UseCases\\Interactors\\ResendInvitationInteractor::execute::56",
+                "App\\Companies\\Memberships\\UseCases\\Interactors\\ResendInvitationInteractor::execute::56", // at: Str::random(40)
             ],
         },
         "DecrementInteger": {
             ignore: [
-                "App\\Foundation\\Auth\\Totp\\CacheLoginChallengeStore::recordFailure::55",
+                "App\\Foundation\\Auth\\Totp\\CacheLoginChallengeStore::recordFailure::55", // at: Cache::lock($this->lockKey($challengeId), seconds: 5)
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\RegenerateRecoveryCodesInteractor::execute",
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeMatchingRecoveryCode",
             ],
@@ -289,15 +290,15 @@
         // row without timestamps.
         "NullSafeMethodCall": {
             ignore: [
-                "App\\Billing\\Subscriptions\\IO\\Http\\Resources\\SubscriptionResource::toArray::31",
+                "App\\Billing\\Subscriptions\\IO\\Http\\Resources\\SubscriptionResource::toArray::31", // at: trial_ends_at?->toISOString()
                 "App\\Foundation\\Http\\Middleware\\EnsureIdempotencyKey::compositeKey",
                 "App\\Foundation\\Auth\\IO\\Http\\Resources\\SessionResource::isCurrentSession",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\ProfileSection::collect::28",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\MembershipSection::collect::30",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\SignInsSection::collect::30",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\SignInsSection::collect::32",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\NotificationsSection::notificationsOf::48",
-                "App\\Compliance\\Dsar\\UseCases\\Sections\\NotificationsSection::preferencesOf::68",
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\ProfileSection::collect::28", // at: $user->created_at?->toISOString()
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\MembershipSection::collect::30", // at: $companyUser->created_at?->toISOString()
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\SignInsSection::collect::30", // at: $personalAccessToken->created_at?->toISOString()
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\SignInsSection::collect::32", // at: $personalAccessToken->expires_at?->toISOString()
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\NotificationsSection::notificationsOf::48", // at: $databaseNotification->created_at?->toISOString()
+                "App\\Compliance\\Dsar\\UseCases\\Sections\\NotificationsSection::preferencesOf::68", // at: $notificationPreference->updated_at?->toISOString()
                 // L-EQUIV-MISC (below): the seeded owner role always resolves.
                 "App\\Companies\\Entities\\Company::owner",
             ],
@@ -336,8 +337,8 @@
         // (:137) calls stay killable.
         "MethodCallRemoval": {
             ignore: [
-                "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeMatchingRecoveryCode::107",
-                "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeRecoveryCode::135",
+                "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeMatchingRecoveryCode::107", // at: $user->refresh();
+                "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeRecoveryCode::135", // at: $user->save();
             ],
         },
         // L-EQUIV-MISC: array_values() re-indexes the remaining codes for readers that
@@ -359,8 +360,8 @@
                 // a bool / null handled before these arms (the sections write ISO strings,
                 // ids and codes); the casts only satisfy Larastan's mixed. Remove when a
                 // section exports an int or float.
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::120",
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::121",
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::120", // at: CarbonImmutable::parse((string) $value)
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::121", // at: $this->explained($field, (string) $value)
             ],
         },
         // L-WHOLE-DAYS: both dates sit at start of day in UTC (no DST), so diffInDays()
@@ -378,7 +379,7 @@
                 // memo every role cell re-reads the same rows - the same output, more
                 // queries (performance only, no behaviour). Remove when the role names come
                 // from a cached repository.
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::roleNames::146",
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::roleNames::146", // at: $this->roleNames ??=
             ],
         },
     },

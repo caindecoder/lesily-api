@@ -1,0 +1,15 @@
+{
+    mutators: {
+        "CastInt": {
+            ignore: [
+                "Tests\\Unit\\Conventions\\Fixtures\\InfectionIgnores\\IgnoreTargets::constructs::20" // at: (int) $value
+            ]
+        },
+        "CastString": {
+            ignore: [
+                "Tests\\Unit\\Conventions\\Fixtures\\InfectionIgnores\\IgnoreTargets::constructs::21",
+                // at: (string) $value
+            ]
+        }
+    }
+}
