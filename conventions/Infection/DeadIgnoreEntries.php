@@ -55,35 +55,40 @@ final class DeadIgnoreEntries
 
     /**
      * The JSON5 decoder drops comments, so each entry's `// at:` pin is read
-     * from the raw text, its key unescaped to match the decoded entry.
+     * from the raw text: only from the entry's own line, and under the
+     * `"Mutator": {` block it sits in - one key may be ignored under two
+     * mutators, each copy pinned on its own.
      *
-     * @return array<string, string>
+     * @return array<string, array<string, string>>
      */
     protected function pinsIn(string $json5): array
     {
-        preg_match_all('#"([^"]+)",?\s*// at: (.+)$#m', $json5, $matches, PREG_SET_ORDER);
+        $pinsByMutator = [];
+        $mutator = null;
 
-        $pinsByEntry = [];
-
-        foreach ($matches as $match) {
-            $pinsByEntry[str_replace('\\\\', '\\', $match[1])] = trim($match[2]);
+        foreach (preg_split('/\R/', $json5) ?: [] as $line) {
+            if (preg_match('/^\s*"(\w+)":\s*\{/', $line, $block) === 1) {
+                $mutator = $block[1];
+            } elseif ($mutator !== null && preg_match('#^\s*"([^"]+)",?[ \t]*// at: (.*)$#', $line, $pinned) === 1) {
+                $pinsByMutator[$mutator][str_replace('\\\\', '\\', $pinned[1])] = trim($pinned[2]);
+            }
         }
 
-        return $pinsByEntry;
+        return $pinsByMutator;
     }
 
     /**
      * @param  array<string, list<string>>  $ignoresByMutator
-     * @param  array<string, string>  $pinsByEntry
+     * @param  array<string, array<string, string>>  $pinsByMutator
      * @return list<string>
      */
-    public function among(array $ignoresByMutator, array $pinsByEntry = []): array
+    public function among(array $ignoresByMutator, array $pinsByMutator): array
     {
         $dead = [];
 
         foreach ($ignoresByMutator as $mutator => $entries) {
             foreach ($entries as $entry) {
-                $reason = $this->whyDead($mutator, $entry, $pinsByEntry[$entry] ?? null);
+                $reason = $this->whyDead($mutator, $entry, $pinsByMutator[$mutator][$entry] ?? null);
 
                 if ($reason !== null) {
                     $dead[] = "{$mutator} {$entry}: {$reason}";

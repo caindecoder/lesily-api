@@ -115,7 +115,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then the entry is reported, though an array starts on its line
         $this->assertReported(
             ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19']],
-            [self::TARGETS.'::constructs::19' => "'string' =>"],
+            ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19' => "'string' =>"]],
             'ArrayItemRemoval '.self::TARGETS.'::constructs::19: line 19 does not hold "\'string\' =>"',
         );
     }
@@ -128,7 +128,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then the entry is reported - with no line there is nothing to hold the pin
         $this->assertReported(
             ['PublicVisibility' => [self::TARGETS.'::reset']],
-            [self::TARGETS.'::reset' => '$this->memo = [];'],
+            ['PublicVisibility' => [self::TARGETS.'::reset' => '$this->memo = [];']],
             'PublicVisibility '.self::TARGETS.'::reset: a pin needs a line key',
         );
     }
@@ -141,7 +141,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then the entry is reported
         $this->assertReported(
             ['PublicVisibility' => [self::TARGETS]],
-            [self::TARGETS => 'final class IgnoreTargets'],
+            ['PublicVisibility' => [self::TARGETS => 'final class IgnoreTargets']],
             'PublicVisibility '.self::TARGETS.': a pin needs a line key',
         );
     }
@@ -154,8 +154,32 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then the entry is reported as unpinned - every line holds an empty string
         $this->assertReported(
             ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19']],
-            [self::TARGETS.'::constructs::19' => '   '],
+            ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19' => '   ']],
             'ArrayItemRemoval '.self::TARGETS.'::constructs::19: no "// at:" pin',
+        );
+    }
+
+    #[Test]
+    public function when_a_pin_sits_on_the_line_below_its_entry_then_the_entry_is_reported_unpinned(): void
+    {
+        // Given a ledger whose CastString entry is followed by a "// at:" comment on its own line
+        // When the ledger file is checked
+        // Then that entry is reported unpinned, while the entry pinned on its own line passes
+        $this->assertLedgerReports(
+            'pin-on-the-line-below.json5',
+            'CastString '.self::TARGETS.'::constructs::21: no "// at:" pin',
+        );
+    }
+
+    #[Test]
+    public function when_a_key_ignored_under_two_mutators_is_pinned_under_one_then_the_other_is_reported(): void
+    {
+        // Given one line key ignored under IncrementInteger with a pin and under DecrementInteger without
+        // When the ledger file is checked
+        // Then the DecrementInteger entry is reported unpinned
+        $this->assertLedgerReports(
+            'key-pinned-under-one-mutator.json5',
+            'DecrementInteger '.self::TARGETS.'::constructs::15: no "// at:" pin',
         );
     }
 
@@ -168,7 +192,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then nothing is reported
         $this->assertReported(
             ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19']],
-            [self::TARGETS.'::constructs::19' => '  return [  '],
+            ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19' => '  return [  ']],
         );
     }
 
@@ -194,7 +218,7 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         // Then nothing is reported
         $this->assertReported(
             [$mutator => [self::TARGETS.'::constructs::'.$line]],
-            [self::TARGETS.'::constructs::'.$line => $pin],
+            [$mutator => [self::TARGETS.'::constructs::'.$line => $pin]],
         );
     }
 
@@ -209,11 +233,16 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
 
     /**
      * @param  array<string, list<string>>  $ignoresByMutator
-     * @param  array<string, string>  $pinsByEntry
+     * @param  array<string, array<string, string>>  $pinsByMutator
      */
-    protected function assertReported(array $ignoresByMutator, array $pinsByEntry, string ...$expected): void
+    protected function assertReported(array $ignoresByMutator, array $pinsByMutator, string ...$expected): void
     {
-        $this->assertSame(array_values($expected), $this->deadIgnoreEntries->among($ignoresByMutator, $pinsByEntry));
+        $this->assertSame(array_values($expected), $this->deadIgnoreEntries->among($ignoresByMutator, $pinsByMutator));
+    }
+
+    protected function assertLedgerReports(string $fixture, string ...$expected): void
+    {
+        $this->assertSame(array_values($expected), $this->deadIgnoreEntries->in(__DIR__.'/Fixtures/InfectionIgnores/'.$fixture));
     }
 
     /**

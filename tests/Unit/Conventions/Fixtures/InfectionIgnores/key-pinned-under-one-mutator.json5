@@ -1,0 +1,14 @@
+{
+    mutators: {
+        "IncrementInteger": {
+            ignore: [
+                "Tests\\Unit\\Conventions\\Fixtures\\InfectionIgnores\\IgnoreTargets::constructs::15", // at: ??= 1
+            ]
+        },
+        "DecrementInteger": {
+            ignore: [
+                "Tests\\Unit\\Conventions\\Fixtures\\InfectionIgnores\\IgnoreTargets::constructs::15",
+            ]
+        }
+    }
+}
