@@ -127,7 +127,7 @@ final class DeadIgnoreEntries
             return "no {$mutator} construct starts on that line";
         }
 
-        if ($pin === null) {
+        if ($pin === null || trim($pin) === '') {
             return 'no "// at:" pin';
         }
 

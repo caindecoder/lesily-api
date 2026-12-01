@@ -146,6 +146,19 @@ class InfectionIgnoreEntriesPointAtLiveCodeTest extends TestCase
         );
     }
 
+    #[Test]
+    public function when_a_pin_is_blank_then_it_is_reported_as_missing(): void
+    {
+        // Given a line key whose pin is only spaces
+        // When the ledger is checked
+        // Then the entry is reported as unpinned - every line holds an empty string
+        $this->assertReported(
+            ['ArrayItemRemoval' => [self::TARGETS.'::constructs::19']],
+            [self::TARGETS.'::constructs::19' => '   '],
+            'ArrayItemRemoval '.self::TARGETS.'::constructs::19: no "// at:" pin',
+        );
+    }
+
     // Edge
     #[Test]
     public function when_a_pin_has_spaces_around_it_then_it_still_matches(): void
