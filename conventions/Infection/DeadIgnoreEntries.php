@@ -11,8 +11,10 @@ use ColinODell\Json5\Json5Decoder;
 /**
  * Finds the infection.json5 ignore entries that name no live code: a missing
  * class or method, or a `Class::method::line` key whose line starts no
- * construct of its mutator's kind - Infection matches a line key against the
- * mutated node's start line and never reports a key that matched nothing.
+ * construct of its mutator's kind or no longer holds the code its `// at:` pin
+ * names - Infection matches a line key against the mutated node's start line
+ * and never reports a key that matched nothing, so a construct of the same
+ * kind moving onto that line would silently take the ignore.
  */
 final class DeadIgnoreEntries
 {
@@ -35,8 +37,10 @@ final class DeadIgnoreEntries
      */
     public function in(string $configPath): array
     {
+        $json5 = (string) file_get_contents($configPath);
+
         /** @var array{mutators: array<string, mixed>} $config */
-        $config = Json5Decoder::decode((string) file_get_contents($configPath), true);
+        $config = Json5Decoder::decode($json5, true);
 
         $ignoresByMutator = [];
 
@@ -46,20 +50,40 @@ final class DeadIgnoreEntries
             }
         }
 
-        return $this->among($ignoresByMutator);
+        return $this->among($ignoresByMutator, $this->pinsIn($json5));
+    }
+
+    /**
+     * The JSON5 decoder drops comments, so each entry's `// at:` pin is read
+     * from the raw text, its key unescaped to match the decoded entry.
+     *
+     * @return array<string, string>
+     */
+    protected function pinsIn(string $json5): array
+    {
+        preg_match_all('#"([^"]+)",?\s*// at: (.+)$#m', $json5, $matches, PREG_SET_ORDER);
+
+        $pinsByEntry = [];
+
+        foreach ($matches as $match) {
+            $pinsByEntry[str_replace('\\\\', '\\', $match[1])] = trim($match[2]);
+        }
+
+        return $pinsByEntry;
     }
 
     /**
      * @param  array<string, list<string>>  $ignoresByMutator
+     * @param  array<string, string>  $pinsByEntry
      * @return list<string>
      */
-    public function among(array $ignoresByMutator): array
+    public function among(array $ignoresByMutator, array $pinsByEntry = []): array
     {
         $dead = [];
 
         foreach ($ignoresByMutator as $mutator => $entries) {
             foreach ($entries as $entry) {
-                $reason = $this->whyDead($mutator, $entry);
+                $reason = $this->whyDead($mutator, $entry, $pinsByEntry[$entry] ?? null);
 
                 if ($reason !== null) {
                     $dead[] = "{$mutator} {$entry}: {$reason}";
@@ -70,7 +94,7 @@ final class DeadIgnoreEntries
         return $dead;
     }
 
-    protected function whyDead(string $mutator, string $entry): ?string
+    protected function whyDead(string $mutator, string $entry, ?string $pin): ?string
     {
         $parts = explode('::', $entry);
         $class = $parts[0];
@@ -82,7 +106,7 @@ final class DeadIgnoreEntries
         }
 
         if ($method === null) {
-            return null;
+            return $this->unlinedPin($pin);
         }
 
         $reflectionClass = new ReflectionClass($class);
@@ -92,16 +116,39 @@ final class DeadIgnoreEntries
         }
 
         if ($line === null) {
-            return null;
+            return $this->unlinedPin($pin);
         }
 
         if (! isset(self::LINE_CONSTRUCTS[$mutator])) {
             return 'no line check for this mutator';
         }
 
-        return $this->constructStartsOn($reflectionClass, $method, self::LINE_CONSTRUCTS[$mutator], (int) $line)
+        if (! $this->constructStartsOn($reflectionClass, $method, self::LINE_CONSTRUCTS[$mutator], (int) $line)) {
+            return "no {$mutator} construct starts on that line";
+        }
+
+        if ($pin === null) {
+            return 'no "// at:" pin';
+        }
+
+        return $this->pinIsOnLine($reflectionClass, (int) $line, $pin)
             ? null
-            : "no {$mutator} construct starts on that line";
+            : "line {$line} does not hold \"{$pin}\"";
+    }
+
+    protected function unlinedPin(?string $pin): ?string
+    {
+        return $pin === null ? null : 'a pin needs a line key';
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $reflectionClass
+     */
+    protected function pinIsOnLine(ReflectionClass $reflectionClass, int $line, string $pin): bool
+    {
+        $lines = file((string) $reflectionClass->getFileName()) ?: [];
+
+        return str_contains($lines[$line - 1] ?? '', trim($pin));
     }
 
     /**
