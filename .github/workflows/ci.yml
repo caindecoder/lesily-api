@@ -180,7 +180,9 @@ jobs:
       - name: Pint (lint)
         run: vendor/bin/pint --test
       - name: Larastan (static analysis)
-        run: vendor/bin/phpstan analyse --memory-limit=512M
+        # Per worker: a private-repo runner has 2 cores, so each of the 2 workers analyses
+        # half the tree, and 512M crashed on main (s371); 1G passes with 2 workers.
+        run: vendor/bin/phpstan analyse --memory-limit=1G
       - name: Semgrep SAST (native image, OQ-1-187)
         # returntocorp/semgrep-action@v1 is archived (its README: "This project is
         # deprecated ... migrate to native Semgrep") and pinned an unsupported semgrep.
