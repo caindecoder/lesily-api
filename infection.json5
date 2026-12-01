@@ -198,8 +198,9 @@
         // carries real, killable mutants of the same mutator (a method-level entry would
         // silence 7 rows owned by T4-T6 plus 18 mutants the suite kills today). If a
         // pinned line moves, the entry goes inert: InfectionIgnoreEntriesPointAtLiveCodeTest
-        // fails on any entry whose class or method is gone or whose line starts no
-        // construct of its mutator's kind. It does NOT detect over-reach - a method-level entry
+        // fails on any entry whose class or method is gone, whose line starts no construct
+        // of its mutator's kind, or whose line no longer holds the code its "// at:" pin
+        // names (every line key carries one). It does NOT detect over-reach - a method-level entry
         // also silences mutants added to that method LATER - so a method-level entry is
         // re-read whenever its method changes (same caveat as the entries above).
         //
