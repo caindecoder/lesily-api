@@ -37,7 +37,9 @@ pre-commit:
       # never assertStatus( fed by ->status() (the enum the code under test renders
       # from, so the expectation moves with the mutation) nor by a bare integer
       # (use the named assert); the parked form `$x = ...->status()` and the enum
-      # on the expected side of assertSame are refused too. Logic in
+      # on the expected side of assertSame are refused too, and (M5, s373) a
+      # Response::HTTP_* constant written straight into assertStatus( - a direct
+      # status is its named assert, or assertRefusedWith when it has none. Logic in
       # scripts/check-status-assertions.sh (shared with the gating CI quality
       # step); comment lines excluded, every matcher self-tested at startup.
       # Glob: tests/**/*.php (see db-trait-placement) so the root TestCase is scanned.
