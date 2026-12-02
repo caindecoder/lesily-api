@@ -12,6 +12,10 @@ class AssignCorrelationId
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->is('api/health')) {
+            return $next($request);
+        }
+
         $correlationId = $request->header('Correlation-Id') ?? Str::uuid7()->toString();
 
         Context::add('correlation_id', $correlationId);

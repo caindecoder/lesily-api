@@ -17,6 +17,16 @@ Route::get('correlation-probe', fn () => response()->json([
     'downstream_correlation_id' => Context::get('correlation_id'),
 ]));
 
+Route::get('context-note-write', function () {
+    Context::add('probe_note', 'left by an earlier request');
+
+    return response()->json(['note' => Context::get('probe_note')]);
+});
+
+Route::get('context-note-read', fn () => response()->json([
+    'note' => Context::get('probe_note'),
+]));
+
 Route::get('correlation-error-probe', fn () => response()->json([
     'status' => 'error',
 ], 404));

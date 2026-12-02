@@ -9,6 +9,7 @@ use App\Companies\Entities\Company;
 use App\Consent\Aggregates\Consent;
 use Illuminate\Testing\TestResponse;
 use Database\Seeders\CountriesSeeder;
+use Illuminate\Support\Facades\Context;
 use Database\Seeders\RolesPermissionsSeeder;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\RolesPermissions\Entities\Role;
@@ -32,6 +33,17 @@ abstract class TestCase extends BaseTestCase
 
         Sleep::fake();
         CountriesSeeder::fromDefaultPath()->run();
+    }
+
+    /**
+     * Every request a test makes starts with an empty Context, as each does in
+     * its own PHP process; nothing one request noted reaches the next.
+     */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null): TestResponse
+    {
+        Context::flush();
+
+        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
     }
 
     /**
