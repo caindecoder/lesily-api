@@ -26,7 +26,8 @@ use App\Foundation\Auth\Exceptions\InvalidCredentialsException;
  * The 2FA gate, challenge creation, and token mint were relocated here out of the controller
  * (session 090 token-lifecycle refactor — E07 Dependency Rule / SRP). A single throw for both
  * unknown-email and wrong-password keeps the failure indistinguishable by response body
- * (anti-enumeration); timing-side anti-enumeration is deferred to the audit/security slice.
+ * (anti-enumeration); a failed login also waits out the shared `auth.timebox_duration` box,
+ * so an unknown email and a wrong password take the same time.
  */
 class LogInInteractor
 {
