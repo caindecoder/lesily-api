@@ -3,7 +3,9 @@
 namespace App\Foundation\Auth\UseCases\Interactors;
 
 use App\Models\User;
+use Illuminate\Support\Timebox;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Config;
 use App\Foundation\AccessLog\Enums\AccessEvent;
 use App\Foundation\Auth\UseCases\PendingSession;
 use App\Foundation\Auth\UseCases\SignInFinisher;
@@ -24,7 +26,8 @@ use App\Foundation\Auth\Exceptions\InvalidCredentialsException;
  * The 2FA gate, challenge creation, and token mint were relocated here out of the controller
  * (session 090 token-lifecycle refactor — E07 Dependency Rule / SRP). A single throw for both
  * unknown-email and wrong-password keeps the failure indistinguishable by response body
- * (anti-enumeration); timing-side anti-enumeration is deferred to the audit/security slice.
+ * (anti-enumeration); a failed login also waits out the shared `auth.timebox_duration` box,
+ * so an unknown email and a wrong password take the same time.
  */
 class LogInInteractor
 {
@@ -33,6 +36,7 @@ class LogInInteractor
         private readonly SignInFinisher $signInFinisher,
         private readonly DeviceLimitGuard $deviceLimitGuard,
         private readonly AccessLogRecorder $accessLogRecorder,
+        private readonly Timebox $timebox,
     ) {}
 
     public function execute(LoginCommand $loginCommand): ChallengeRequired|SessionIssued
@@ -59,17 +63,21 @@ class LogInInteractor
 
     protected function authenticate(LoginCommand $loginCommand): User
     {
-        $user = User::query()->where('email', $loginCommand->email)->first();
-        $accessEventReason = $this->failureReason($loginCommand, $user);
+        return $this->timebox->call(function (Timebox $timebox) use ($loginCommand): User {
+            $user = User::query()->where('email', $loginCommand->email)->first();
+            $accessEventReason = $this->failureReason($loginCommand, $user);
 
-        if ($accessEventReason !== null) {
-            $this->accessLogRecorder->note(AccessEvent::LoginFailed, $accessEventReason, $user);
+            if ($accessEventReason !== null) {
+                $this->accessLogRecorder->note(AccessEvent::LoginFailed, $accessEventReason, $user);
 
-            throw new InvalidCredentialsException;
-        }
+                throw new InvalidCredentialsException;
+            }
 
-        /** @var User $user */
-        return $user;
+            $timebox->returnEarly();
+
+            /** @var User $user */
+            return $user;
+        }, Config::integer('auth.timebox_duration'));
     }
 
     /** The access log tells the two apart; the client never can (one throw, one message). */

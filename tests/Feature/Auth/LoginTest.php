@@ -3,9 +3,12 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Carbon\CarbonInterval;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\Test;
 use App\Companies\Entities\CompanyUser;
 use App\Foundation\Billing\Enums\BillingPlan;
@@ -36,8 +39,9 @@ class LoginTest extends AuthTestCase
             'password' => 'not-the-password',
         ]);
 
-        // Then the attempt is rejected with the generic credentials error
+        // Then the attempt is rejected with the generic credentials error, after the time box
         $this->assertCredentialsRejected($response);
+        $this->assertWaitedOutTheTimeBox(1);
     }
 
     // Identical rejections never disclose whether an email is registered.
@@ -57,8 +61,9 @@ class LoginTest extends AuthTestCase
             'password' => 'not-the-password',
         ]);
 
-        // Then the unknown-email response is rejected identically to the wrong-password one
+        // Then the unknown-email response is rejected identically to the wrong-password one, each after the time box
         $this->assertCredentialsRejected($unknownEmailResponse);
+        $this->assertWaitedOutTheTimeBox(2);
         $this->assertSameRejection($unknownEmailResponse, $wrongPasswordResponse);
     }
 
@@ -162,6 +167,26 @@ class LoginTest extends AuthTestCase
     }
 
     // Edge
+    #[Test]
+    public function when_the_time_box_is_set_longer_then_a_failed_login_waits_that_long(): void
+    {
+        // Given a registered user, and a time box of 60 seconds
+        $this->aRegisteredUser();
+        Config::set('auth.timebox_duration', 60_000_000);
+
+        // When they submit the right email but the wrong password
+        $this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => 'not-the-password',
+        ]);
+
+        // Then the refusal waited out close to the whole 60 seconds
+        Sleep::assertSlept(
+            fn (CarbonInterval $carbonInterval): bool => $carbonInterval->totalMicroseconds > 59_000_000
+                && $carbonInterval->totalMicroseconds <= 60_000_000,
+        );
+    }
+
     #[Test]
     public function when_a_token_is_issued_then_it_carries_the_ninety_day_expiry(): void
     {
@@ -340,8 +365,9 @@ class LoginTest extends AuthTestCase
         // When they submit valid credentials
         $response = $this->login();
 
-        // Then a 2FA challenge is issued instead of a token, and it resolves to that user
+        // Then a 2FA challenge is issued instead of a token, it resolves to that user, and nothing waited out the time box
         $this->assertChallengeIssued($response, $user);
+        Sleep::assertNeverSlept();
     }
 
     #[Test]
@@ -413,8 +439,9 @@ class LoginTest extends AuthTestCase
             'password' => self::LOGIN_PASSWORD,
         ]);
 
-        // Then a token and their user record are returned
+        // Then a token and their user record are returned, without waiting out the time box
         $this->assertLoginSucceeded($response, $user);
+        Sleep::assertNeverSlept();
     }
 
     #[Test]
@@ -441,6 +468,16 @@ class LoginTest extends AuthTestCase
         $response->assertUnauthorized();
         $response->assertJsonPath('error_code', 'UNAUTHENTICATED');
         $response->assertJsonPath('message', 'Invalid credentials.');
+    }
+
+    protected function assertWaitedOutTheTimeBox(int $refusals): void
+    {
+        Sleep::assertSleptTimes($refusals);
+        Sleep::assertSlept(
+            fn (CarbonInterval $carbonInterval): bool => $carbonInterval->totalMicroseconds > 0
+                && $carbonInterval->totalMicroseconds <= Config::integer('auth.timebox_duration'),
+            $refusals,
+        );
     }
 
     protected function assertSameRejection(TestResponse $unknownEmailResponse, TestResponse $wrongPasswordResponse): void

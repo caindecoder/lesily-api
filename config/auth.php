@@ -114,4 +114,18 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Time Box Duration
+    |--------------------------------------------------------------------------
+    |
+    | The least time, in microseconds, that a failed login, every password
+    | reset link request and a failed password reset take (the session guard
+    | reads it too), so an unknown email answers no faster than a known one.
+    | It must stay above the slowest bcrypt check on the server.
+    |
+    */
+
+    'timebox_duration' => 500000,
+
 ];
