@@ -15,7 +15,10 @@
 #                EXPECTED side; `assertSame(500, ApiErrorCode::X->status())`
 #                pins the arm with a literal and is allowed)
 #  M5 direct constant - `assertStatus(Response::HTTP_NOT_FOUND)` written in the
-#                test (any alias or the fully qualified name): a status asserted
+#                test (any class constant `X::HTTP_*` before a `$` - an alias,
+#                the fully qualified name, static::, a named argument or a cast):
+#                one line at a time, so a call split across lines is review, as
+#                for M1-M4; a status asserted
 #                directly is its named assert, and one with no named assert goes
 #                through assertRefusedWith (s373); a constant handed in as a value
 #                (`assertStatus($status)`, a provider row) is the sanctioned form
@@ -44,7 +47,7 @@ derived='assertStatus\([^)]*->status\(\)'
 bare='assertStatus\([[:space:]]*[0-9]{3}[[:space:]]*\)'
 assigned='=[[:space:]]*[^;]*->status\(\)'
 expected_side='assert(Same|Equals)\([[:space:]]*ApiErrorCode::[A-Za-z]+->status\(\)'
-direct_constant='assertStatus\([[:space:]]*[A-Za-z_\\]*Response::HTTP_'
+direct_constant='assertStatus[[:space:]]*\([^$;]*::[[:space:]]*HTTP_'
 bare_set_status='setStatusCode\([[:space:]]*[0-9]{3}[[:space:]]*[,)]'
 bare_match_arm='=>[[:space:]]*[0-9]{3}[[:space:]]*(,|$)'
 # basenames of the production status maps A2 applies to (space-separated)
@@ -93,6 +96,12 @@ self_test 'M5 direct constant (alias, spaced)' "$direct_constant" \
 self_test 'M5 direct constant (fully qualified)' "$direct_constant" \
   '        $response->assertStatus(\Illuminate\Http\Response::HTTP_GONE);' \
   "            'gone' => ['/x', Response::HTTP_GONE],"
+self_test 'M5 direct constant (named argument)' "$direct_constant" \
+  '        $response->assertStatus(status: Response::HTTP_OK);' \
+  '        $response->assertStatus($this->expectedStatus);'
+self_test 'M5 direct constant (cast, any class, spaced ::)' "$direct_constant" \
+  '        $response->assertStatus((int) Http :: HTTP_OK);' \
+  '        $response->assertStatus($status); // Response::HTTP_OK'
 self_test 'A1 bare setStatusCode' "$bare_set_status" \
   '                ->response($request)->setStatusCode(201);' \
   '                ->response($request)->setStatusCode(Response::HTTP_CREATED);'
