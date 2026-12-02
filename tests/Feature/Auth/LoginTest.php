@@ -418,8 +418,9 @@ class LoginTest extends AuthTestCase
             'password' => self::LOGIN_PASSWORD,
         ]);
 
-        // Then a token and their user record are returned
+        // Then a token and their user record are returned, without waiting out the time box
         $this->assertLoginSucceeded($response, $user);
+        Sleep::assertNeverSlept();
     }
 
     #[Test]

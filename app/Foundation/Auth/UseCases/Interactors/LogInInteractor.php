@@ -62,7 +62,7 @@ class LogInInteractor
 
     protected function authenticate(LoginCommand $loginCommand): User
     {
-        return $this->timebox->call(function () use ($loginCommand): User {
+        return $this->timebox->call(function (Timebox $timebox) use ($loginCommand): User {
             $user = User::query()->where('email', $loginCommand->email)->first();
             $accessEventReason = $this->failureReason($loginCommand, $user);
 
@@ -71,6 +71,8 @@ class LogInInteractor
 
                 throw new InvalidCredentialsException;
             }
+
+            $timebox->returnEarly();
 
             /** @var User $user */
             return $user;
