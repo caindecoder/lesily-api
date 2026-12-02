@@ -3,9 +3,12 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Carbon\CarbonInterval;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\Test;
 use App\Companies\Entities\CompanyUser;
 use App\Foundation\Billing\Enums\BillingPlan;
@@ -57,8 +60,9 @@ class LoginTest extends AuthTestCase
             'password' => 'not-the-password',
         ]);
 
-        // Then the unknown-email response is rejected identically to the wrong-password one
+        // Then the unknown-email response is rejected identically to the wrong-password one, each after the time box
         $this->assertCredentialsRejected($unknownEmailResponse);
+        $this->assertWaitedOutTheTimeBox(2);
         $this->assertSameRejection($unknownEmailResponse, $wrongPasswordResponse);
     }
 
@@ -441,6 +445,16 @@ class LoginTest extends AuthTestCase
         $response->assertUnauthorized();
         $response->assertJsonPath('error_code', 'UNAUTHENTICATED');
         $response->assertJsonPath('message', 'Invalid credentials.');
+    }
+
+    protected function assertWaitedOutTheTimeBox(int $refusals): void
+    {
+        Sleep::assertSleptTimes($refusals);
+        Sleep::assertSlept(
+            fn (CarbonInterval $carbonInterval): bool => $carbonInterval->totalMicroseconds > 0
+                && $carbonInterval->totalMicroseconds <= Config::integer('auth.timebox_duration'),
+            $refusals,
+        );
     }
 
     protected function assertSameRejection(TestResponse $unknownEmailResponse, TestResponse $wrongPasswordResponse): void

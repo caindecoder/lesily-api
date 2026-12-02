@@ -3,7 +3,9 @@
 namespace App\Foundation\Auth\UseCases\Interactors;
 
 use App\Models\User;
+use Illuminate\Support\Timebox;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Config;
 use App\Foundation\AccessLog\Enums\AccessEvent;
 use App\Foundation\Auth\UseCases\PendingSession;
 use App\Foundation\Auth\UseCases\SignInFinisher;
@@ -33,6 +35,7 @@ class LogInInteractor
         private readonly SignInFinisher $signInFinisher,
         private readonly DeviceLimitGuard $deviceLimitGuard,
         private readonly AccessLogRecorder $accessLogRecorder,
+        private readonly Timebox $timebox,
     ) {}
 
     public function execute(LoginCommand $loginCommand): ChallengeRequired|SessionIssued
@@ -59,17 +62,19 @@ class LogInInteractor
 
     protected function authenticate(LoginCommand $loginCommand): User
     {
-        $user = User::query()->where('email', $loginCommand->email)->first();
-        $accessEventReason = $this->failureReason($loginCommand, $user);
+        return $this->timebox->call(function () use ($loginCommand): User {
+            $user = User::query()->where('email', $loginCommand->email)->first();
+            $accessEventReason = $this->failureReason($loginCommand, $user);
 
-        if ($accessEventReason !== null) {
-            $this->accessLogRecorder->note(AccessEvent::LoginFailed, $accessEventReason, $user);
+            if ($accessEventReason !== null) {
+                $this->accessLogRecorder->note(AccessEvent::LoginFailed, $accessEventReason, $user);
 
-            throw new InvalidCredentialsException;
-        }
+                throw new InvalidCredentialsException;
+            }
 
-        /** @var User $user */
-        return $user;
+            /** @var User $user */
+            return $user;
+        }, Config::integer('auth.timebox_duration'));
     }
 
     /** The access log tells the two apart; the client never can (one throw, one message). */
