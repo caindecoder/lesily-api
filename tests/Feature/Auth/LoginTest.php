@@ -39,8 +39,9 @@ class LoginTest extends AuthTestCase
             'password' => 'not-the-password',
         ]);
 
-        // Then the attempt is rejected with the generic credentials error
+        // Then the attempt is rejected with the generic credentials error, after the time box
         $this->assertCredentialsRejected($response);
+        $this->assertWaitedOutTheTimeBox(1);
     }
 
     // Identical rejections never disclose whether an email is registered.
