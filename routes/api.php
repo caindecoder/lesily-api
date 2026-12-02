@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Foundation\Http\Middleware\AssignCorrelationId;
 use App\Companies\IO\Http\Controllers\CompaniesController;
 use App\Consent\IO\Http\Controllers\AcceptConsentController;
 use App\Foundation\Auth\IO\Http\Controllers\LoginController;
@@ -48,10 +47,8 @@ use App\Compliance\Dsar\IO\Http\Controllers\PlatformAdminDsarRequestsController;
 use App\Companies\IO\Http\Controllers\PlatformAdminOwnershipTransferCasesController;
 use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
 
-// Health is operational tooling and opts out of the platform cross-cutting
-// middleware (no Correlation-Id) — UC-1-118 / cd-foundation-http §4.2.
-Route::get('/health', HealthCheckController::class)
-    ->withoutMiddleware(AssignCorrelationId::class);
+// Health is operational tooling: AssignCorrelationId skips it (no Correlation-Id) — UC-1-118 / cd-foundation-http §4.2.
+Route::get('/health', HealthCheckController::class);
 
 // Owner signup — public per api-1-auth-onboarding §register, under the auth-tier
 // per-IP limit (10/min, defined in AppServiceProvider). Idempotency is

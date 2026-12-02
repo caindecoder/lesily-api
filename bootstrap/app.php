@@ -36,7 +36,6 @@ use App\Foundation\Auth\Exceptions\DeviceLimitReachedException;
 use App\Foundation\Auth\Exceptions\GoogleAccountInUseException;
 use App\Foundation\Auth\Exceptions\GoogleTokenInvalidException;
 use App\Foundation\Auth\Exceptions\InvalidCredentialsException;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use App\Companies\Memberships\Exceptions\AlreadyMemberException;
 use App\Compliance\Dsar\Exceptions\DsarDownloadExpiredException;
 use App\Foundation\Auth\Exceptions\GoogleAlreadyLinkedException;
@@ -109,9 +108,8 @@ return Application::configure(basePath: dirname(__DIR__))
             | Request::HEADER_X_FORWARDED_PORT
             | Request::HEADER_X_FORWARDED_PROTO,
         );
-        $middleware->appendToGroup('api', AssignCorrelationId::class);
-        // Laravel sorts auth and throttle to the front; a refusal they answer still needs its id.
-        $middleware->prependToPriorityList(AuthenticatesRequests::class, AssignCorrelationId::class);
+        // Global and first, so a request no route matches still carries its id.
+        $middleware->prepend(AssignCorrelationId::class);
         $middleware->appendToGroup('api', RecordAccessOutcome::class);
         $middleware->alias([
             'auth.company' => AuthorizeCompany::class,

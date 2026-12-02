@@ -3,8 +3,10 @@
 namespace Tests\Feature\Foundation;
 
 use Illuminate\Support\Str;
+use Illuminate\Http\Response;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class AssignCorrelationIdTest extends FoundationTestCase
 {
@@ -49,7 +51,37 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $this->assertNotSame($allowedId, $this->assertRefusalCorrelated($response));
     }
 
+    #[Test]
+    #[DataProvider('provideRequestsNoRouteMatches')]
+    public function when_a_request_matches_no_route_then_the_refusal_carries_a_correlation_id(string $method, string $uri, int $status): void
+    {
+        // Given (no route answers this method and address)
+
+        // When
+        $response = $this->json($method, $uri);
+
+        // Then
+        $response->assertStatus($status);
+        $correlationId = $this->assertRefusalCorrelated($response);
+        $this->assertTrue(Str::isUuid($correlationId), 'Correlation-Id is not a valid UUID.');
+        $this->assertSame('7', $correlationId[14], 'Correlation-Id is not a UUIDv7.');
+    }
+
     // Edge
+    #[Test]
+    public function when_a_client_supplies_a_correlation_id_to_a_url_no_route_matches_then_the_refusal_echoes_it(): void
+    {
+        // Given
+        $suppliedId = '01HZ9P0R7Y4WJT2NS5G8A1KCED';
+
+        // When
+        $response = $this->getJson('/api/v1/no-route-matches-this', ['Correlation-Id' => $suppliedId]);
+
+        // Then
+        $response->assertNotFound();
+        $this->assertSame($suppliedId, $this->assertRefusalCorrelated($response));
+    }
+
     #[Test]
     public function when_client_supplies_correlation_id_then_it_is_propagated_unchanged(): void
     {
@@ -106,6 +138,17 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $response->assertJsonPath('correlation_id', $correlationId);
 
         return $correlationId;
+    }
+
+    /**
+     * @return array<string, array{string, string, int}>
+     */
+    public static function provideRequestsNoRouteMatches(): array
+    {
+        return [
+            'an address no route matches' => ['GET', '/api/v1/no-route-matches-this', Response::HTTP_NOT_FOUND],
+            'a verb the matched address does not take' => ['POST', '/api/_test/correlation-probe', Response::HTTP_METHOD_NOT_ALLOWED],
+        ];
     }
 
     protected function getCorrelationProbe(array $headers = []): TestResponse
