@@ -14,6 +14,11 @@
 #  M4 expected - `assertSame(ApiErrorCode::X->status(), ...)` (the enum on the
 #                EXPECTED side; `assertSame(500, ApiErrorCode::X->status())`
 #                pins the arm with a literal and is allowed)
+#  M5 direct constant - `assertStatus(Response::HTTP_NOT_FOUND)` written in the
+#                test (any alias or the fully qualified name): a status asserted
+#                directly is its named assert, and one with no named assert goes
+#                through assertRefusedWith (s373); a constant handed in as a value
+#                (`assertStatus($status)`, a provider row) is the sanctioned form
 # app/ - an emitted status is a Response::HTTP_* constant, never a bare int:
 #  A1 bare setStatusCode - `setStatusCode(201)` or `setStatusCode(201, $text)`
 #                          anywhere under app/ (Symfony's second argument is
@@ -39,6 +44,7 @@ derived='assertStatus\([^)]*->status\(\)'
 bare='assertStatus\([[:space:]]*[0-9]{3}[[:space:]]*\)'
 assigned='=[[:space:]]*[^;]*->status\(\)'
 expected_side='assert(Same|Equals)\([[:space:]]*ApiErrorCode::[A-Za-z]+->status\(\)'
+direct_constant='assertStatus\([[:space:]]*[A-Za-z_\\]*Response::HTTP_'
 bare_set_status='setStatusCode\([[:space:]]*[0-9]{3}[[:space:]]*[,)]'
 bare_match_arm='=>[[:space:]]*[0-9]{3}[[:space:]]*(,|$)'
 # basenames of the production status maps A2 applies to (space-separated)
@@ -78,6 +84,15 @@ self_test 'M3 assigned (variable form)' "$assigned" \
 self_test 'M4 expected side' "$expected_side" \
   '        $this->assertSame(ApiErrorCode::InviteInvalid->status(), $response->status());' \
   '        $this->assertSame($unknownEmail->status(), $wrongPassword->status());'
+self_test 'M5 direct constant' "$direct_constant" \
+  '        $response->assertStatus(Response::HTTP_NOT_FOUND);' \
+  '        $response->assertStatus($expectedStatus);'
+self_test 'M5 direct constant (alias, spaced)' "$direct_constant" \
+  '        $response->assertStatus( SymfonyResponse::HTTP_OK );' \
+  '        $this->assertRefusedWith($response, Response::HTTP_NOT_FOUND, ApiErrorCode::ResourceNotFound);'
+self_test 'M5 direct constant (fully qualified)' "$direct_constant" \
+  '        $response->assertStatus(\Illuminate\Http\Response::HTTP_GONE);' \
+  "            'gone' => ['/x', Response::HTTP_GONE],"
 self_test 'A1 bare setStatusCode' "$bare_set_status" \
   '                ->response($request)->setStatusCode(201);' \
   '                ->response($request)->setStatusCode(Response::HTTP_CREATED);'
@@ -131,6 +146,7 @@ inspect_test() {
   report "$1" "$bare" 'M2 assertStatus( fed by a bare integer (use the named assert)'
   report "$1" "$assigned" 'M3 a status read from production and parked in a variable (state it as a named assert or a Response::HTTP_* constant)'
   report "$1" "$expected_side" 'M4 the enum on the expected side of assertSame/assertEquals'
+  report "$1" "$direct_constant" 'M5 assertStatus( fed by a Response::HTTP_* constant written directly (use the named assert, or assertRefusedWith when none exists)'
 }
 
 inspect_app() {

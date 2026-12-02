@@ -292,11 +292,12 @@ jobs:
         # A test states its expected HTTP status itself: assertStatus( fed by
         # ->status() (the tautology - the expectation moves with the mutation)
         # or by a bare integer (use the named assert), a `$x = ...->status()`
-        # parked value, or the enum on the expected side of assertSame, is
+        # parked value, the enum on the expected side of assertSame, or (since
+        # s373) a Response::HTTP_* constant written straight into assertStatus(, is
         # refused over the whole tests/ tree. Same script as the lefthook hook; every
         # matcher and the comment filter self-test at startup (a dead matcher
         # aborts with no summary). Liveness proof: the summary line must exist
-        # and BOTH populations must be non-zero - tests/ (M1-M4) and, since
+        # and BOTH populations must be non-zero - tests/ (M1-M5) and, since
         # OQ-1-183, app/ (A1 a bare setStatusCode( int, A2 a bare status-map
         # arm); a missing field fails closed (sed -n ... p prints nothing).
         run: |
