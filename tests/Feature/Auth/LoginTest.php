@@ -168,6 +168,26 @@ class LoginTest extends AuthTestCase
 
     // Edge
     #[Test]
+    public function when_the_time_box_is_set_longer_then_a_failed_login_waits_that_long(): void
+    {
+        // Given a registered user, and a time box of 60 seconds
+        $this->aRegisteredUser();
+        Config::set('auth.timebox_duration', 60_000_000);
+
+        // When they submit the right email but the wrong password
+        $this->postJson('/api/v1/auth/login', [
+            'email' => self::LOGIN_EMAIL,
+            'password' => 'not-the-password',
+        ]);
+
+        // Then the refusal waited out close to the whole 60 seconds
+        Sleep::assertSlept(
+            fn (CarbonInterval $carbonInterval): bool => $carbonInterval->totalMicroseconds > 59_000_000
+                && $carbonInterval->totalMicroseconds <= 60_000_000,
+        );
+    }
+
+    #[Test]
     public function when_a_token_is_issued_then_it_carries_the_ninety_day_expiry(): void
     {
         // Given a registered user (the clock is frozen in setUp)
@@ -345,8 +365,9 @@ class LoginTest extends AuthTestCase
         // When they submit valid credentials
         $response = $this->login();
 
-        // Then a 2FA challenge is issued instead of a token, and it resolves to that user
+        // Then a 2FA challenge is issued instead of a token, it resolves to that user, and nothing waited out the time box
         $this->assertChallengeIssued($response, $user);
+        Sleep::assertNeverSlept();
     }
 
     #[Test]

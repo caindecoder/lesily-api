@@ -119,9 +119,10 @@ return [
     | Time Box Duration
     |--------------------------------------------------------------------------
     |
-    | The least time, in microseconds, a failed login, password reset link or
-    | password reset takes, so an unknown email answers no faster than a
-    | known one. It must stay above the slowest bcrypt check on the server.
+    | The least time, in microseconds, that a failed login, every password
+    | reset link request and a failed password reset take (the session guard
+    | reads it too), so an unknown email answers no faster than a known one.
+    | It must stay above the slowest bcrypt check on the server.
     |
     */
 
