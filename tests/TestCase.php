@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\User;
 use Illuminate\Support\Str;
+use Illuminate\Support\Sleep;
 use App\Companies\Entities\Company;
 use App\Consent\Aggregates\Consent;
 use Illuminate\Testing\TestResponse;
@@ -22,11 +23,14 @@ abstract class TestCase extends BaseTestCase
     /**
      * Every test runs with the supported countries a company is created in and
      * follows (slice-country-settings CS5); a test needing none removes them.
+     * Sleep is faked, so a time box never really waits; a wait is read with
+     * Sleep::assert*.
      */
     protected function setUp(): void
     {
         parent::setUp();
 
+        Sleep::fake();
         CountriesSeeder::fromDefaultPath()->run();
     }
 
