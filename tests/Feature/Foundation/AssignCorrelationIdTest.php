@@ -7,9 +7,19 @@ use Illuminate\Http\Response;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\Http\Responses\ApiErrorCode;
 
 class AssignCorrelationIdTest extends FoundationTestCase
 {
+    protected string $suppliedId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->suppliedId = '01HZ9P0R7Y4WJT2NS5G8A1KCED';
+    }
+
     // Sad
     #[Test]
     public function when_response_is_an_error_then_correlation_id_is_still_present(): void
@@ -53,7 +63,7 @@ class AssignCorrelationIdTest extends FoundationTestCase
 
     #[Test]
     #[DataProvider('provideRequestsNoRouteMatches')]
-    public function when_a_request_matches_no_route_then_the_refusal_carries_a_correlation_id(string $method, string $uri, int $status): void
+    public function when_a_request_matches_no_route_then_the_refusal_carries_a_correlation_id(string $method, string $uri, int $status, ApiErrorCode $apiErrorCode): void
     {
         // Given (no route answers this method and address)
 
@@ -61,10 +71,8 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $response = $this->json($method, $uri);
 
         // Then
-        $response->assertStatus($status);
-        $correlationId = $this->assertRefusalCorrelated($response);
-        $this->assertTrue(Str::isUuid($correlationId), 'Correlation-Id is not a valid UUID.');
-        $this->assertSame('7', $correlationId[14], 'Correlation-Id is not a UUIDv7.');
+        $this->assertRefusedWith($response, $status, $apiErrorCode);
+        $this->assertIsUuid7($this->assertRefusalCorrelated($response));
     }
 
     #[Test]
@@ -76,36 +84,34 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $response = $this->call('POST', '/api/_test/correlation-probe', server: ['CONTENT_LENGTH' => (string) PHP_INT_MAX]);
 
         // Then
-        $response->assertStatus(Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        $this->assertRefusedWith($response, Response::HTTP_REQUEST_ENTITY_TOO_LARGE, ApiErrorCode::HttpError);
         $this->assertRefusalCorrelated($response);
+    }
+
+    #[Test]
+    public function when_a_client_supplies_a_correlation_id_to_a_url_no_route_matches_then_the_refusal_echoes_it(): void
+    {
+        // Given (the client sends its own Correlation-Id)
+
+        // When
+        $response = $this->getJson('/api/v1/no-route-matches-this', ['Correlation-Id' => $this->suppliedId]);
+
+        // Then
+        $response->assertNotFound();
+        $this->assertSame($this->suppliedId, $this->assertRefusalCorrelated($response));
     }
 
     // Edge
     #[Test]
-    public function when_a_client_supplies_a_correlation_id_to_a_url_no_route_matches_then_the_refusal_echoes_it(): void
-    {
-        // Given
-        $suppliedId = '01HZ9P0R7Y4WJT2NS5G8A1KCED';
-
-        // When
-        $response = $this->getJson('/api/v1/no-route-matches-this', ['Correlation-Id' => $suppliedId]);
-
-        // Then
-        $response->assertNotFound();
-        $this->assertSame($suppliedId, $this->assertRefusalCorrelated($response));
-    }
-
-    #[Test]
     public function when_client_supplies_correlation_id_then_it_is_propagated_unchanged(): void
     {
-        // Given
-        $suppliedId = '01HZ9P0R7Y4WJT2NS5G8A1KCED';
+        // Given (the client sends its own Correlation-Id)
 
         // When
-        $response = $this->getCorrelationProbe(['Correlation-Id' => $suppliedId]);
+        $response = $this->getCorrelationProbe(['Correlation-Id' => $this->suppliedId]);
 
         // Then
-        $this->assertCorrelationPropagated($response, $suppliedId);
+        $this->assertCorrelationPropagated($response, $this->suppliedId);
     }
 
     #[Test]
@@ -154,14 +160,20 @@ class AssignCorrelationIdTest extends FoundationTestCase
     }
 
     /**
-     * @return array<string, array{string, string, int}>
+     * @return array<string, array{string, string, int, ApiErrorCode}>
      */
     public static function provideRequestsNoRouteMatches(): array
     {
         return [
-            'an address no route matches' => ['GET', '/api/v1/no-route-matches-this', Response::HTTP_NOT_FOUND],
-            'a verb the matched address does not take' => ['POST', '/api/_test/correlation-probe', Response::HTTP_METHOD_NOT_ALLOWED],
+            'an address no route matches' => ['GET', '/api/v1/no-route-matches-this', Response::HTTP_NOT_FOUND, ApiErrorCode::ResourceNotFound],
+            'a verb the matched address does not take' => ['POST', '/api/_test/correlation-probe', Response::HTTP_METHOD_NOT_ALLOWED, ApiErrorCode::HttpError],
         ];
+    }
+
+    protected function assertIsUuid7(string $correlationId): void
+    {
+        $this->assertTrue(Str::isUuid($correlationId), 'Correlation-Id is not a valid UUID.');
+        $this->assertSame('7', $correlationId[14], 'Correlation-Id is not a UUIDv7.');
     }
 
     protected function getCorrelationProbe(array $headers = []): TestResponse
@@ -192,8 +204,7 @@ class AssignCorrelationIdTest extends FoundationTestCase
 
         $mintedId = $response->headers->get('Correlation-Id');
         $this->assertIsString($mintedId);
-        $this->assertTrue(Str::isUuid($mintedId), 'Correlation-Id is not a valid UUID.');
-        $this->assertSame('7', $mintedId[14], 'Correlation-Id is not a UUIDv7.');
+        $this->assertIsUuid7($mintedId);
         $response->assertJsonPath('downstream_correlation_id', $mintedId);
     }
 }

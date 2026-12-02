@@ -6,7 +6,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class EachTestRequestStartsWithAnEmptyContextTest extends FoundationTestCase
 {
-    // Sad
+    // Edge
     #[Test]
     public function when_one_request_leaves_a_note_in_the_context_then_the_next_request_does_not_see_it(): void
     {
