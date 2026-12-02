@@ -47,7 +47,8 @@ use App\Compliance\Dsar\IO\Http\Controllers\PlatformAdminDsarRequestsController;
 use App\Companies\IO\Http\Controllers\PlatformAdminOwnershipTransferCasesController;
 use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
 
-// Health is operational tooling: AssignCorrelationId skips it (no Correlation-Id) — UC-1-118 / cd-foundation-http §4.2.
+// Health is operational tooling: AssignCorrelationId skips it (no Correlation-Id)
+// — UC-1-118 / cd-foundation-http §4.2.
 Route::get('/health', HealthCheckController::class);
 
 // Owner signup — public per api-1-auth-onboarding §register, under the auth-tier

@@ -67,6 +67,19 @@ class AssignCorrelationIdTest extends FoundationTestCase
         $this->assertSame('7', $correlationId[14], 'Correlation-Id is not a UUIDv7.');
     }
 
+    #[Test]
+    public function when_a_body_is_larger_than_the_server_accepts_then_the_refusal_carries_a_correlation_id(): void
+    {
+        // Given (a body declared larger than PHP's post_max_size, refused before any route runs)
+
+        // When
+        $response = $this->call('POST', '/api/_test/correlation-probe', server: ['CONTENT_LENGTH' => (string) PHP_INT_MAX]);
+
+        // Then
+        $response->assertStatus(Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        $this->assertRefusalCorrelated($response);
+    }
+
     // Edge
     #[Test]
     public function when_a_client_supplies_a_correlation_id_to_a_url_no_route_matches_then_the_refusal_echoes_it(): void
