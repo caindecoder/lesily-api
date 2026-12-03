@@ -3,7 +3,6 @@
 namespace Conventions\PHPStan;
 
 use PhpParser\Node;
-use PhpParser\Comment;
 use PHPStan\Rules\Rule;
 use PhpParser\Node\Name;
 use PhpParser\NodeFinder;
@@ -24,11 +23,7 @@ use PHPStan\Rules\IdentifierRuleError;
  */
 final class TestClassLayoutRule implements Rule
 {
-    protected const string TEST_ATTRIBUTE = 'PHPUnit\Framework\Attributes\Test';
-
     protected const string DATA_PROVIDER_ATTRIBUTE = 'PHPUnit\Framework\Attributes\DataProvider';
-
-    protected const array BANDS = ['Sad', 'Edge', 'Happy'];
 
     protected const array LIFECYCLE_METHODS = ['setup', 'teardown', 'setupbeforeclass', 'teardownafterclass'];
 
@@ -46,7 +41,7 @@ final class TestClassLayoutRule implements Rule
         }
 
         $methods = $classLike->getMethods();
-        $tests = array_values(array_filter($methods, $this->isTest(...)));
+        $tests = TestBands::testsOf($classLike);
 
         if ($tests === []) {
             return [];
@@ -59,19 +54,6 @@ final class TestClassLayoutRule implements Rule
             ...$this->misplacedBandHeadings($tests),
             ...$this->bandLabelsAndBanners($methods),
         ];
-    }
-
-    protected function isTest(ClassMethod $classMethod): bool
-    {
-        foreach ($classMethod->attrGroups as $attributeGroup) {
-            foreach ($attributeGroup->attrs as $attribute) {
-                if ($attribute->name->toString() === self::TEST_ATTRIBUTE) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -87,7 +69,7 @@ final class TestClassLayoutRule implements Rule
                 break;
             }
 
-            if ($this->isTest($classMethod) || $this->isLifecycle($classMethod)) {
+            if (TestBands::isTest($classMethod) || $this->isLifecycle($classMethod)) {
                 continue;
             }
 
@@ -135,7 +117,7 @@ final class TestClassLayoutRule implements Rule
         $helpers = [];
 
         foreach ($methods as $classMethod) {
-            if (! $this->isTest($classMethod) && ! $this->isLifecycle($classMethod)) {
+            if (! TestBands::isTest($classMethod) && ! $this->isLifecycle($classMethod)) {
                 $helpers[$classMethod->name->toLowerString()] = $classMethod;
             }
         }
@@ -253,7 +235,7 @@ final class TestClassLayoutRule implements Rule
 
         foreach ($tests as $classMethod) {
             foreach ($classMethod->getComments() as $comment) {
-                $band = $this->headingBand($comment);
+                $band = TestBands::headingOf($comment);
 
                 if ($band === null) {
                     continue;
@@ -261,7 +243,7 @@ final class TestClassLayoutRule implements Rule
 
                 if (in_array($band, $seenBands, true)) {
                     $errors[] = $this->error("The `// {$band}` heading appears twice; one heading per band", $comment->getStartLine());
-                } elseif ($currentBand !== null && array_search($band, self::BANDS, true) < array_search($currentBand, self::BANDS, true)) {
+                } elseif ($currentBand !== null && array_search($band, TestBands::BANDS, true) < array_search($currentBand, TestBands::BANDS, true)) {
                     $errors[] = $this->error("The `// {$band}` heading comes after `// {$currentBand}`; band headings run Sad, Edge, Happy", $comment->getStartLine());
                 }
 
@@ -280,19 +262,6 @@ final class TestClassLayoutRule implements Rule
         return $errors;
     }
 
-    protected function headingBand(Comment $comment): ?string
-    {
-        $text = rtrim($comment->getText());
-
-        foreach (self::BANDS as $band) {
-            if ($text === "// {$band}") {
-                return $band;
-            }
-        }
-
-        return null;
-    }
-
     /**
      * @param  list<ClassMethod>  $methods
      * @return list<IdentifierRuleError>
@@ -305,7 +274,7 @@ final class TestClassLayoutRule implements Rule
             foreach ($classMethod->getComments() as $comment) {
                 $text = rtrim($comment->getText());
 
-                if ($this->headingBand($comment) === null && preg_match('/^\/\/\W*(Sad|Edge|Happy)\b/i', $text) === 1) {
+                if (TestBands::headingOf($comment) === null && preg_match('/^\/\/\W*(Sad|Edge|Happy)\b/i', $text) === 1) {
                     $errors[] = $this->error("`{$text}` is a band label or banner; a band has one bare heading", $comment->getStartLine());
                 }
             }
