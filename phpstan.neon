@@ -5,6 +5,7 @@ rules:
     - Conventions\PHPStan\ModelKeyReadRule
     - Conventions\PHPStan\VariableNameRule
     - Conventions\PHPStan\TestClassLayoutRule
+    - Conventions\PHPStan\TestBandRule
 
 services:
     - {class: Conventions\PHPStan\VariableNames\MethodParametersCollector, tags: [phpstan.collector]}

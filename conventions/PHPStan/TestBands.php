@@ -33,6 +33,26 @@ class TestBands
         return false;
     }
 
+    /**
+     * @param  list<ClassMethod>  $tests
+     * @return list<?string>
+     */
+    public static function bandsOf(array $tests): array
+    {
+        $bands = [];
+        $currentBand = null;
+
+        foreach ($tests as $classMethod) {
+            foreach ($classMethod->getComments() as $comment) {
+                $currentBand = self::headingOf($comment) ?? $currentBand;
+            }
+
+            $bands[] = $currentBand;
+        }
+
+        return $bands;
+    }
+
     public static function headingOf(Comment $comment): ?string
     {
         $text = rtrim($comment->getText());
