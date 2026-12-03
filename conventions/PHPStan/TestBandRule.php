@@ -113,11 +113,11 @@ class TestBandRule implements Rule
 
     protected function assignedVariable(Stmt $stmt): ?string
     {
-        if ($stmt instanceof Expression && $stmt->expr instanceof Assign && $stmt->expr->var instanceof Variable && is_string($stmt->expr->var->name)) {
-            return $stmt->expr->var->name;
+        if (! $stmt instanceof Expression || ! $stmt->expr instanceof Assign) {
+            return null;
         }
 
-        return null;
+        return $this->rootVariableOf($stmt->expr->var);
     }
 
     /**
