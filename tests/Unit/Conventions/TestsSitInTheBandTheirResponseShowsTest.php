@@ -3,6 +3,7 @@
 namespace Tests\Unit\Conventions;
 
 use PHPStan\Rules\Rule;
+use Illuminate\Support\Str;
 use PHPStan\Testing\RuleTestCase;
 use Conventions\PHPStan\TestBandRule;
 use PHPUnit\Framework\Attributes\Test;
@@ -33,6 +34,33 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
         $this->assertFlags('ServedOnlyUnderSad.php', [
             11 => $this->servedUnderSad('when_rows_are_listed_then_they_are_listed', 'assertOk'),
         ]);
+    }
+
+    #[Test]
+    public function when_every_refused_check_sits_under_one_happy_heading_then_each_test_is_flagged(): void
+    {
+        // Given one test per refused check, all under a single Happy heading
+        // When the rule analyses them
+        // Then every test is reported, the band carried down from the one heading
+        $this->assertFlags('EveryRefusalUnderHappy.php', $this->refusalsFlaggedUnderHappy([
+            13 => 'assertNotFound', 23 => 'assertForbidden', 33 => 'assertUnauthorized', 43 => 'assertUnprocessable',
+            53 => 'assertConflict', 63 => 'assertTooManyRequests', 73 => 'assertGone', 83 => 'assertMethodNotAllowed',
+            93 => 'assertInternalServerError', 103 => 'assertServiceUnavailable', 113 => 'assertRefusedWith',
+            123 => 'assertValidationRejected', 133 => 'assertRoleInsufficient', 143 => 'assertUnauthenticated',
+            153 => 'assertCompanyAccessDenied', 163 => 'assertResourceNotFound', 173 => 'assertFailedClosed',
+            184 => 'assertThrottled',
+        ]));
+    }
+
+    #[Test]
+    public function when_every_served_check_sits_alone_under_one_sad_heading_then_each_test_is_flagged(): void
+    {
+        // Given one test per served check, all under a single Sad heading, the first also refusing a later request
+        // When the rule analyses them
+        // Then every test is reported
+        $this->assertFlags('EveryServedOnlyUnderSad.php', $this->servedFlaggedUnderSad([
+            12 => 'assertOk', 23 => 'assertCreated', 33 => 'assertNoContent', 43 => 'assertAccepted', 53 => 'assertSuccessful',
+        ]));
     }
 
     // Edge
@@ -71,6 +99,27 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
         // When the rule analyses it
         // Then nothing is reported
         $this->assertPasses('AbstractBaseWithRefusal.php');
+    }
+
+    #[Test]
+    public function when_a_sad_test_proves_its_refusal_another_way_then_nothing_is_flagged(): void
+    {
+        // Given a test under Sad whose Then checks the store, not its response
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('SadProvedAnotherWay.php');
+    }
+
+    #[Test]
+    public function when_larastan_loads_its_rules_then_the_band_rule_is_among_them(): void
+    {
+        // Given (the project's Larastan configuration)
+
+        // When phpstan.neon is read
+        $neon = (string) file_get_contents(__DIR__.'/../../../phpstan.neon');
+
+        // Then it registers the band rule
+        $this->assertStringContainsString('- '.TestBandRule::class, $neon);
     }
 
     // Happy
@@ -116,6 +165,16 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
         return "`{$method}()` sits under `// Sad` but its response is served (`{$assert}`) and never refused; a served response is Edge or Happy (coding-conventions §2.2 Rule 1).";
     }
 
+    protected function refusalsFlaggedUnderHappy(array $assertsByLine): array
+    {
+        return array_map(fn (string $assert): string => $this->refusedOutsideSad('when_'.Str::snake($assert).'_then_refused', 'Happy', $assert), $assertsByLine);
+    }
+
+    protected function servedFlaggedUnderSad(array $assertsByLine): array
+    {
+        return array_map(fn (string $assert): string => $this->servedUnderSad('when_'.Str::snake($assert).'_then_served', $assert), $assertsByLine);
+    }
+
     public static function refusalsOffTheWhensResponse(): array
     {
         return [
@@ -123,6 +182,7 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
             'a second response refused' => ['SecondResponseRefused.php'],
             'a refusal in the Given' => ['RefusalInTheGiven.php'],
             'a When that assigns nothing' => ['WhenAssignsNothing.php'],
+            'a refused check before the Then' => ['RefusalBeforeTheThen.php'],
         ];
     }
 
