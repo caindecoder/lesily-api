@@ -16,6 +16,8 @@ class ViewNotificationsTest extends NotificationsTestCase
 {
     use AssertsFilterEmptyValueRejection;
 
+    protected const string APRIL = '2026-04-01,2026-04-30';
+
     // Sad
     #[Test]
     public function when_a_guest_opens_the_inbox_then_they_are_asked_to_sign_in(): void
@@ -282,6 +284,36 @@ class ViewNotificationsTest extends NotificationsTestCase
         $response->assertJsonPath('meta.pagination', ['page' => 3, 'per_page' => 15, 'total' => 3, 'last_page' => 1]);
     }
 
+    #[Test]
+    public function when_notices_fall_on_the_first_and_last_moments_of_the_range_then_they_are_listed(): void
+    {
+        // Given Contoso welcomes sent to the member a second before April, at its first
+        // moment, at its last second and at the first moment of May
+        $this->aNoticeSentAt('2026-03-31 23:59:59', NotificationType::TeamWelcome);
+        $firstMomentId = $this->aNoticeSentAt('2026-04-01 00:00:00', NotificationType::TeamWelcome);
+        $lastMomentId = $this->aNoticeSentAt('2026-04-30 23:59:59', NotificationType::TeamWelcome);
+        $this->aNoticeSentAt('2026-05-01 00:00:00', NotificationType::TeamWelcome);
+
+        // When the member opens the inbox for April
+        $response = $this->openInbox($this->member, ['within' => self::APRIL]);
+
+        // Then the first and last moments of April are listed, and all four unread are counted
+        $this->assertInboxShows($response, [$lastMomentId, $firstMomentId], 4);
+    }
+
+    #[Test]
+    public function when_the_range_runs_backwards_then_nothing_is_listed(): void
+    {
+        // Given a Contoso welcome sent to the member in April
+        $this->aNoticeSentAt('2026-04-10 10:00:00', NotificationType::TeamWelcome);
+
+        // When the member asks for April with its two dates swapped
+        $response = $this->openInbox($this->member, ['within' => implode(',', array_reverse(explode(',', self::APRIL)))]);
+
+        // Then nothing is listed, and the April notice is still counted unread
+        $this->assertInboxShows($response, [], 1);
+    }
+
     // Happy
     #[Test]
     public function when_i_open_the_inbox_then_my_notices_from_every_company_are_listed_newest_first_with_the_unread_count(): void
@@ -363,6 +395,22 @@ class ViewNotificationsTest extends NotificationsTestCase
         $this->assertInboxShows($response, [$passwordChangedId], 3);
     }
 
+    #[Test]
+    public function when_a_date_range_is_asked_then_only_notices_within_it_are_listed(): void
+    {
+        // Given Contoso welcomes sent to the member in March, twice in April and in May
+        $this->aNoticeSentAt('2026-03-15 10:00:00', NotificationType::TeamWelcome);
+        $april10Id = $this->aNoticeSentAt('2026-04-10 10:00:00', NotificationType::TeamWelcome);
+        $april20Id = $this->aNoticeSentAt('2026-04-20 10:00:00', NotificationType::TeamWelcome);
+        $this->aNoticeSentAt('2026-05-10 10:00:00', NotificationType::TeamWelcome);
+
+        // When the member opens the inbox for April
+        $response = $this->openInbox($this->member, ['within' => self::APRIL]);
+
+        // Then the two April notices are listed newest first, and all four unread are counted
+        $this->assertInboxShows($response, [$april20Id, $april10Id], 4);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>, string, string}>
      */
@@ -379,6 +427,9 @@ class ViewNotificationsTest extends NotificationsTestCase
             'unread as a number' => [['unread' => '1'], 'unread', 'The selected unread is invalid.'],
             'notification type unknown' => [['notification_type' => 'birthday'], 'notification_type', 'The selected notification type is invalid.'],
             'notification type as a list' => [['notification_type' => ['team_welcome']], 'notification_type', 'The notification type field must be a string.'],
+            'within one date' => [['within' => '2026-04-01'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
+            'within impossible date' => [['within' => '2026-02-01,2026-02-31'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
+            'within as a list' => [['within' => ['2026-04-01,2026-04-30']], 'within', 'The within field must be a string.'],
         ];
     }
 
@@ -396,6 +447,8 @@ class ViewNotificationsTest extends NotificationsTestCase
             'blank per_page' => ['per_page', ' '],
             'empty notification_type' => ['notification_type', ''],
             'blank notification_type' => ['notification_type', ' '],
+            'empty within' => ['within', ''],
+            'blank within' => ['within', ' '],
         ];
     }
 
@@ -414,5 +467,15 @@ class ViewNotificationsTest extends NotificationsTestCase
         }
 
         return $notificationIds;
+    }
+
+    /**
+     * A Contoso notice of a kind production sends with the company, sent to the member at $sentAt; its id.
+     */
+    protected function aNoticeSentAt(string $sentAt, NotificationType $notificationType): string
+    {
+        $this->travelTo($sentAt);
+
+        return $this->aNotificationFor($this->member, $notificationType, $this->company);
     }
 }
