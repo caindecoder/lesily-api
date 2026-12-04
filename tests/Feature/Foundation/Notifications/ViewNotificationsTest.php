@@ -66,6 +66,62 @@ class ViewNotificationsTest extends NotificationsTestCase
     }
 
     #[Test]
+    public function when_another_person_has_notices_then_only_mine_are_listed(): void
+    {
+        // Given a Contoso notice sent to the admin and one sent to the member
+        $this->aNotificationFor($this->admin, NotificationType::TeamWelcome, $this->company);
+        $memberNoticeId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then only the member's own notice is listed and counted
+        $this->assertInboxShows($response, [$memberNoticeId], 1);
+    }
+
+    #[Test]
+    public function when_i_was_removed_from_a_company_then_its_notices_are_not_listed_or_counted(): void
+    {
+        // Given the member, also in Fabrikam, holds a notice from each company,
+        // and is then removed from Fabrikam
+        $otherCompany = Company::factory()->named('Fabrikam')->create();
+        $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
+        $contosoNoticeId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $otherCompany);
+        $this->softDeleteMembership($otherCompany, $this->member);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then Fabrikam's notice is neither listed nor counted
+        $this->assertInboxShows($response, [$contosoNoticeId], 1);
+    }
+
+    #[Test]
+    public function when_a_notice_belongs_to_no_company_then_it_shows_its_stored_company_name(): void
+    {
+        // Given a personal notice and a staff alert naming Fabrikam, neither tied to a company
+        $personalNoticeId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->travel(1)->minute();
+        $staffAlertId = $this->sendToMember(new SystemNotification(
+            NotificationType::DsarDeadlineMissed,
+            'Fabrikam',
+            null,
+            ['request' => 'r-1', 'deadline' => '1 Dec 2026'],
+        ));
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then both belong to no company and show the name stored with them
+        $this->assertInboxShows($response, [$staffAlertId, $personalNoticeId], 2);
+        $this->assertSame(
+            [[null, 'Fabrikam'], [null, $this->company->name]],
+            array_map(null, $response->json('data.*.company_id'), $response->json('data.*.company_name')),
+        );
+    }
+
+    #[Test]
     public function when_two_notices_share_a_time_then_the_higher_id_comes_first(): void
     {
         // Given two notices sent to the member in the same second

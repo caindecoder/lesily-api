@@ -3,6 +3,9 @@
 namespace App\Foundation\Notifications\UseCases\Interactors;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use App\Foundation\Notifications\Values\NotificationInbox;
 use App\Foundation\Notifications\UseCases\Commands\ListNotificationsCommand;
 
@@ -10,13 +13,30 @@ class ListNotificationsInteractor
 {
     public function execute(ListNotificationsCommand $listNotificationsCommand, User $actor): NotificationInbox
     {
+        /** @var list<string> $liveCompanyIds */
+        $liveCompanyIds = $actor->companies()->pluck('companies.id')->all();
+
         return new NotificationInbox(
-            $actor->notifications()
+            $this->visibleNotifications($actor, $liveCompanyIds)
                 ->reorder()
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->paginate(perPage: $listNotificationsCommand->perPage ?? 15, page: $listNotificationsCommand->page ?? 1),
-            $actor->notifications()->whereNull('read_at')->count(),
+            $this->visibleNotifications($actor, $liveCompanyIds)->whereNull('read_at')->count(),
         );
+    }
+
+    /**
+     * The person's own notices that belong to no company or to a company they are still a member of.
+     *
+     * @param  list<string>  $liveCompanyIds
+     * @return MorphMany<DatabaseNotification, User>
+     */
+    protected function visibleNotifications(User $actor, array $liveCompanyIds): MorphMany
+    {
+        return $actor->notifications()
+            ->where(fn (Builder $builder): Builder => $builder
+                ->whereNull('company_id')
+                ->orWhereIn('company_id', $liveCompanyIds));
     }
 }
