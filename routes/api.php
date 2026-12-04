@@ -41,6 +41,7 @@ use App\Compliance\Privacy\IO\Http\Controllers\ProcessingRegisterController;
 use App\Billing\Invoices\IO\Http\Controllers\PlatformAdminInvoicesController;
 use App\Companies\IO\Http\Controllers\CompanyDataProtectionOfficerController;
 use App\Companies\Memberships\IO\Http\Controllers\AcceptInvitationController;
+use App\Foundation\Notifications\IO\Http\Controllers\NotificationsController;
 use App\Foundation\Auth\IO\Http\Controllers\RegenerateRecoveryCodesController;
 use App\Foundation\Auth\IO\Http\Controllers\ResendVerificationEmailController;
 use App\Compliance\Dsar\IO\Http\Controllers\PlatformAdminDsarRequestsController;
@@ -169,6 +170,12 @@ Route::put('/v1/me', [ProfileController::class, 'update'])
 // (tiered limits deferred, OQ-1-098). Live pivots only; switching itself is
 // client-side via X-Company-Context (the designed switch endpoint is superseded).
 Route::get('/v1/me/companies', MyCompaniesController::class)
+    ->middleware('auth:sanctum');
+
+// View the inbox (UC-1-084, SLICE-notifications inc-1) — the person's own notices from
+// every company they are still a member of plus their personal ones. Bare auth:sanctum:
+// a `me/` self-service read across companies, no throttle (as the sibling `me/` reads).
+Route::get('/v1/me/notifications', [NotificationsController::class, 'index'])
     ->middleware('auth:sanctum');
 
 // View active sessions (UC-1-010) — the authenticated user's own non-expired
