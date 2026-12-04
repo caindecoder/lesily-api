@@ -183,6 +183,34 @@ class ViewNotificationsTest extends NotificationsTestCase
     }
 
     #[Test]
+    public function when_unread_is_false_then_the_inbox_is_not_restricted(): void
+    {
+        // Given three notices sent to the member, the oldest read
+        $notificationIds = $this->noticesSentAMinuteApart(3);
+        DatabaseNotification::query()->findOrFail($notificationIds[0])->markAsRead();
+
+        // When the member opens the inbox with unread set to false
+        $response = $this->openInbox($this->member, ['unread' => 'false']);
+
+        // Then all three are listed, the two unread counted
+        $this->assertInboxShows($response, array_reverse($notificationIds), 2);
+    }
+
+    #[Test]
+    public function when_the_inbox_is_opened_then_nothing_is_marked_read(): void
+    {
+        // Given three unread notices sent to the member
+        $notificationIds = $this->noticesSentAMinuteApart(3);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then all three are listed as unread and still are afterwards
+        $this->assertInboxShows($response, array_reverse($notificationIds), 3);
+        $this->assertSame(3, DatabaseNotification::query()->whereNull('read_at')->count());
+    }
+
+    #[Test]
     public function when_a_page_past_the_last_is_asked_then_nothing_is_listed_but_unread_are_still_counted(): void
     {
         // Given three notices sent to the member, the oldest read
@@ -244,6 +272,20 @@ class ViewNotificationsTest extends NotificationsTestCase
             'read_at' => null,
             'created_at' => '2026-12-01T10:00:00.000000Z',
         ], $response->json('data.1'));
+    }
+
+    #[Test]
+    public function when_only_unread_notices_are_asked_then_only_those_are_listed(): void
+    {
+        // Given three notices sent to the member, the oldest read
+        $notificationIds = $this->noticesSentAMinuteApart(3);
+        DatabaseNotification::query()->findOrFail($notificationIds[0])->markAsRead();
+
+        // When the member opens the inbox asking for unread notices only
+        $response = $this->openInbox($this->member, ['unread' => 'true']);
+
+        // Then the two unread are listed, newest first, and counted
+        $this->assertInboxShows($response, [$notificationIds[2], $notificationIds[1]], 2);
     }
 
     /**

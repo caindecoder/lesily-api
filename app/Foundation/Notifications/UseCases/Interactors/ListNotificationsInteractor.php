@@ -18,6 +18,7 @@ class ListNotificationsInteractor
 
         return new NotificationInbox(
             $this->visibleNotifications($actor, $liveCompanyIds)
+                ->when($listNotificationsCommand->unread === true, fn (Builder $builder): Builder => $builder->whereNull('read_at'))
                 ->reorder()
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
