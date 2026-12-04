@@ -18,6 +18,7 @@ use Spatie\LaravelData\Support\DataConfig;
 use App\Foundation\UseCases\Casts\ModelCast;
 use Spatie\LaravelData\Support\DataProperty;
 use Spatie\LaravelData\Casts\BuiltinTypeCast;
+use App\Foundation\UseCases\Rules\IsoDateRange;
 use Illuminate\Validation\ValidationRuleParser;
 use App\Foundation\UseCases\Commands\QueryCommand;
 use App\Foundation\UseCases\Attributes\OpaqueString;
@@ -168,6 +169,8 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
         foreach (is_array($entry) ? $entry : [$entry] as $item) {
             if ($item instanceof Enum) {
                 $parsed[] = ['Enum', []];
+            } elseif ($item instanceof IsoDateRange) {
+                $parsed[] = ['DateRange', []];
             } elseif (is_string($item) || $item instanceof Stringable) {
                 foreach (explode('|', (string) $item) as $text) {
                     $parsed[] = ValidationRuleParser::parse($text);
@@ -265,6 +268,7 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
                 && ! ($typeName === 'bool' && $reflectionType->allowsNull() && $dataProperty->cast instanceof BuiltinTypeCast),
             'a date that is not Carbon' => ($this->holdsADate($parsed) && ! $this->isCarbon($typeName))
                 || $this->holdsANestedDateNotCarbon($dataProperty, $rules),
+            'a date range that is not a CarbonPeriod' => $this->holdsRule('DateRange', $parsed) && $typeName !== CarbonPeriod::class,
             'a mapper outside the id shape' => $dataProperty->inputMappedName !== null
                 && ! is_a($dataProperty->className, QueryCommand::class, true)
                 && ! (is_subclass_of($typeName, Model::class) && $dataProperty->inputMappedName === $dataProperty->name.'Id'),
