@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Values\NotificationInbox;
 use App\Foundation\Notifications\UseCases\Commands\ListNotificationsCommand;
 
@@ -19,6 +20,7 @@ class ListNotificationsInteractor
         return new NotificationInbox(
             $this->visibleNotifications($actor, $liveCompanyIds)
                 ->when($listNotificationsCommand->unread === true, fn (Builder $builder): Builder => $builder->whereNull('read_at'))
+                ->when($listNotificationsCommand->notificationType, fn (Builder $builder, NotificationType $notificationType): Builder => $builder->where('data->notification_type', $notificationType))
                 ->reorder()
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')

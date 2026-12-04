@@ -345,6 +345,24 @@ class ViewNotificationsTest extends NotificationsTestCase
         $this->assertInboxShows($response, [$notificationIds[2], $notificationIds[1]], 2);
     }
 
+    #[Test]
+    public function when_one_kind_is_asked_then_only_notices_of_that_kind_are_listed(): void
+    {
+        // Given a Contoso welcome, a personal password notice and a Contoso export
+        // notice sent to the member a minute apart
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travel(1)->minute();
+        $passwordChangedId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::DsarExportReady, $this->company);
+
+        // When the member opens the inbox asking for password notices only
+        $response = $this->openInbox($this->member, ['notification_type' => 'password_changed']);
+
+        // Then only the password notice is listed, and all three unread are counted
+        $this->assertInboxShows($response, [$passwordChangedId], 3);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>, string, string}>
      */
@@ -359,6 +377,8 @@ class ViewNotificationsTest extends NotificationsTestCase
             'page not a number' => [['page' => 'abc'], 'page', 'The page field must be an integer.'],
             'unread neither true nor false' => [['unread' => 'yes'], 'unread', 'The selected unread is invalid.'],
             'unread as a number' => [['unread' => '1'], 'unread', 'The selected unread is invalid.'],
+            'notification type unknown' => [['notification_type' => 'birthday'], 'notification_type', 'The selected notification type is invalid.'],
+            'notification type as a list' => [['notification_type' => ['team_welcome']], 'notification_type', 'The notification type field must be a string.'],
         ];
     }
 
@@ -374,6 +394,8 @@ class ViewNotificationsTest extends NotificationsTestCase
             'blank page' => ['page', ' '],
             'empty per_page' => ['per_page', ''],
             'blank per_page' => ['per_page', ' '],
+            'empty notification_type' => ['notification_type', ''],
+            'blank notification_type' => ['notification_type', ' '],
         ];
     }
 
