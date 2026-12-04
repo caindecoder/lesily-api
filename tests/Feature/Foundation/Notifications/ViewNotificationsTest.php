@@ -317,19 +317,22 @@ class ViewNotificationsTest extends NotificationsTestCase
     #[Test]
     public function when_a_filter_is_applied_then_the_unread_count_still_covers_the_whole_inbox(): void
     {
-        // Given two Contoso welcomes and a personal password notice sent to the member
-        // a minute apart, all unread
-        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        // Given a read and an unread personal password notice and two unread Contoso
+        // welcomes sent to the member a minute apart
+        $readPasswordChangedId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        DatabaseNotification::query()->findOrFail($readPasswordChangedId)->markAsRead();
+        $this->travel(1)->minute();
+        $unreadPasswordChangedId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
         $this->travel(1)->minute();
         $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
         $this->travel(1)->minute();
-        $passwordChangedId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
 
-        // When the member opens the inbox asking for password notices only
-        $response = $this->openInbox($this->member, ['notification_type' => 'password_changed']);
+        // When the member opens the inbox asking for unread password notices only
+        $response = $this->openInbox($this->member, ['unread' => 'true', 'notification_type' => 'password_changed']);
 
-        // Then the one password notice is listed, yet the badge counts all three unread
-        $this->assertInboxShows($response, [$passwordChangedId], 3);
+        // Then the one unread password notice is listed, yet the badge counts all three unread
+        $this->assertInboxShows($response, [$unreadPasswordChangedId], 3);
     }
 
     #[Test]
