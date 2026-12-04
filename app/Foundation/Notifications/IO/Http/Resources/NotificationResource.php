@@ -2,12 +2,15 @@
 
 namespace App\Foundation\Notifications\IO\Http\Resources;
 
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Notifications\DatabaseNotification;
 
 /**
  * @mixin DatabaseNotification
+ *
+ * @property-read Carbon $created_at
  */
 class NotificationResource extends JsonResource
 {
@@ -23,7 +26,7 @@ class NotificationResource extends JsonResource
             'company_name' => $this->data['company_name'],
             'details' => $this->data['details'],
             'read_at' => $this->read_at?->toISOString(),
-            'created_at' => $this->created_at?->toISOString(),
+            'created_at' => $this->created_at->toISOString(),
         ];
     }
 }

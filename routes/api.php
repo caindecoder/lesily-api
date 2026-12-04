@@ -172,7 +172,7 @@ Route::put('/v1/me', [ProfileController::class, 'update'])
 Route::get('/v1/me/companies', MyCompaniesController::class)
     ->middleware('auth:sanctum');
 
-// View the inbox (UC-1-084, SLICE-notifications inc-1) — the person's own notices from
+// View the inbox (UC-1-084) — the person's own notices from
 // every company they are still a member of plus their personal ones. Bare auth:sanctum:
 // a `me/` self-service read across companies, no throttle (as the sibling `me/` reads).
 Route::get('/v1/me/notifications', [NotificationsController::class, 'index'])

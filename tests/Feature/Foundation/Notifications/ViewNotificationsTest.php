@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Foundation\Notifications;
 
+use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -152,6 +153,20 @@ class ViewNotificationsTest extends NotificationsTestCase
         // and says where it is
         $this->assertInboxShows($response, [$notificationIds[2], $notificationIds[1]], 4);
         $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 2, 'total' => 5, 'last_page' => 3]);
+    }
+
+    #[Test]
+    public function when_a_page_is_sent_outside_the_query_string_then_it_is_ignored(): void
+    {
+        // Given two notices sent to the member a minute apart
+        $notificationIds = $this->noticesSentAMinuteApart(2);
+        Sanctum::actingAs($this->member);
+
+        // When the member asks for pages of one, with page 2 in the request body
+        $response = $this->json('GET', '/api/v1/me/notifications?per_page=1', ['page' => 2]);
+
+        // Then the first page is shown
+        $this->assertInboxShows($response, [$notificationIds[1]], 2);
     }
 
     #[Test]
