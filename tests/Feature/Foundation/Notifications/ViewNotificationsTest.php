@@ -308,7 +308,7 @@ class ViewNotificationsTest extends NotificationsTestCase
         $this->aNoticeSentAt('2026-04-10 10:00:00', NotificationType::TeamWelcome);
 
         // When the member asks for April with its two dates swapped
-        $response = $this->openInbox($this->member, ['within' => implode(',', array_reverse(explode(',', self::APRIL)))]);
+        $response = $this->openInbox($this->member, ['within' => '2026-04-30,2026-04-01']);
 
         // Then nothing is listed, and the April notice is still counted unread
         $this->assertInboxShows($response, [], 1);
