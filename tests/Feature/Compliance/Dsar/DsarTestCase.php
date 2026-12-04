@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\SendsNotifications;
 use App\Companies\Entities\CompanyUser;
 use App\Companies\Enums\TransferSource;
 use App\Consent\Events\ConsentRecorded;
@@ -77,6 +78,7 @@ abstract class DsarTestCase extends TestCase
     use FreeTierCompany;
     use HasPlatformAdmin;
     use InteractsWithQueuedReactors;
+    use SendsNotifications;
 
     public const STAND_IN_REPORT = '%PDF stand-in';
 
@@ -1325,19 +1327,6 @@ abstract class DsarTestCase extends TestCase
                 && $systemNotification->companyId === $company->getKey());
         }
         Notification::assertCount($total);
-    }
-
-    /**
-     * A $notificationType notice sent to $recipient about $company — or about their whole
-     * account when $company is null — as the production writers send it.
-     */
-    protected function aNotificationFor(User $recipient, NotificationType $notificationType, ?Company $company): void
-    {
-        $recipient->notify(new SystemNotification(
-            $notificationType,
-            $company === null ? $recipient->notificationCompanyName() : $company->name,
-            $company?->getKey(),
-        ));
     }
 
     /**
