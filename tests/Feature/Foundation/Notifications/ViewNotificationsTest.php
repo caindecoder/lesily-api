@@ -314,6 +314,48 @@ class ViewNotificationsTest extends NotificationsTestCase
         $this->assertInboxShows($response, [], 1);
     }
 
+    #[Test]
+    public function when_a_filter_is_applied_then_the_unread_count_still_covers_the_whole_inbox(): void
+    {
+        // Given two Contoso welcomes and a personal password notice sent to the member
+        // a minute apart, all unread
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travel(1)->minute();
+        $passwordChangedId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+
+        // When the member opens the inbox asking for password notices only
+        $response = $this->openInbox($this->member, ['notification_type' => 'password_changed']);
+
+        // Then the one password notice is listed, yet the badge counts all three unread
+        $this->assertInboxShows($response, [$passwordChangedId], 3);
+    }
+
+    #[Test]
+    public function when_a_filtered_inbox_is_paged_then_the_total_counts_only_matching_notices(): void
+    {
+        // Given three Contoso welcomes and two personal password notices sent to the
+        // member a minute apart, the kinds interleaved
+        $oldestTeamWelcomeId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->travel(1)->minute();
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+
+        // When the member opens the second page of two welcomes
+        $response = $this->openInbox($this->member, ['notification_type' => 'team_welcome', 'per_page' => 2, 'page' => 2]);
+
+        // Then the oldest welcome is listed alone, the page counts the three welcomes,
+        // and the badge counts all five unread
+        $this->assertInboxShows($response, [$oldestTeamWelcomeId], 5);
+        $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 2, 'total' => 3, 'last_page' => 2]);
+    }
+
     // Happy
     #[Test]
     public function when_i_open_the_inbox_then_my_notices_from_every_company_are_listed_newest_first_with_the_unread_count(): void
@@ -409,6 +451,22 @@ class ViewNotificationsTest extends NotificationsTestCase
 
         // Then the two April notices are listed newest first, and all four unread are counted
         $this->assertInboxShows($response, [$april20Id, $april10Id], 4);
+    }
+
+    #[Test]
+    public function when_kind_and_dates_are_combined_then_only_notices_matching_both_are_listed(): void
+    {
+        // Given an April welcome, an April export notice and a March export notice,
+        // all from Contoso to the member
+        $this->aNoticeSentAt('2026-04-05 10:00:00', NotificationType::TeamWelcome);
+        $aprilExportReadyId = $this->aNoticeSentAt('2026-04-06 10:00:00', NotificationType::DsarExportReady);
+        $this->aNoticeSentAt('2026-03-06 10:00:00', NotificationType::DsarExportReady);
+
+        // When the member opens the inbox for April export notices
+        $response = $this->openInbox($this->member, ['notification_type' => 'dsar_export_ready', 'within' => self::APRIL]);
+
+        // Then only the April export notice is listed, and all three unread are counted
+        $this->assertInboxShows($response, [$aprilExportReadyId], 3);
     }
 
     /**
