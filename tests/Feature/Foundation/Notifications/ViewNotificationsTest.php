@@ -67,6 +67,20 @@ class ViewNotificationsTest extends NotificationsTestCase
     }
 
     #[Test]
+    public function when_every_notice_was_read_then_they_are_still_listed_with_nothing_unread(): void
+    {
+        // Given two notices sent to the member a minute apart, both read
+        $notificationIds = $this->noticesSentAMinuteApart(2);
+        $this->member->unreadNotifications()->update(['read_at' => now()]);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then both are still listed, newest first, with nothing unread
+        $this->assertInboxShows($response, array_reverse($notificationIds), 0);
+    }
+
+    #[Test]
     public function when_another_person_has_notices_then_only_mine_are_listed(): void
     {
         // Given a Contoso notice sent to the admin and one sent to the member
@@ -99,12 +113,27 @@ class ViewNotificationsTest extends NotificationsTestCase
     }
 
     #[Test]
+    public function when_i_was_removed_from_every_company_then_my_personal_notices_still_show(): void
+    {
+        // Given the member holds a Contoso notice and a personal one, and is then removed from Contoso
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $personalNoticeId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+        $this->softDeleteMembership($this->company, $this->member);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then only the personal notice is listed and counted
+        $this->assertInboxShows($response, [$personalNoticeId], 1);
+    }
+
+    #[Test]
     public function when_a_notice_belongs_to_no_company_then_it_shows_its_stored_company_name(): void
     {
         // Given a personal notice and a staff alert naming Fabrikam, neither tied to a company
         $personalNoticeId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
         $this->travel(1)->minute();
-        $staffAlertId = $this->sendToMember(new SystemNotification(
+        $staffAlertId = $this->deliver($this->member, new SystemNotification(
             NotificationType::DsarDeadlineMissed,
             'Fabrikam',
             null,
@@ -120,6 +149,19 @@ class ViewNotificationsTest extends NotificationsTestCase
             [[null, 'Fabrikam'], [null, $this->company->name]],
             array_map(null, $response->json('data.*.company_id'), $response->json('data.*.company_name')),
         );
+    }
+
+    #[Test]
+    public function when_a_notice_has_no_details_then_its_details_are_an_empty_object(): void
+    {
+        // Given a personal notice sent to the member with no details
+        $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
+
+        // When the member opens the inbox
+        $response = $this->openInbox($this->member);
+
+        // Then its details go out as an empty object, the shape every notice's details take
+        $response->assertSee('"details":{}', false);
     }
 
     #[Test]
@@ -254,7 +296,7 @@ class ViewNotificationsTest extends NotificationsTestCase
         $this->travelTo('2026-12-01 11:00:00');
         $personalNoticeId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
         $this->travelTo('2026-12-01 10:00:00');
-        $fabrikamNoticeId = $this->sendToMember(new SystemNotification(
+        $fabrikamNoticeId = $this->deliver($this->member, new SystemNotification(
             NotificationType::OwnershipReceived,
             'Fabrikam',
             $otherCompany->getKey(),

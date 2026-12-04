@@ -16,11 +16,18 @@ trait SendsNotifications
      */
     protected function aNotificationFor(User $recipient, NotificationType $notificationType, ?Company $company): string
     {
-        $systemNotification = new SystemNotification(
+        return $this->deliver($recipient, new SystemNotification(
             $notificationType,
             $company === null ? $recipient->notificationCompanyName() : $company->name,
             $company?->getKey(),
-        );
+        ));
+    }
+
+    /**
+     * $systemNotification sent to $recipient, as a reactor sends it; returns its id.
+     */
+    protected function deliver(User $recipient, SystemNotification $systemNotification): string
+    {
         $notificationId = (string) Str::uuid();
         $systemNotification->id = $notificationId;
 

@@ -24,7 +24,7 @@ class NotificationResource extends JsonResource
             'notification_type' => $this->data['notification_type'],
             'company_id' => $this->getAttribute('company_id'),
             'company_name' => $this->data['company_name'],
-            'details' => $this->data['details'],
+            'details' => (object) $this->data['details'],
             'read_at' => $this->read_at?->toISOString(),
             'created_at' => $this->created_at->toISOString(),
         ];
