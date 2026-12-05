@@ -7,14 +7,18 @@ use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AssertsAuditTrail;
 use Tests\Concerns\SendsNotifications;
+use Tests\Concerns\InducesProjectorFailures;
 use Tests\Feature\Foundation\FoundationTestCase;
 use App\Foundation\Notifications\Entities\Notification;
 use App\Foundation\Notifications\Enums\NotificationType;
 
 abstract class NotificationsTestCase extends FoundationTestCase
 {
+    use AssertsAuditTrail;
     use FreeTierCompany;
+    use InducesProjectorFailures;
     use SendsNotifications;
 
     protected const string FIRST_READ_AT = '2026-12-01 09:30:00';

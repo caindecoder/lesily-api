@@ -175,6 +175,7 @@ return [
             'data_protection_officer_removed' => 'Data protection officer removed',
             'audit_logs_exported' => 'Audit logs exported',
             'access_log_purged' => 'Old sign-in records deleted',
+            'notification_preferences_changed' => 'Notification preferences updated',
         ],
         'subject_type' => [
             'dsar_request' => 'A data request',

@@ -3,8 +3,14 @@
 namespace Tests\Feature\Foundation\Notifications;
 
 use App\Models\User;
+use Illuminate\Http\Response;
+use App\Companies\Entities\Company;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\Http\Responses\ApiErrorCode;
+use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Entities\NotificationPreference;
 use App\Foundation\Auth\Events\UserNotificationPreferencesChanged;
@@ -51,6 +57,35 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then the preferences are refused with that rule's message, and nothing changes
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
+        $this->assertNothingChanged([]);
+    }
+
+    #[Test]
+    public function when_the_switch_cannot_be_stored_then_nothing_changes(): void
+    {
+        // Given the email switches' projection fails mid-change
+        $this->induceProjectorFailureFor(UserNotificationPreferencesChanged::class);
+
+        // When the member switches team welcome emails off
+        $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+
+        // Then the change fails whole, and nothing changes
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $this->assertNothingChanged([]);
+    }
+
+    #[Test]
+    public function when_the_change_cannot_be_audited_in_my_second_company_then_nothing_changes(): void
+    {
+        // Given the member also belongs to Fabrikam, and the audit trail takes one row but not the next
+        $this->theMemberAlsoInFabrikam();
+        $this->failTheAuditTrailAfter(1);
+
+        // When the member switches team welcome emails off
+        $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+
+        // Then the change fails whole, and nothing changes
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
         $this->assertNothingChanged([]);
     }
 
@@ -117,12 +152,27 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         $this->assertPreferenceChangeRecorded($this->member, ['team_welcome' => false]);
     }
 
+    #[Test]
+    public function when_i_switch_an_email_off_then_it_is_audited_in_each_of_my_companies(): void
+    {
+        // Given the member also belongs to Fabrikam, and sends from a known device
+        $otherCompany = $this->theMemberAlsoInFabrikam();
+        $this->fromADevice();
+
+        // When they switch team welcome emails off
+        $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+
+        // Then the change is audited once in each of their companies, with what changed
+        $this->assertPreferenceChangeAuditedInEachCompany($response, $otherCompany, ['team_welcome' => ['from' => true, 'to' => false]]);
+    }
+
     /**
      * @param  array<string, bool>  $storedSwitches
      */
     protected function assertNothingChanged(array $storedSwitches): void
     {
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserNotificationPreferencesChanged::class)->count());
+        $this->assertSame(0, AuditEntry::query()->where('action', AuditAction::NotificationPreferencesChanged)->count());
         $this->assertSame($storedSwitches, $this->storedEmailSwitchesOf($this->member));
     }
 
@@ -187,5 +237,39 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
             $eloquentStoredEvent->event_properties,
         );
         $this->assertSame($emailSwitches, $this->storedEmailSwitchesOf($recipient));
+    }
+
+    /**
+     * @param  array<string, array{from: bool, to: bool}>  $changes
+     */
+    protected function assertPreferenceChangeAuditedInEachCompany(TestResponse $response, Company $otherCompany, array $changes): void
+    {
+        $requestId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($requestId);
+        $eloquentStoredEvent = LesilyStoredEvent::query()->where('event_class', UserNotificationPreferencesChanged::class)->sole();
+        $auditEntries = AuditEntry::query()->where('action', AuditAction::NotificationPreferencesChanged)->get()->keyBy('company_id');
+        $this->assertCount(2, $auditEntries);
+
+        foreach ([$this->company, $otherCompany] as $company) {
+            $auditEntry = $auditEntries->get($company->getKey());
+            $this->assertInstanceOf(AuditEntry::class, $auditEntry);
+            $this->assertSame([
+                'stored_event_id' => $eloquentStoredEvent->getKey(),
+                'subject' => ['user', $this->member->getKey(), null],
+                'description' => 'Notification preferences updated',
+                'actor' => [$this->member->getKey(), 'employee', $this->member->name],
+                'origin' => [self::DEVICE_IP, self::DEVICE, $requestId],
+                'changes' => $changes,
+                'severity' => 'info',
+            ], [
+                'stored_event_id' => $auditEntry->stored_event_id,
+                'subject' => [$auditEntry->subject_type->value, $auditEntry->subject_id, $auditEntry->subject_label],
+                'description' => $auditEntry->description,
+                'actor' => [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->actor_label],
+                'origin' => [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id],
+                'changes' => $this->changesOf($auditEntry),
+                'severity' => $auditEntry->severity,
+            ]);
+        }
     }
 }

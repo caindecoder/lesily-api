@@ -8,11 +8,14 @@ use App\Foundation\AuditTrail\Values\FieldChanges;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\Notifications\Values\EmailPreference;
 use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
 use App\Foundation\Notifications\Entities\NotificationPreference;
 use App\Foundation\Notifications\UseCases\Commands\ChangeNotificationPreferencesCommand;
 
 class ChangeNotificationPreferencesInteractor
 {
+    public function __construct(protected readonly UserLevelAudit $userLevelAudit) {}
+
     /**
      * @return list<EmailPreference>
      */
@@ -24,10 +27,12 @@ class ChangeNotificationPreferencesInteractor
             return NotificationPreference::emailPreferencesOf($actor);
         }
 
-        DB::transaction(function () use ($actor, $changeNotificationPreferencesCommand, $fieldChanges): void {
+        DB::transaction(function () use ($actor, $changeNotificationPreferencesCommand, $fieldChanges, $requestOrigin): void {
             UserAggregate::retrieve($actor->getKey())
                 ->changeNotificationPreferences($changeNotificationPreferencesCommand, $fieldChanges->fields())
                 ->persist();
+
+            $this->userLevelAudit->notificationPreferencesChanged($actor, $fieldChanges, $requestOrigin);
         });
 
         return NotificationPreference::emailPreferencesOf($actor);
