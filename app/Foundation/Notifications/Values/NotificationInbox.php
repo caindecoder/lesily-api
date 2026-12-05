@@ -3,7 +3,7 @@
 namespace App\Foundation\Notifications\Values;
 
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Notifications\DatabaseNotification;
+use App\Foundation\Notifications\Entities\Notification;
 
 /**
  * One page of a person's inbox and how many of their visible notices are unread.
@@ -11,10 +11,10 @@ use Illuminate\Notifications\DatabaseNotification;
 readonly class NotificationInbox
 {
     /**
-     * @param  LengthAwarePaginator<int, DatabaseNotification>  $databaseNotifications
+     * @param  LengthAwarePaginator<int, Notification>  $notifications
      */
     public function __construct(
-        public LengthAwarePaginator $databaseNotifications,
+        public LengthAwarePaginator $notifications,
         public int $unreadCount,
     ) {}
 }

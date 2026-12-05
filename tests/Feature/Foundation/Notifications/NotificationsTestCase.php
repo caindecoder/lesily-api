@@ -4,15 +4,20 @@ namespace Tests\Feature\Foundation\Notifications;
 
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\SendsNotifications;
 use Tests\Feature\Foundation\FoundationTestCase;
+use App\Foundation\Notifications\Entities\Notification;
+use App\Foundation\Notifications\Enums\NotificationType;
 
 abstract class NotificationsTestCase extends FoundationTestCase
 {
     use FreeTierCompany;
     use SendsNotifications;
+
+    protected const string FIRST_READ_AT = '2026-12-01 09:30:00';
 
     protected function setUp(): void
     {
@@ -43,5 +48,88 @@ abstract class NotificationsTestCase extends FoundationTestCase
         $response->assertOk();
         $this->assertSame($notificationIds, $response->json('data.*.id'));
         $response->assertJsonPath('unread_count', $unreadCount);
+    }
+
+    protected function markNotificationRead(?User $actor, string $notificationId): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->postJson("/api/v1/me/notifications/{$notificationId}/read");
+    }
+
+    protected function markAllNotificationsRead(?User $actor): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->postJson('/api/v1/me/notifications/read');
+    }
+
+    /**
+     * Each notice's stored read time, keyed by its id in the order given; null while unread.
+     *
+     * @param  list<string>  $notificationIds
+     * @return array<string, ?string>
+     */
+    protected function readTimesOf(array $notificationIds): array
+    {
+        $readTimes = [];
+
+        foreach ($notificationIds as $notificationId) {
+            $readTimes[$notificationId] = Notification::query()->findOrFail($notificationId)->read_at?->toDateTimeString();
+        }
+
+        return $readTimes;
+    }
+
+    protected function assertMarkedRead(TestResponse $response, string $notificationId, int $unreadCount): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('data.id', $notificationId);
+        $response->assertJsonPath('unread_count', $unreadCount);
+        $response->assertJsonPath('data.read_at', Notification::query()->findOrFail($notificationId)->read_at?->toISOString());
+    }
+
+    /**
+     * $count Contoso notices sent to the member a minute apart; their ids, oldest first.
+     *
+     * @return list<string>
+     */
+    protected function noticesSentAMinuteApart(int $count): array
+    {
+        $notificationIds = [];
+
+        for ($sent = 0; $sent < $count; $sent++) {
+            $notificationIds[] = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+            $this->travel(1)->minute();
+        }
+
+        return $notificationIds;
+    }
+
+    /**
+     * A Contoso notice sent to the member now and read at $readAt; its id.
+     */
+    protected function aNoticeReadAt(string $readAt): string
+    {
+        $notificationId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+        $this->travelTo($readAt);
+        Notification::query()->whereKey($notificationId)->update(['read_at' => now()]);
+
+        return $notificationId;
+    }
+
+    /**
+     * Fabrikam, a second company the ready-made member also belongs to.
+     */
+    protected function theMemberAlsoInFabrikam(): Company
+    {
+        $otherCompany = Company::factory()->named('Fabrikam')->create();
+        $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
+
+        return $otherCompany;
     }
 }

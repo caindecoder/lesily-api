@@ -178,6 +178,16 @@ Route::get('/v1/me/companies', MyCompaniesController::class)
 Route::get('/v1/me/notifications', [NotificationsController::class, 'index'])
     ->middleware('auth:sanctum');
 
+// Mark every visible unread notice read (UC-1-085) — one statement; a read notice
+// keeps its first read time. Bare auth:sanctum, as the sibling `me/` writes.
+Route::post('/v1/me/notifications/read', [NotificationsController::class, 'readAll'])
+    ->middleware('auth:sanctum');
+
+// Mark one notice read (UC-1-085) — the caller's own, visible notice; a read
+// notice keeps its first read time. Bare auth:sanctum, as the sibling `me/` writes.
+Route::post('/v1/me/notifications/{notificationId}/read', [NotificationsController::class, 'read'])
+    ->middleware('auth:sanctum');
+
 // View active sessions (UC-1-010) — the authenticated user's own non-expired
 // Sanctum tokens. Bare auth:sanctum: a `me/` self-service read (no company
 // context), no throttle (a read with no credential check isn't a brute-force

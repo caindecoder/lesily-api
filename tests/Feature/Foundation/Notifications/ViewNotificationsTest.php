@@ -3,7 +3,6 @@
 namespace Tests\Feature\Foundation\Notifications;
 
 use Laravel\Sanctum\Sanctum;
-use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Notifications\DatabaseNotification;
@@ -101,8 +100,7 @@ class ViewNotificationsTest extends NotificationsTestCase
     {
         // Given the member, also in Fabrikam, holds a notice from each company,
         // and is then removed from Fabrikam
-        $otherCompany = Company::factory()->named('Fabrikam')->create();
-        $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
+        $otherCompany = $this->theMemberAlsoInFabrikam();
         $contosoNoticeId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
         $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $otherCompany);
         $this->softDeleteMembership($otherCompany, $this->member);
@@ -368,8 +366,7 @@ class ViewNotificationsTest extends NotificationsTestCase
         // and the personal notice read at 11:30
         $contosoNoticeId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
         $this->travelTo('2026-12-01 09:30:00');
-        $otherCompany = Company::factory()->named('Fabrikam')->create();
-        $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
+        $otherCompany = $this->theMemberAlsoInFabrikam();
         $this->travelTo('2026-12-01 11:00:00');
         $personalNoticeId = $this->aNotificationFor($this->member, NotificationType::PasswordChanged, null);
         $this->travelTo('2026-12-01 10:00:00');
@@ -511,23 +508,6 @@ class ViewNotificationsTest extends NotificationsTestCase
             'empty within' => ['within', ''],
             'blank within' => ['within', ' '],
         ];
-    }
-
-    /**
-     * $count Contoso notices sent to the member a minute apart; their ids, oldest first.
-     *
-     * @return list<string>
-     */
-    protected function noticesSentAMinuteApart(int $count): array
-    {
-        $notificationIds = [];
-
-        for ($sent = 0; $sent < $count; $sent++) {
-            $notificationIds[] = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
-            $this->travel(1)->minute();
-        }
-
-        return $notificationIds;
     }
 
     /**

@@ -5,10 +5,10 @@ namespace App\Foundation\Notifications\IO\Http\Resources;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Notifications\DatabaseNotification;
+use App\Foundation\Notifications\Entities\Notification;
 
 /**
- * @mixin DatabaseNotification
+ * @mixin Notification
  *
  * @property-read Carbon $created_at
  */
