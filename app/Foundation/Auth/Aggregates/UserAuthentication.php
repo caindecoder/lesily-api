@@ -95,8 +95,8 @@ class UserAuthentication extends AggregateRoot
     /**
      * Guardless with no apply: the password is not aggregate state (no invariant on it) — it is a
      * projected read-model column. The interactor hashes the new password and passes the hash, so the
-     * event carries the hash, never plaintext (as at register — though register hashes inside the
-     * aggregate, this hashes in the interactor); the projector applies it to users.password. Event-sourced
+     * event carries the hash, never plaintext (as at register — though register hashes inside
+     * User, this hashes in the interactor); the projector applies it to users.password. Event-sourced
      * precisely because that column is projected — a direct write would be reverted on replay.
      */
     public function changePassword(string $passwordHash): static

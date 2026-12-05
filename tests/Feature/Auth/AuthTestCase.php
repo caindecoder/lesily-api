@@ -719,4 +719,16 @@ abstract class AuthTestCase extends TestCase
                 }
             });
     }
+
+    protected function assertStoredEventsInOrder(User $user, array $expectedEventClasses): void
+    {
+        $this->assertSame(
+            $expectedEventClasses,
+            LesilyStoredEvent::query()->where('aggregate_uuid', $user->getKey())->orderBy('aggregate_version')->pluck('event_class')->all(),
+        );
+        $this->assertSame(
+            range(1, count($expectedEventClasses)),
+            LesilyStoredEvent::query()->where('aggregate_uuid', $user->getKey())->orderBy('aggregate_version')->pluck('aggregate_version')->all(),
+        );
+    }
 }

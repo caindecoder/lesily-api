@@ -32,7 +32,7 @@ class UserMembership extends AggregateRoot
     private const int INVITATION_TTL_DAYS = 7;
 
     /**
-     * Guardless (mirrors User::changePassword): the interactor's read-model
+     * Guardless (mirrors UserAuthentication::changePassword): the interactor's read-model
      * checks (already-member / live-pending-invite) are the gates, and a
      * re-invite legitimately records a second UserInvited on the same stream
      * (D5b) — an aggregate re-fire guard would swallow it.
