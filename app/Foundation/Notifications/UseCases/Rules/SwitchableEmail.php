@@ -15,7 +15,10 @@ class SwitchableEmail implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         /** @var array<string, mixed> $value */
-        if (NotificationType::tryFrom($value['notificationType'] ?? '')?->isCritical() === true
+        $notificationType = $value['notificationType'] ?? null;
+
+        if (is_string($notificationType)
+            && NotificationType::tryFrom($notificationType)?->isCritical() === true
             && filter_var($value['email'] ?? null, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === false) {
             $fail('Critical notifications cannot be disabled.');
         }

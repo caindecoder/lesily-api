@@ -8,8 +8,8 @@ use App\Foundation\Auth\Events\UserNotificationPreferencesChanged;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 
 /**
- * The one writer of notification_preferences (§2.15 C): a row per type a person
- * switched, on channel mail.
+ * The one writer of notification_preferences: a row per type a person switched,
+ * on channel mail.
  */
 class NotificationPreferenceProjector extends Projector
 {

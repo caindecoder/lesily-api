@@ -12,9 +12,9 @@ use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Values\EmailPreference;
 
 /**
- * A user's opt-out for one (notification_type, channel) pair. Absence of a row
- * means opted-in (default); enabled=false means the channel is suppressed for
- * that type — unless the notification is critical, which bypasses preferences.
+ * A person's switch for one (notification_type, channel) pair. No row means on;
+ * enabled=false suppresses the channel for that type — unless the notification is
+ * critical, which bypasses preferences.
  *
  * @property string $id
  * @property string $user_id

@@ -70,8 +70,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
 
         // Then the change fails whole, and nothing changes
-        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertNothingChanged([]);
+        $this->assertChangeRolledBack($response);
     }
 
     #[Test]
@@ -85,8 +84,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
 
         // Then the change fails whole, and nothing changes
-        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertNothingChanged([]);
+        $this->assertChangeRolledBack($response);
     }
 
     // Edge
@@ -215,11 +213,18 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
             'an object, not a list' => [['team_welcome' => false], 'preferences', 'The preferences field must be a list.'],
             'an item that is not an object' => [['team_welcome'], 'preferences.0', 'The preferences.0 field must be an array.'],
             'a type missing' => [[['email' => false]], 'preferences.0.notificationType', 'The preferences.0.notificationType field is required.'],
+            'a type that is not text' => [[['notificationType' => ['team_welcome'], 'email' => false]], 'preferences.0.notificationType', 'The selected preferences.0.notificationType is invalid.'],
             'an unknown type' => [[['notificationType' => 'weekly_digest', 'email' => false]], 'preferences.0.notificationType', 'The selected preferences.0.notificationType is invalid.'],
             'email missing' => [[['notificationType' => 'team_welcome']], 'preferences.0.email', 'The preferences.0.email field is required.'],
             'email not true or false' => [[['notificationType' => 'team_welcome', 'email' => 'off']], 'preferences.0.email', 'The preferences.0.email field must be true or false.'],
             'one type twice' => [[self::WELCOMES_OFF, ['notificationType' => 'team_welcome', 'email' => true]], 'preferences.0.notificationType', 'The preferences.0.notificationType field has a duplicate value.'],
         ];
+    }
+
+    protected function assertChangeRolledBack(TestResponse $response): void
+    {
+        $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
+        $this->assertNothingChanged([]);
     }
 
     /**

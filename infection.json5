@@ -63,6 +63,9 @@
                 // The re-consent gate's check (UC-1-069): the same Model::__callStatic
                 // equivalent class as Role::findByCode — protected is still reached.
                 "App\\Consent\\Entities\\ConsentRecord::livePoliciesAcceptedBy",
+                // A person's email switches (UC-1-086): the same Model::__callStatic
+                // equivalent class as Role::findByCode — protected is still reached.
+                "App\\Foundation\\Notifications\\Entities\\NotificationPreference::emailPreferencesOf",
                 // An abstract parent command whose every child overrides rules() publicly
                 // and spreads parent::rules(): spatie calls rules() on the concrete class
                 // (DataValidationRulesResolver), and a protected parent method is still
