@@ -8,7 +8,7 @@ use App\Foundation\Auth\UseCases\TokenRevoker;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\Auth\UseCases\CurrentSession;
 use App\Foundation\Auth\UseCases\PasswordVerifier;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
 use App\Foundation\Auth\Exceptions\TwoFactorNotEnabledException;
 use App\Foundation\Auth\UseCases\Commands\DisableTwoFactorCommand;
@@ -16,7 +16,7 @@ use App\Foundation\Auth\UseCases\Commands\DisableTwoFactorCommand;
 /**
  * Disables 2FA on an account (UC-1-007) after a password re-auth. Mirrors
  * ConfirmTwoFactorInteractor inverted: the credential columns are wiped directly
- * (Design-Y — secrets live outside the event store) while the User aggregate records
+ * (Design-Y — secrets live outside the event store) while the UserAuthentication aggregate records
  * the non-secret User2FADisabled marker (whose projector nulls two_factor_confirmed_at),
  * both inside one transaction so a marker can never outrun its column wipe. Disabling a
  * second factor weakens the account, so on success the user's OTHER sessions are revoked
@@ -46,7 +46,7 @@ class DisableTwoFactorInteractor
             $user->two_factor_recovery_codes = null;
             $user->save();
 
-            UserAggregate::retrieve($user->getKey())->disableTwoFactor()->persist();
+            UserAuthentication::retrieve($user->getKey())->disableTwoFactor()->persist();
 
             $this->userLevelAudit->record($user, AuditAction::TwoFactorDisabled, $currentSession->requestOrigin);
         });

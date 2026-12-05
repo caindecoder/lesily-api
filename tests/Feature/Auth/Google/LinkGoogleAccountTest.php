@@ -16,7 +16,7 @@ use App\Foundation\Billing\Enums\BillingPlan;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\Auth\Events\UserGoogleOAuthLinked;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use Illuminate\Database\UniqueConstraintViolationException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
@@ -247,8 +247,8 @@ class LinkGoogleAccountTest extends AuthTestCase
         // Given Alice on a Starter company, who linked and then unlinked Google, holding her verified Google account
         $this->freezeTime();
         $this->putOnPlan($this->company, BillingPlan::Starter);
-        UserAggregate::retrieve($this->user->getKey())->linkGoogleOAuth(self::GOOGLE_SUBJECT)->persist();
-        UserAggregate::retrieve($this->user->getKey())->unlinkGoogleOAuth()->persist();
+        UserAuthentication::retrieve($this->user->getKey())->linkGoogleOAuth(self::GOOGLE_SUBJECT)->persist();
+        UserAuthentication::retrieve($this->user->getKey())->unlinkGoogleOAuth()->persist();
         $this->fakeGoogleIdTokenVerifier($this->aGoogleIdentityFor($this->user->email));
 
         // When Alice links Google again from her profile

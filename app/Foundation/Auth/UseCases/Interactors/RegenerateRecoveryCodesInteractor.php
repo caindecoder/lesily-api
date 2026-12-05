@@ -10,7 +10,7 @@ use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\Auth\UseCases\PasswordVerifier;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\Auth\Totp\RecoveryCodeGenerator;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
 use App\Foundation\Auth\Exceptions\TwoFactorNotEnabledException;
 use App\Foundation\Auth\UseCases\Commands\RegenerateRecoveryCodesCommand;
@@ -55,7 +55,7 @@ class RegenerateRecoveryCodesInteractor
                 $user->two_factor_recovery_codes = array_map(Hash::make(...), $plaintextCodes);
                 $user->save();
 
-                UserAggregate::retrieve($user->getKey())->regenerateRecoveryCodes()->persist();
+                UserAuthentication::retrieve($user->getKey())->regenerateRecoveryCodes()->persist();
 
                 $this->userLevelAudit->record($user, AuditAction::RecoveryCodesRegenerated, $requestOrigin);
             });

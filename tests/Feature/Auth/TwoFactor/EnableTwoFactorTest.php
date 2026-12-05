@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\RolesPermissions\Entities\Role;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class EnableTwoFactorTest extends AuthTestCase
@@ -171,10 +171,10 @@ class EnableTwoFactorTest extends AuthTestCase
     {
         // Given a user who has already confirmed 2FA
         $userId = (string) Str::uuid();
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
+        UserAuthentication::retrieve($userId)->confirmTwoFactor()->persist();
 
         // When 2FA is confirmed again
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
+        UserAuthentication::retrieve($userId)->confirmTwoFactor()->persist();
 
         // Then only one enable marker was ever recorded
         $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());

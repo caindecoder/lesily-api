@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Auth\Events\User2FADisabled;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\AuditTrail\Enums\AuditAction;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class DisableTwoFactorTest extends AuthTestCase
@@ -125,11 +125,11 @@ class DisableTwoFactorTest extends AuthTestCase
     {
         // Given a user who enabled then disabled 2FA
         $userId = (string) Str::uuid();
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
-        UserAggregate::retrieve($userId)->disableTwoFactor()->persist();
+        UserAuthentication::retrieve($userId)->confirmTwoFactor()->persist();
+        UserAuthentication::retrieve($userId)->disableTwoFactor()->persist();
 
         // When they enable 2FA again
-        UserAggregate::retrieve($userId)->confirmTwoFactor()->persist();
+        UserAuthentication::retrieve($userId)->confirmTwoFactor()->persist();
 
         // Then a second enable marker is recorded — the disable reset the flag
         $this->assertSame(2, LesilyStoredEvent::query()->where('event_class', User2FAEnabled::class)->count());
@@ -190,7 +190,7 @@ class DisableTwoFactorTest extends AuthTestCase
     {
         // Given a 2FA user who enrolled earlier, owns one company and works for another, signed in from a known device
         $user = $this->aTwoFactorUser();
-        UserAggregate::retrieve($user->getKey())->confirmTwoFactor()->persist();
+        UserAuthentication::retrieve($user->getKey())->confirmTwoFactor()->persist();
         $this->inTwoCompanies($user);
         $current = $this->aSessionFor($user)->plainTextToken;
         $this->fromADevice();
