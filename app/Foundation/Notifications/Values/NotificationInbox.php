@@ -11,10 +11,10 @@ use App\Foundation\Notifications\Entities\Notification;
 readonly class NotificationInbox
 {
     /**
-     * @param  LengthAwarePaginator<int, Notification>  $databaseNotifications
+     * @param  LengthAwarePaginator<int, Notification>  $notifications
      */
     public function __construct(
-        public LengthAwarePaginator $databaseNotifications,
+        public LengthAwarePaginator $notifications,
         public int $unreadCount,
     ) {}
 }

@@ -31,6 +31,6 @@ class Notification extends DatabaseNotification
             ->whereMorphedTo('notifiable', $recipient)
             ->where(fn (Builder $builder): Builder => $builder
                 ->whereNull('company_id')
-                ->orWhereIn('company_id', $recipient->companies()->pluck('companies.id')));
+                ->orWhereIn('company_id', $recipient->companies()->select('companies.id')));
     }
 }

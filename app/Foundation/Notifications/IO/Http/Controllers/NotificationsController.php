@@ -24,7 +24,7 @@ class NotificationsController extends Controller
 
         $notificationInbox = $listNotificationsInteractor->execute(ListNotificationsCommand::fromQuery($request), $actor);
 
-        return (new NotificationCollection($notificationInbox->databaseNotifications))
+        return (new NotificationCollection($notificationInbox->notifications))
             ->additional(['unread_count' => $notificationInbox->unreadCount])
             ->response($request);
     }
