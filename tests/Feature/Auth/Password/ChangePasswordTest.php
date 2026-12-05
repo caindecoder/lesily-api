@@ -15,8 +15,10 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\Auth\Events\UserEmailVerified;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\Auth\Events\UserPasswordChanged;
+use App\Foundation\Auth\Aggregates\User as UserAggregate;
 use Tests\Feature\Foundation\InteractsWithQueuedReactors;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
@@ -324,6 +326,25 @@ class ChangePasswordTest extends AuthTestCase
         // Then the change succeeds and no audit row is written
         $response->assertNoContent();
         $this->assertNothingAudited();
+    }
+
+    #[Test]
+    public function when_the_user_already_has_account_history_then_the_password_change_is_recorded_next_in_it(): void
+    {
+        // Given an authenticated user whose history holds a verified email
+        $user = $this->aRegisteredUser();
+        UserAggregate::retrieve($user->getKey())->verifyEmail()->persist();
+        $currentNewAccessToken = $this->aSessionFor($user);
+
+        // When they change their password
+        $response = $this->changePassword($currentNewAccessToken->plainTextToken, [
+            'currentPassword' => self::LOGIN_PASSWORD,
+            'newPassword' => self::NEW_PASSWORD,
+        ]);
+
+        // Then the change succeeds and joins the same history, after the verification
+        $response->assertNoContent();
+        $this->assertStoredEventsInOrder($user, [UserEmailVerified::class, UserPasswordChanged::class]);
     }
 
     // Happy

@@ -17,9 +17,9 @@ use App\Foundation\Auth\Totp\LoginChallengeStore;
 use App\Foundation\AccessLog\Entities\AccessLogEntry;
 use App\Foundation\AccessLog\Enums\AccessEventReason;
 use App\Foundation\Auth\Events\UserGoogleOAuthLinked;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\Auth\UseCases\Google\GoogleIdentity;
 use App\Foundation\Notifications\Enums\NotificationType;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 use App\Foundation\Auth\Exceptions\GoogleSignInUnavailableException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -274,8 +274,8 @@ class SignInWithGoogleTest extends AuthTestCase
         // Given Dave, enrolled in 2FA, whose first Google sign-in challenge is open while Google is linked and unlinked from his profile
         $otherUser = $this->aTwoFactorUnlinkedStarterUser();
         $challengeId = $this->aGoogleChallenge();
-        UserAggregate::retrieve($otherUser->getKey())->linkGoogleOAuth('daves-google-subject')->persist();
-        UserAggregate::retrieve($otherUser->getKey())->unlinkGoogleOAuth()->persist();
+        UserAuthentication::retrieve($otherUser->getKey())->linkGoogleOAuth('daves-google-subject')->persist();
+        UserAuthentication::retrieve($otherUser->getKey())->unlinkGoogleOAuth()->persist();
         $this->fakeTotpVerifier(true);
 
         // When the second factor arrives

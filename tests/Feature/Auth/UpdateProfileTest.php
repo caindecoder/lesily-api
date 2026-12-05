@@ -11,8 +11,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\Auth\Events\UserProfileUpdated;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Mail\SystemNotificationMail;
+use App\Foundation\Auth\Events\User2FARecoveryCodesRegenerated;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
@@ -214,6 +216,21 @@ class UpdateProfileTest extends AuthTestCase
             SystemNotificationMail::class,
             fn (SystemNotificationMail $systemNotificationMail): bool => $systemNotificationMail->locale === 'si',
         );
+    }
+
+    #[Test]
+    public function when_the_user_already_has_sign_in_history_then_the_profile_update_is_recorded_next_in_it(): void
+    {
+        // Given a user whose history holds a recovery-code regeneration
+        $user = $this->anEstablishedUser();
+        UserAuthentication::retrieve($user->getKey())->regenerateRecoveryCodes()->persist();
+
+        // When they change their name
+        $response = $this->updateProfile($user, ['name' => 'Alice Fernando', 'locale' => self::CURRENT_LOCALE]);
+
+        // Then the update succeeds and joins the same history, after the regeneration
+        $response->assertOk();
+        $this->assertStoredEventsInOrder($user, [User2FARecoveryCodesRegenerated::class, UserProfileUpdated::class]);
     }
 
     // Happy

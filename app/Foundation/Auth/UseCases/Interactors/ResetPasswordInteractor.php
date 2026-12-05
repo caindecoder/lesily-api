@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Password;
 use App\Foundation\Auth\UseCases\TokenRevoker;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
 use App\Foundation\Auth\Exceptions\InvalidResetLinkException;
 use App\Foundation\Auth\UseCases\Commands\ResetPasswordCommand;
@@ -36,7 +36,7 @@ class ResetPasswordInteractor
         $status = DB::transaction(fn (): string => Password::broker()->reset(
             ['email' => $resetPasswordCommand->email, 'password' => $resetPasswordCommand->password, 'token' => $resetPasswordCommand->token],
             function (User $user, string $plainPassword) use ($requestOrigin): void {
-                UserAggregate::retrieve($user->getKey())
+                UserAuthentication::retrieve($user->getKey())
                     ->resetPassword(Hash::make($plainPassword))
                     ->persist();
 

@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use App\Foundation\Billing\Enums\Feature;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use Illuminate\Database\UniqueConstraintViolationException;
 use App\Foundation\Auth\UseCases\Google\GoogleIdTokenVerifier;
 use App\Foundation\Auth\Exceptions\GoogleAccountInUseException;
@@ -38,7 +38,7 @@ class LinkGoogleAccountInteractor
 
         try {
             DB::transaction(function () use ($user, $googleIdentity): void {
-                UserAggregate::retrieve($user->getKey())->linkGoogleOAuth($googleIdentity->subject)->persist();
+                UserAuthentication::retrieve($user->getKey())->linkGoogleOAuth($googleIdentity->subject)->persist();
             });
         } catch (UniqueConstraintViolationException $uniqueConstraintViolationException) {
             // One Google account links to one user; the index answers even a concurrent link.

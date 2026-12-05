@@ -12,10 +12,10 @@ use App\Foundation\Auth\UseCases\SignInFinisher;
 use App\Foundation\Auth\Totp\LoginChallengeStore;
 use App\Foundation\Auth\UseCases\DeviceLimitGuard;
 use App\Foundation\AccessLog\Enums\AccessEventReason;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\Auth\UseCases\Google\GoogleIdentity;
 use App\Foundation\Auth\UseCases\Results\SessionIssued;
 use App\Foundation\AccessLog\UseCases\AccessLogRecorder;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
 use App\Foundation\Auth\UseCases\Results\ChallengeRequired;
 use App\Foundation\Auth\Exceptions\EmailNotVerifiedException;
 use App\Foundation\Auth\UseCases\Commands\GoogleOAuthCommand;
@@ -64,7 +64,7 @@ class GoogleOAuthInteractor
 
         return DB::transaction(function () use ($user, $googleOAuthCommand, $googleSubjectToLink): SessionIssued {
             if ($googleSubjectToLink !== null) {
-                UserAggregate::retrieve($user->getKey())->linkGoogleOAuth($googleSubjectToLink)->persist();
+                UserAuthentication::retrieve($user->getKey())->linkGoogleOAuth($googleSubjectToLink)->persist();
             }
 
             return $this->signInFinisher->finish(new PendingSession($user, $googleOAuthCommand->deviceName));

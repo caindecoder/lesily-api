@@ -9,7 +9,7 @@ use App\Foundation\Auth\UseCases\TokenRevoker;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\Auth\UseCases\CurrentSession;
 use App\Foundation\Auth\UseCases\PasswordVerifier;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
 use App\Foundation\Auth\UseCases\Commands\ChangePasswordCommand;
 
@@ -33,7 +33,7 @@ class ChangePasswordInteractor
         $this->passwordVerifier->verify($user, $changePasswordCommand->currentPassword);
 
         DB::transaction(function () use ($user, $changePasswordCommand, $currentSession): void {
-            UserAggregate::retrieve($user->getKey())
+            UserAuthentication::retrieve($user->getKey())
                 ->changePassword(Hash::make($changePasswordCommand->newPassword))
                 ->persist();
 

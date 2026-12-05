@@ -13,9 +13,9 @@ use App\Foundation\Auth\UseCases\SignInFinisher;
 use App\Foundation\Auth\Totp\LoginChallengeStore;
 use App\Foundation\Auth\UseCases\DeviceLimitGuard;
 use App\Foundation\AccessLog\Enums\AccessEventReason;
+use App\Foundation\Auth\Aggregates\UserAuthentication;
 use App\Foundation\Auth\UseCases\Results\SessionIssued;
 use App\Foundation\AccessLog\UseCases\AccessLogRecorder;
-use App\Foundation\Auth\Aggregates\User as UserAggregate;
 use App\Foundation\Auth\Exceptions\GoogleSignInUnlinkedException;
 use App\Foundation\Auth\UseCases\Commands\VerifyTwoFactorCommand;
 use App\Foundation\Auth\Exceptions\LoginChallengeNotFoundException;
@@ -86,7 +86,7 @@ class VerifyTwoFactorInteractor
     {
         return DB::transaction(function () use ($pendingSession, $googleSubjectToLink): SessionIssued {
             if ($googleSubjectToLink !== null) {
-                UserAggregate::retrieve($pendingSession->user->getKey())->linkGoogleOAuth($googleSubjectToLink)->persist();
+                UserAuthentication::retrieve($pendingSession->user->getKey())->linkGoogleOAuth($googleSubjectToLink)->persist();
             }
 
             return $this->signInFinisher->finish($pendingSession);
@@ -134,7 +134,7 @@ class VerifyTwoFactorInteractor
             $user->two_factor_recovery_codes = $remaining;
             $user->save();
 
-            UserAggregate::retrieve($user->getKey())->useRecoveryCode(count($remaining))->persist();
+            UserAuthentication::retrieve($user->getKey())->useRecoveryCode(count($remaining))->persist();
         });
     }
 }
