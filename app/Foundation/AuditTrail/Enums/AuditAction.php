@@ -56,6 +56,7 @@ enum AuditAction: string
     case DataProtectionOfficerRemoved = 'data_protection_officer_removed';
     case AuditLogsExported = 'audit_logs_exported';
     case AccessLogPurged = 'access_log_purged';
+    case NotificationPreferencesChanged = 'notification_preferences_changed';
 
     /**
      * The actions the audit logs show beside the access log.

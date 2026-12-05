@@ -63,6 +63,9 @@
                 // The re-consent gate's check (UC-1-069): the same Model::__callStatic
                 // equivalent class as Role::findByCode — protected is still reached.
                 "App\\Consent\\Entities\\ConsentRecord::livePoliciesAcceptedBy",
+                // A person's email switches (UC-1-086): the same Model::__callStatic
+                // equivalent class as Role::findByCode — protected is still reached.
+                "App\\Foundation\\Notifications\\Entities\\NotificationPreference::emailPreferencesOf",
                 // An abstract parent command whose every child overrides rules() publicly
                 // and spreads parent::rules(): spatie calls rules() on the concrete class
                 // (DataValidationRulesResolver), and a protected parent method is still
@@ -151,6 +154,9 @@
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUser2FADisabled",
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUserGoogleOAuthLinked",
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUserGoogleOAuthUnlinked",
+                // SLICE-notifications inc-4 / UC-1-086: the email-switch projector handler —
+                // same equivalent class as the UserProjector handlers (protected still projects).
+                "App\\Foundation\\Notifications\\Projectors\\NotificationPreferenceProjector::onUserNotificationPreferencesChanged",
                 "App\\Foundation\\Auth\\Reactors\\GoogleAccountNotificationReactor::onUserGoogleOAuthLinked",
                 "App\\Foundation\\Auth\\Reactors\\GoogleAccountNotificationReactor::onUserGoogleOAuthUnlinked",
                 "App\\Foundation\\Auth\\Reactors\\EmailVerificationReactor::onUserSignedUpAsOwner",

@@ -33,11 +33,22 @@ class UserLevelAudit
 
     public function profileUpdated(User $user, FieldChanges $fieldChanges, RequestOrigin $requestOrigin): void
     {
-        $this->writeForEachMembership($user, $requestOrigin, fn (array $row) => $this->auditTrailWriter->write(
+        $this->writeForEachMembership($user, $requestOrigin, $this->changesWriter(AuditAction::ProfileUpdated, $fieldChanges));
+    }
+
+    public function notificationPreferencesChanged(User $user, FieldChanges $fieldChanges, RequestOrigin $requestOrigin): void
+    {
+        $this->writeForEachMembership($user, $requestOrigin, $this->changesWriter(AuditAction::NotificationPreferencesChanged, $fieldChanges));
+    }
+
+    /** @return Closure(array<string, mixed>): void */
+    protected function changesWriter(AuditAction $auditAction, FieldChanges $fieldChanges): Closure
+    {
+        return fn (array $row) => $this->auditTrailWriter->write(
             [...$row, 'metadata' => ['changes' => $fieldChanges->toArray()]],
-            AuditAction::ProfileUpdated,
+            $auditAction,
             'info',
-        ));
+        );
     }
 
     /** @param Closure(array<string, mixed>): void $write */

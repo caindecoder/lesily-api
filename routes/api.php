@@ -47,6 +47,7 @@ use App\Foundation\Auth\IO\Http\Controllers\ResendVerificationEmailController;
 use App\Compliance\Dsar\IO\Http\Controllers\PlatformAdminDsarRequestsController;
 use App\Companies\IO\Http\Controllers\PlatformAdminOwnershipTransferCasesController;
 use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
+use App\Foundation\Notifications\IO\Http\Controllers\NotificationPreferencesController;
 
 // Health is operational tooling: AssignCorrelationId skips it (no Correlation-Id)
 // — UC-1-118 / cd-foundation-http §4.2.
@@ -186,6 +187,18 @@ Route::post('/v1/me/notifications/read', [NotificationsController::class, 'readA
 // Mark one notice read (UC-1-085) — the caller's own, visible notice; a read
 // notice keeps its first read time. Bare auth:sanctum, as the sibling `me/` writes.
 Route::post('/v1/me/notifications/{notificationId}/read', [NotificationsController::class, 'read'])
+    ->middleware('auth:sanctum');
+
+// View my notification email switches (UC-1-086) — every type with its email switch and
+// lock; one set per person across companies. Bare auth:sanctum, as the sibling `me/` reads.
+Route::get('/v1/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
+    ->middleware('auth:sanctum');
+
+// Change my notification email switches (UC-1-086) — only the types sent change; a critical
+// type is never switched off; recorded on the User aggregate and audited in each company.
+// Bare auth:sanctum, no throttle and no idempotency key: a repeat records nothing (the
+// profile PUT's precedent).
+Route::put('/v1/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
     ->middleware('auth:sanctum');
 
 // View active sessions (UC-1-010) — the authenticated user's own non-expired

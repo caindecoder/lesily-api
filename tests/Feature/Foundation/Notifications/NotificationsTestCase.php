@@ -7,17 +7,44 @@ use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AssertsAuditTrail;
 use Tests\Concerns\SendsNotifications;
+use Tests\Concerns\InducesProjectorFailures;
 use Tests\Feature\Foundation\FoundationTestCase;
 use App\Foundation\Notifications\Entities\Notification;
 use App\Foundation\Notifications\Enums\NotificationType;
+use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 abstract class NotificationsTestCase extends FoundationTestCase
 {
+    use AssertsAuditTrail;
     use FreeTierCompany;
+    use InducesProjectorFailures;
     use SendsNotifications;
 
     protected const string FIRST_READ_AT = '2026-12-01 09:30:00';
+
+    protected const array EMAIL_PREFERENCES_ALL_ON = [
+        ['notification_type' => 'account_security_alert', 'email' => true, 'locked' => true],
+        ['notification_type' => 'general_account_notice', 'email' => true, 'locked' => false],
+        ['notification_type' => 'password_changed', 'email' => true, 'locked' => true],
+        ['notification_type' => 'google_account_linked', 'email' => true, 'locked' => true],
+        ['notification_type' => 'google_account_unlinked', 'email' => true, 'locked' => true],
+        ['notification_type' => 'team_welcome', 'email' => true, 'locked' => false],
+        ['notification_type' => 'ownership_received', 'email' => true, 'locked' => true],
+        ['notification_type' => 'dsar_export_ready', 'email' => true, 'locked' => true],
+        ['notification_type' => 'dsar_export_failed', 'email' => true, 'locked' => true],
+        ['notification_type' => 'dsar_request_withdrawn', 'email' => true, 'locked' => false],
+        ['notification_type' => 'dsar_deadline_missed', 'email' => true, 'locked' => true],
+        ['notification_type' => 'breach_company_notice', 'email' => true, 'locked' => true],
+        ['notification_type' => 'breach_filing_requested', 'email' => true, 'locked' => true],
+        ['notification_type' => 'breach_filed_with_regulator', 'email' => true, 'locked' => true],
+        ['notification_type' => 'breach_deadline_missed', 'email' => true, 'locked' => true],
+    ];
+
+    protected const array WELCOMES_OFF = ['notificationType' => 'team_welcome', 'email' => false];
+
+    protected int $storedEventsBeforeTheChange = 0;
 
     protected function setUp(): void
     {
@@ -131,5 +158,31 @@ abstract class NotificationsTestCase extends FoundationTestCase
         $this->attachMember($otherCompany, $this->member, $this->seededRole('employee'));
 
         return $otherCompany;
+    }
+
+    protected function changeEmailPreferences(?User $actor, mixed $preferences): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        $this->storedEventsBeforeTheChange = LesilyStoredEvent::query()->count();
+
+        return $this->putJson('/api/v1/me/notification-preferences', ['preferences' => $preferences]);
+    }
+
+    /**
+     * @param  list<string>  $switchedOffTypes
+     */
+    protected function assertEmailPreferencesShow(TestResponse $response, array $switchedOffTypes): void
+    {
+        $response->assertOk();
+        $this->assertSame(array_map(
+            fn (array $emailPreference): array => [
+                ...$emailPreference,
+                'email' => ! in_array($emailPreference['notification_type'], $switchedOffTypes, true),
+            ],
+            self::EMAIL_PREFERENCES_ALL_ON,
+        ), $response->json('data'));
     }
 }
