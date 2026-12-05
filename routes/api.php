@@ -194,6 +194,13 @@ Route::post('/v1/me/notifications/{notificationId}/read', [NotificationsControll
 Route::get('/v1/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
     ->middleware('auth:sanctum');
 
+// Change my notification email switches (UC-1-086) — only the types sent change; a critical
+// type is never switched off; recorded on the User aggregate and audited in each company.
+// Bare auth:sanctum, no throttle and no idempotency key: a repeat records nothing (the
+// profile PUT's precedent).
+Route::put('/v1/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
+    ->middleware('auth:sanctum');
+
 // View active sessions (UC-1-010) — the authenticated user's own non-expired
 // Sanctum tokens. Bare auth:sanctum: a `me/` self-service read (no company
 // context), no throttle (a read with no credential check isn't a brute-force

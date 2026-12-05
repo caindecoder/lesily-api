@@ -153,6 +153,15 @@ abstract class NotificationsTestCase extends FoundationTestCase
         return $otherCompany;
     }
 
+    protected function changeEmailPreferences(?User $actor, mixed $preferences): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->putJson('/api/v1/me/notification-preferences', ['preferences' => $preferences]);
+    }
+
     /**
      * @param  list<string>  $switchedOffTypes
      */
