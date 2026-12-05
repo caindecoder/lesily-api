@@ -3,9 +3,11 @@
 namespace App\Foundation\Notifications\UseCases\Interactors;
 
 use App\Models\User;
+use Carbon\CarbonPeriod;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Values\NotificationInbox;
 use App\Foundation\Notifications\UseCases\Commands\ListNotificationsCommand;
 
@@ -19,6 +21,10 @@ class ListNotificationsInteractor
         return new NotificationInbox(
             $this->visibleNotifications($actor, $liveCompanyIds)
                 ->when($listNotificationsCommand->unread === true, fn (Builder $builder): Builder => $builder->whereNull('read_at'))
+                ->when($listNotificationsCommand->notificationType, fn (Builder $builder, NotificationType $notificationType): Builder => $builder->where('data->notification_type', $notificationType))
+                ->when($listNotificationsCommand->within, fn (Builder $builder, CarbonPeriod $carbonPeriod): Builder => $builder
+                    ->where('created_at', '>=', $carbonPeriod->getStartDate())
+                    ->where('created_at', '<', $carbonPeriod->getIncludedEndDate()->toImmutable()->addDay()))
                 ->reorder()
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')

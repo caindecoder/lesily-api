@@ -18,6 +18,7 @@ use Spatie\LaravelData\Support\DataConfig;
 use App\Foundation\UseCases\Casts\ModelCast;
 use Spatie\LaravelData\Support\DataProperty;
 use Spatie\LaravelData\Casts\BuiltinTypeCast;
+use App\Foundation\UseCases\Rules\IsoDateRange;
 use Illuminate\Validation\ValidationRuleParser;
 use App\Foundation\UseCases\Commands\QueryCommand;
 use App\Foundation\UseCases\Attributes\OpaqueString;
@@ -32,6 +33,8 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 {
     protected const int COMMANDS_AT_LEAST = 75;
 
+    protected const int DATE_RANGES_AT_LEAST = 6;
+
     // Sad
     #[Test]
     public function when_the_marked_strings_are_walked_without_their_markers_then_the_string_checks_fire(): void
@@ -44,6 +47,20 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 
         // Then both string checks fire on real marked properties
         $this->assertSame(['a closed set kept as a string', 'a string reference'], $fired);
+    }
+
+    #[Test]
+    public function when_the_date_ranges_are_walked_as_strings_then_the_range_check_fires(): void
+    {
+        // Given every Data class under app/**/UseCases/Commands
+        $commands = $this->commandClasses();
+
+        // When each property its rules mark as a date range is checked as if typed string
+        [$ranges, $fired] = $this->rangeChecksFiredAsStrings($commands);
+
+        // Then the range check fires on every one of the real ranges
+        $this->assertGreaterThanOrEqual(self::DATE_RANGES_AT_LEAST, $ranges);
+        $this->assertSame($ranges, $fired);
     }
 
     // Happy
@@ -168,6 +185,8 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
         foreach (is_array($entry) ? $entry : [$entry] as $item) {
             if ($item instanceof Enum) {
                 $parsed[] = ['Enum', []];
+            } elseif ($item instanceof IsoDateRange) {
+                $parsed[] = ['DateRange', []];
             } elseif (is_string($item) || $item instanceof Stringable) {
                 foreach (explode('|', (string) $item) as $text) {
                     $parsed[] = ValidationRuleParser::parse($text);
@@ -226,6 +245,44 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
 
     /**
      * @param  list<class-string<Data>>  $commands
+     * @return array{int, int} the date-range properties found, and those the range check lists as strings
+     */
+    protected function rangeChecksFiredAsStrings(array $commands): array
+    {
+        $ranges = 0;
+        $fired = 0;
+
+        foreach ($commands as $command) {
+            $rules = $this->rulesOf($command);
+
+            foreach (app(DataConfig::class)->getDataClass($command)->properties as $dataProperty) {
+                $parsed = $this->parsedRules($rules[$dataProperty->inputMappedName ?? $dataProperty->name] ?? []);
+
+                if (! $this->holdsRule('DateRange', $parsed)) {
+                    continue;
+                }
+
+                $ranges++;
+
+                if ($this->isARangeNotCarbonPeriod($parsed, 'string')) {
+                    $fired++;
+                }
+            }
+        }
+
+        return [$ranges, $fired];
+    }
+
+    /**
+     * @param  list<array<mixed>>  $parsed
+     */
+    protected function isARangeNotCarbonPeriod(array $parsed, string $typeName): bool
+    {
+        return $this->holdsRule('DateRange', $parsed) && $typeName !== CarbonPeriod::class;
+    }
+
+    /**
+     * @param  list<class-string<Data>>  $commands
      * @return list<string>
      */
     protected function untypedProperties(array $commands): array
@@ -265,6 +322,7 @@ class CommandPropertiesAreTypedTest extends FoundationTestCase
                 && ! ($typeName === 'bool' && $reflectionType->allowsNull() && $dataProperty->cast instanceof BuiltinTypeCast),
             'a date that is not Carbon' => ($this->holdsADate($parsed) && ! $this->isCarbon($typeName))
                 || $this->holdsANestedDateNotCarbon($dataProperty, $rules),
+            'a date range that is not a CarbonPeriod' => $this->isARangeNotCarbonPeriod($parsed, $typeName),
             'a mapper outside the id shape' => $dataProperty->inputMappedName !== null
                 && ! is_a($dataProperty->className, QueryCommand::class, true)
                 && ! (is_subclass_of($typeName, Model::class) && $dataProperty->inputMappedName === $dataProperty->name.'Id'),
