@@ -59,6 +59,15 @@ abstract class NotificationsTestCase extends FoundationTestCase
         return $this->postJson("/api/v1/me/notifications/{$notificationId}/read");
     }
 
+    protected function markAllNotificationsRead(?User $actor): TestResponse
+    {
+        if ($actor !== null) {
+            Sanctum::actingAs($actor);
+        }
+
+        return $this->postJson('/api/v1/me/notifications/read');
+    }
+
     /**
      * Each notice's stored read time, keyed by its id in the order given; null while unread.
      *
