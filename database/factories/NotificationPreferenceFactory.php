@@ -37,4 +37,14 @@ class NotificationPreferenceFactory extends Factory
             'enabled' => false,
         ]);
     }
+
+    public function mailEnabled(User $recipient, NotificationType $notificationType): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'user_id' => $recipient->getKey(),
+            'notification_type' => $notificationType->value,
+            'channel' => SystemNotification::MAIL_CHANNEL,
+            'enabled' => true,
+        ]);
+    }
 }
