@@ -41,15 +41,19 @@ class MarkNotificationReadTest extends NotificationsTestCase
     #[Test]
     public function when_the_notice_is_another_persons_then_it_is_not_found_and_stays_unread(): void
     {
-        // Given the admin holds an unread Contoso notice
-        $notificationId = $this->aNotificationFor($this->admin, NotificationType::TeamWelcome, $this->company);
+        // Given the admin and the member each hold an unread Contoso notice
+        $adminNotificationId = $this->aNotificationFor($this->admin, NotificationType::TeamWelcome, $this->company);
+        $memberNotificationId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
 
-        // When the member marks it read
-        $response = $this->markNotificationRead($this->member, $notificationId);
+        // When the member marks the admin's read
+        $response = $this->markNotificationRead($this->member, $adminNotificationId);
 
-        // Then it is not found, and the admin's notice stays unread
+        // Then it is not found, and both notices stay unread
         $this->assertResourceNotFound($response);
-        $this->assertSame([$notificationId => null], $this->readTimesOf([$notificationId]));
+        $this->assertSame(
+            [$adminNotificationId => null, $memberNotificationId => null],
+            $this->readTimesOf([$adminNotificationId, $memberNotificationId]),
+        );
     }
 
     #[Test]
@@ -99,6 +103,24 @@ class MarkNotificationReadTest extends NotificationsTestCase
         // Then the other click's time is kept
         $this->assertMarkedRead($response, $notificationId, 0);
         $this->assertSame([$notificationId => self::FIRST_READ_AT], $this->readTimesOf([$notificationId]));
+    }
+
+    #[Test]
+    public function when_others_and_companies_i_left_hold_unread_notices_then_they_are_not_counted(): void
+    {
+        // Given the member holds an unread Contoso notice, beside the admin's unread Contoso notice
+        // and the member's unread Fabrikam notice from before they were removed from Fabrikam
+        $otherCompany = $this->theMemberAlsoInFabrikam();
+        $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $otherCompany);
+        $this->softDeleteMembership($otherCompany, $this->member);
+        $this->aNotificationFor($this->admin, NotificationType::TeamWelcome, $this->company);
+        $notificationId = $this->aNotificationFor($this->member, NotificationType::TeamWelcome, $this->company);
+
+        // When the member marks their Contoso notice read
+        $response = $this->markNotificationRead($this->member, $notificationId);
+
+        // Then nothing is left unread in their inbox
+        $this->assertMarkedRead($response, $notificationId, 0);
     }
 
     // Happy
