@@ -151,6 +151,9 @@
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUser2FADisabled",
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUserGoogleOAuthLinked",
                 "App\\Foundation\\Auth\\Projectors\\UserProjector::onUserGoogleOAuthUnlinked",
+                // SLICE-notifications inc-4 / UC-1-086: the email-switch projector handler —
+                // same equivalent class as the UserProjector handlers (protected still projects).
+                "App\\Foundation\\Notifications\\Projectors\\NotificationPreferenceProjector::onUserNotificationPreferencesChanged",
                 "App\\Foundation\\Auth\\Reactors\\GoogleAccountNotificationReactor::onUserGoogleOAuthLinked",
                 "App\\Foundation\\Auth\\Reactors\\GoogleAccountNotificationReactor::onUserGoogleOAuthUnlinked",
                 "App\\Foundation\\Auth\\Reactors\\EmailVerificationReactor::onUserSignedUpAsOwner",

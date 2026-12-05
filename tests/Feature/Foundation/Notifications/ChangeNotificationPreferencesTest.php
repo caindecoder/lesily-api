@@ -5,6 +5,7 @@ namespace Tests\Feature\Foundation\Notifications;
 use App\Models\User;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\Notifications\Enums\NotificationType;
 use App\Foundation\Notifications\Entities\NotificationPreference;
 use App\Foundation\Auth\Events\UserNotificationPreferencesChanged;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -53,6 +54,69 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         $this->assertNothingChanged([]);
     }
 
+    // Edge
+    #[Test]
+    public function when_i_send_the_switches_i_already_have_then_nothing_is_recorded(): void
+    {
+        // Given the member already has team welcome emails off
+        NotificationPreference::factory()->mailDisabled($this->member, NotificationType::TeamWelcome)->create();
+
+        // When they switch team welcome emails off again
+        $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+
+        // Then team welcomes still show off, and nothing more is recorded
+        $this->assertEmailPreferencesShow($response, ['team_welcome']);
+        $this->assertNothingChanged(['team_welcome' => false]);
+    }
+
+    #[Test]
+    public function when_i_send_a_critical_email_on_then_it_is_accepted_and_nothing_is_recorded(): void
+    {
+        // Given the member is signed in
+
+        // When they send password-change emails on, as they always are
+        $response = $this->changeEmailPreferences($this->member, [['notificationType' => self::CRITICAL_TYPE, 'email' => true]]);
+
+        // Then every type still shows on, and nothing changes
+        $this->assertEmailPreferencesShow($response, []);
+        $this->assertNothingChanged([]);
+    }
+
+    #[Test]
+    public function when_i_switch_an_email_back_on_then_its_row_is_kept_on_and_no_one_elses_changes(): void
+    {
+        // Given the admin has team welcome emails off, and the member switched them off an hour ago
+        NotificationPreference::factory()->mailDisabled($this->admin, NotificationType::TeamWelcome)->create();
+        $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+        $this->travel(1)->hour();
+
+        // When the member switches team welcome emails back on
+        $response = $this->changeEmailPreferences($this->member, [['notificationType' => 'team_welcome', 'email' => true]]);
+
+        // Then every type shows on, the member's row is kept and now on, and the admin's stays off
+        $this->assertEmailPreferencesShow($response, []);
+        $this->assertSame(['team_welcome' => true], $this->storedEmailSwitchesOf($this->member));
+        $this->assertSame('2026-12-01 10:00:00', NotificationPreference::query()->where('user_id', $this->member->getKey())->sole()->updated_at?->toDateTimeString());
+        $this->assertSame(['team_welcome' => false], $this->storedEmailSwitchesOf($this->admin));
+    }
+
+    // Happy
+    #[Test]
+    public function when_i_switch_an_email_off_then_my_choice_is_stored_and_recorded(): void
+    {
+        // Given the member is signed in
+
+        // When they switch team welcome emails off and send general account notices on, as they already are
+        $response = $this->changeEmailPreferences($this->member, [
+            self::WELCOMES_OFF,
+            ['notificationType' => 'general_account_notice', 'email' => true],
+        ]);
+
+        // Then team welcomes show off, and only that change is recorded and stored
+        $this->assertEmailPreferencesShow($response, ['team_welcome']);
+        $this->assertPreferenceChangeRecorded($this->member, ['team_welcome' => false]);
+    }
+
     /**
      * @param  array<string, bool>  $storedSwitches
      */
@@ -84,6 +148,8 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
     {
         return [
             'false' => [false],
+            'zero' => [0],
+            'zero as text' => ['0'],
         ];
     }
 
@@ -104,5 +170,22 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
             'email not true or false' => [[['notificationType' => 'team_welcome', 'email' => 'off']], 'preferences.0.email', 'The preferences.0.email field must be true or false.'],
             'one type twice' => [[self::WELCOMES_OFF, ['notificationType' => 'team_welcome', 'email' => true]], 'preferences.0.notificationType', 'The preferences.0.notificationType field has a duplicate value.'],
         ];
+    }
+
+    /**
+     * @param  array<string, bool>  $emailSwitches
+     */
+    protected function assertPreferenceChangeRecorded(User $recipient, array $emailSwitches): void
+    {
+        $eloquentStoredEvent = LesilyStoredEvent::query()
+            ->where('event_class', UserNotificationPreferencesChanged::class)
+            ->where('aggregate_uuid', $recipient->getKey())
+            ->sole();
+
+        $this->assertSame(
+            ['userId' => $recipient->getKey(), 'changedAt' => now()->toIso8601String(), 'emailSwitches' => $emailSwitches],
+            $eloquentStoredEvent->event_properties,
+        );
+        $this->assertSame($emailSwitches, $this->storedEmailSwitchesOf($recipient));
     }
 }

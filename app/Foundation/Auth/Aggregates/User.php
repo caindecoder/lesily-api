@@ -21,10 +21,12 @@ use App\Foundation\Auth\Events\User2FARecoveryCodesRegenerated;
 use App\Foundation\Auth\UseCases\Commands\RegisterOwnerCommand;
 use App\Foundation\Auth\Exceptions\GoogleAlreadyLinkedException;
 use App\Foundation\Auth\Events\UserMembershipEmergencyContactSet;
+use App\Foundation\Auth\Events\UserNotificationPreferencesChanged;
 use App\Foundation\Auth\Exceptions\UserAlreadyRegisteredException;
 use App\Foundation\Auth\UseCases\Commands\UpdateUserProfileCommand;
 use App\Foundation\Auth\UseCases\Commands\CreateUserFromInvitationCommand;
 use App\Companies\Memberships\UseCases\Commands\SetEmergencyContactCommand;
+use App\Foundation\Notifications\UseCases\Commands\ChangeNotificationPreferencesCommand;
 
 /**
  * The sole identity stream for a users row (slice C1). Owner signup is the genesis;
@@ -223,6 +225,29 @@ class User extends AggregateRoot
             locale: $updateUserProfileCommand->locale->value,
             changedFields: $changedFields,
             updatedAt: CarbonImmutable::now(),
+        ));
+    }
+
+    /**
+     * Guardless with no apply, as updateProfile: the switches are not aggregate state. The
+     * interactor compares against the stored rows and passes the types that changed.
+     *
+     * @param  list<string>  $changedTypes
+     */
+    public function changeNotificationPreferences(ChangeNotificationPreferencesCommand $changeNotificationPreferencesCommand, array $changedTypes): static
+    {
+        $emailSwitches = [];
+
+        foreach ($changeNotificationPreferencesCommand->preferences as $emailPreference) {
+            if (in_array($emailPreference->notificationType->value, $changedTypes, true)) {
+                $emailSwitches[$emailPreference->notificationType->value] = $emailPreference->email;
+            }
+        }
+
+        return $this->recordThat(new UserNotificationPreferencesChanged(
+            userId: $this->uuid(),
+            emailSwitches: $emailSwitches,
+            changedAt: CarbonImmutable::now(),
         ));
     }
 
