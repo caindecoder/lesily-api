@@ -31,7 +31,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then they are asked to sign in, and nothing changes
         $this->assertUnauthenticated($response);
-        $this->assertNothingChanged([]);
+        $this->assertNothingChanged($response, []);
     }
 
     #[Test, DataProvider('provideCriticalOffSpellings')]
@@ -44,7 +44,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then the switch is refused as critical, and nothing changes
         $this->assertValidationRejected($response, 'preferences.0', 'Critical notifications cannot be disabled.');
-        $this->assertNothingChanged([]);
+        $this->assertNothingChanged($response, []);
     }
 
     #[Test, DataProvider('provideMalformedPreferences')]
@@ -57,7 +57,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then the preferences are refused with that rule's message, and nothing changes
         $this->assertValidationRejected($response, $invalidField, $expectedMessage);
-        $this->assertNothingChanged([]);
+        $this->assertNothingChanged($response, []);
     }
 
     #[Test]
@@ -99,7 +99,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then team welcomes still show off, and nothing more is recorded
         $this->assertEmailPreferencesShow($response, ['team_welcome']);
-        $this->assertNothingChanged(['team_welcome' => false]);
+        $this->assertNothingChanged($response, ['team_welcome' => false]);
     }
 
     #[Test]
@@ -112,7 +112,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
 
         // Then every type still shows on, and nothing changes
         $this->assertEmailPreferencesShow($response, []);
-        $this->assertNothingChanged([]);
+        $this->assertNothingChanged($response, []);
     }
 
     #[Test]
@@ -129,25 +129,40 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         // Then every type shows on, the member's row is kept and now on, and the admin's stays off
         $this->assertEmailPreferencesShow($response, []);
         $this->assertSame(['team_welcome' => true], $this->storedEmailSwitchesOf($this->member));
-        $this->assertSame('2026-12-01 10:00:00', NotificationPreference::query()->where('user_id', $this->member->getKey())->sole()->updated_at?->toDateTimeString());
+        $this->assertSame(['2026-12-01 09:00:00', '2026-12-01 10:00:00'], $this->writeTimesOfTheOneRowOf($this->member));
         $this->assertSame(['team_welcome' => false], $this->storedEmailSwitchesOf($this->admin));
+    }
+
+    #[Test]
+    public function when_i_switch_one_email_then_the_switches_i_left_out_are_kept(): void
+    {
+        // Given the member already has general account notices off
+        NotificationPreference::factory()->mailDisabled($this->member, NotificationType::GeneralAccountNotice)->create();
+
+        // When they switch team welcome emails off, sending nothing about general account notices
+        $response = $this->changeEmailPreferences($this->member, [self::WELCOMES_OFF]);
+
+        // Then both show off and stay stored off
+        $this->assertEmailPreferencesShow($response, ['general_account_notice', 'team_welcome']);
+        $this->assertSame(['general_account_notice' => false, 'team_welcome' => false], $this->storedEmailSwitchesOf($this->member));
     }
 
     // Happy
     #[Test]
-    public function when_i_switch_an_email_off_then_my_choice_is_stored_and_recorded(): void
+    public function when_i_switch_emails_off_then_my_choices_are_stored_and_recorded(): void
     {
         // Given the member is signed in
 
-        // When they switch team welcome emails off and send general account notices on, as they already are
+        // When they switch withdrawn data requests' and team welcome emails off, and send general account notices on, as they already are
         $response = $this->changeEmailPreferences($this->member, [
+            ['notificationType' => 'dsar_request_withdrawn', 'email' => false],
             self::WELCOMES_OFF,
             ['notificationType' => 'general_account_notice', 'email' => true],
         ]);
 
-        // Then team welcomes show off, and only that change is recorded and stored
-        $this->assertEmailPreferencesShow($response, ['team_welcome']);
-        $this->assertPreferenceChangeRecorded($this->member, ['team_welcome' => false]);
+        // Then both show off, and only those two changes are recorded and stored
+        $this->assertEmailPreferencesShow($response, ['dsar_request_withdrawn', 'team_welcome']);
+        $this->assertPreferenceChangeRecorded($this->member, ['dsar_request_withdrawn' => false, 'team_welcome' => false]);
     }
 
     #[Test]
@@ -167,10 +182,12 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
     /**
      * @param  array<string, bool>  $storedSwitches
      */
-    protected function assertNothingChanged(array $storedSwitches): void
+    protected function assertNothingChanged(TestResponse $response, array $storedSwitches): void
     {
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserNotificationPreferencesChanged::class)->count());
-        $this->assertSame(0, AuditEntry::query()->where('action', AuditAction::NotificationPreferencesChanged)->count());
+        $requestId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($requestId);
+        $this->assertSame($this->storedEventsBeforeTheChange, LesilyStoredEvent::query()->count());
+        $this->assertSame(0, AuditEntry::query()->where('request_id', $requestId)->count());
         $this->assertSame($storedSwitches, $this->storedEmailSwitchesOf($this->member));
     }
 
@@ -215,6 +232,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
             'a type missing' => [[['email' => false]], 'preferences.0.notificationType', 'The preferences.0.notificationType field is required.'],
             'a type that is not text' => [[['notificationType' => ['team_welcome'], 'email' => false]], 'preferences.0.notificationType', 'The selected preferences.0.notificationType is invalid.'],
             'an unknown type' => [[['notificationType' => 'weekly_digest', 'email' => false]], 'preferences.0.notificationType', 'The selected preferences.0.notificationType is invalid.'],
+            'email missing on a critical type' => [[['notificationType' => self::CRITICAL_TYPE]], 'preferences.0.email', 'The preferences.0.email field is required.'],
             'email missing' => [[['notificationType' => 'team_welcome']], 'preferences.0.email', 'The preferences.0.email field is required.'],
             'email not true or false' => [[['notificationType' => 'team_welcome', 'email' => 'off']], 'preferences.0.email', 'The preferences.0.email field must be true or false.'],
             'one type twice' => [[self::WELCOMES_OFF, ['notificationType' => 'team_welcome', 'email' => true]], 'preferences.0.notificationType', 'The preferences.0.notificationType field has a duplicate value.'],
@@ -224,7 +242,17 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
     protected function assertChangeRolledBack(TestResponse $response): void
     {
         $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertNothingChanged([]);
+        $this->assertNothingChanged($response, []);
+    }
+
+    /**
+     * @return array{?string, ?string}
+     */
+    protected function writeTimesOfTheOneRowOf(User $recipient): array
+    {
+        $notificationPreference = NotificationPreference::query()->where('user_id', $recipient->getKey())->sole();
+
+        return [$notificationPreference->created_at?->toDateTimeString(), $notificationPreference->updated_at?->toDateTimeString()];
     }
 
     /**
@@ -232,14 +260,20 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
      */
     protected function assertPreferenceChangeRecorded(User $recipient, array $emailSwitches): void
     {
+        $this->assertSame($this->storedEventsBeforeTheChange + 1, LesilyStoredEvent::query()->count());
         $eloquentStoredEvent = LesilyStoredEvent::query()
             ->where('event_class', UserNotificationPreferencesChanged::class)
             ->where('aggregate_uuid', $recipient->getKey())
             ->sole();
 
+        /** @var array{changedAt: string, emailSwitches: array<string, bool>, userId: string} $eventProperties */
+        $eventProperties = $eloquentStoredEvent->event_properties;
+        ksort($eventProperties);
+        ksort($eventProperties['emailSwitches']);
+
         $this->assertSame(
-            ['userId' => $recipient->getKey(), 'changedAt' => now()->toIso8601String(), 'emailSwitches' => $emailSwitches],
-            $eloquentStoredEvent->event_properties,
+            ['changedAt' => now()->toIso8601String(), 'emailSwitches' => $emailSwitches, 'userId' => $recipient->getKey()],
+            $eventProperties,
         );
         $this->assertSame($emailSwitches, $this->storedEmailSwitchesOf($recipient));
     }
@@ -253,7 +287,7 @@ class ChangeNotificationPreferencesTest extends NotificationsTestCase
         $this->assertIsString($requestId);
         $eloquentStoredEvent = LesilyStoredEvent::query()->where('event_class', UserNotificationPreferencesChanged::class)->sole();
         $auditEntries = AuditEntry::query()->where('action', AuditAction::NotificationPreferencesChanged)->get()->keyBy('company_id');
-        $this->assertCount(2, $auditEntries);
+        $this->assertSame(2, AuditEntry::query()->where('request_id', $requestId)->count());
 
         foreach ([$this->company, $otherCompany] as $company) {
             $auditEntry = $auditEntries->get($company->getKey());

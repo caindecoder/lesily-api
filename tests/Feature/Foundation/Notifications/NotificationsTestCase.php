@@ -13,6 +13,7 @@ use Tests\Concerns\InducesProjectorFailures;
 use Tests\Feature\Foundation\FoundationTestCase;
 use App\Foundation\Notifications\Entities\Notification;
 use App\Foundation\Notifications\Enums\NotificationType;
+use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 abstract class NotificationsTestCase extends FoundationTestCase
 {
@@ -42,6 +43,8 @@ abstract class NotificationsTestCase extends FoundationTestCase
     ];
 
     protected const array WELCOMES_OFF = ['notificationType' => 'team_welcome', 'email' => false];
+
+    protected int $storedEventsBeforeTheChange = 0;
 
     protected function setUp(): void
     {
@@ -162,6 +165,8 @@ abstract class NotificationsTestCase extends FoundationTestCase
         if ($actor !== null) {
             Sanctum::actingAs($actor);
         }
+
+        $this->storedEventsBeforeTheChange = LesilyStoredEvent::query()->count();
 
         return $this->putJson('/api/v1/me/notification-preferences', ['preferences' => $preferences]);
     }
