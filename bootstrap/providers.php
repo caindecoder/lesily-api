@@ -2,6 +2,7 @@
 
 use App\Providers\AppServiceProvider;
 use App\Providers\TelescopeServiceProvider;
+use App\Providers\Filament\AdminPanelProvider;
 use App\Compliance\Dsar\ComplianceDsarServiceProvider;
 use App\Billing\Invoices\BillingInvoicesServiceProvider;
 use App\Compliance\Breach\ComplianceBreachServiceProvider;
@@ -19,5 +20,6 @@ return [
     ComplianceDsarServiceProvider::class,
     CompliancePrivacyServiceProvider::class,
     FoundationAccessLogServiceProvider::class,
+    AdminPanelProvider::class,
     TelescopeServiceProvider::class,
 ];

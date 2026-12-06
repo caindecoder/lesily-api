@@ -26,6 +26,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Staff panel domain (SLICE-platform-admin, §2.29)
+    |--------------------------------------------------------------------------
+    |
+    | The one host the staff panel answers on, at its root. Never the API's
+    | own host. admin.lesily.com in production (MA-145).
+    |
+    */
+
+    'panel_domain' => (string) env('PLATFORM_PANEL_DOMAIN', 'admin.lesily.test'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Regulator address (UC-1-131)
     |--------------------------------------------------------------------------
     |
