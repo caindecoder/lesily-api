@@ -123,7 +123,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->level(AccessLogWriteFailedException::class, LogLevel::CRITICAL);
 
-        // Refusals answer the client; only failures belong in the error log (conv-plan §2.28).
+        // Refusals answer the client; only failures belong in the error log.
         $exceptions->dontReport([
             InvalidCredentialsException::class,
             TwoFactorVerificationFailedException::class,
