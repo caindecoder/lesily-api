@@ -118,7 +118,13 @@ class KeepRefusalsOutOfTheErrorLogTest extends FoundationTestCase
         $reported = [];
 
         foreach (Finder::create()->files()->in(app_path())->path('#(^|/)Exceptions/#')->name('*.php') as $splFileInfo) {
-            $reflectionClass = new ReflectionClass('App\\'.strtr(substr($splFileInfo->getRelativePathname(), 0, -4), '/', '\\'));
+            $class = 'App\\'.strtr(substr($splFileInfo->getRelativePathname(), 0, -4), '/', '\\');
+
+            if (! class_exists($class)) {
+                continue;
+            }
+
+            $reflectionClass = new ReflectionClass($class);
 
             if ($reflectionClass->isAbstract() || ! $reflectionClass->implementsInterface(Throwable::class)) {
                 continue;
