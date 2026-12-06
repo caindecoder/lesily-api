@@ -18,7 +18,7 @@ class PlatformAdminAllowlist
         $platformAdminIds = config('platform.admin_user_ids', []);
 
         return collect($platformAdminIds)
-            ->map(fn (string $id): string => trim($id))
+            ->map(fn (string $id): string => strtolower(trim($id)))
             ->reject(fn (string $id): bool => $id === '')
             ->all();
     }

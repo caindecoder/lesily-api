@@ -169,6 +169,7 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
             'padded entry' => [fn (string $id): array => [" {$id} "]],
             'trailing comma yields a blank segment' => [fn (string $id): array => [$id, '']],
             'mid-list padding among other entries' => [fn (string $id): array => ['other-uuid', " {$id} ", '']],
+            'entry in capitals' => [fn (string $id): array => [strtoupper($id)]],
         ];
     }
 
