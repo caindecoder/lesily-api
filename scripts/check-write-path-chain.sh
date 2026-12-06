@@ -3,8 +3,9 @@
 # layer-skip bans, call-form only - leading comment lines (`*`, `/*`, `//`, `#`)
 # are excluded, so a docblock that merely names DB::transaction never fires.
 # Four checks:
-#  C1 controllers never ::retrieve( / DB::x( / ->persist( - they translate
-#     and present only (the chain starts at the command).
+#  C1 controllers, and staff panel pages under IO/Filament (sec 2.29), never
+#     ::retrieve( / DB::x( / ->persist( - they translate and present only
+#     (the chain starts at the command).
 #  C2 DB::transaction( lives in UseCases/Interactors/ only - interactors own
 #     the transaction.
 #  C3 reactors never write (ban 4 made mechanical - "side effects only",

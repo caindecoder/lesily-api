@@ -432,7 +432,7 @@ Route::get('/v1/invoices/{invoiceId}/receipt', [InvoicesController::class, 'rece
 
 // A platform admin's cross-tenant invoice review (UC-1-122, slice-plans-billing
 // T7) — the FIRST real /api/v1/admin/* route: auth:sanctum + platform.admin
-// (B2 INTERIM allowlist; 404 no-info-leak, never 403), deliberately NO
+// (the staff list; 404 no-info-leak, never 403), deliberately NO
 // auth.company (cross-tenant by design). Thin interactor — the audit write is
 // persistence (s129 R8/E07): ONE audit_trail row on 200, none on 404.
 // No throttle (tiered — OQ-1-098).

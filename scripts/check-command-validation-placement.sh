@@ -1,6 +1,7 @@
 #!/bin/sh
 # Amendment AQ (/tdd-red s187; coding-conventions-plan sec 2.15.B.2; OQ-1-172 design P1):
-# validation lives at the HTTP boundary only. Four checks over app/:
+# validation lives at a request boundary only - IO/Http, or a staff panel page
+# under IO/Filament (sec 2.29, PA9). Four checks over app/:
 #  0. a short class name declared twice on a Data chain is a loud skip (the
 #     parent walk keys classes by short name)
 #  1. every request DTO referenced from app/**/IO/Http/Controllers/*Controller.php
@@ -9,7 +10,7 @@
 #     (the population is read from the code, never from a name suffix)
 #  2. no <DataClass>::from( inside a controller (a controller never bypasses
 #     rules(); an enum's ::from( is outside the population and never fires)
-#  3. no ::validateAndCreate( on ANY receiver outside IO/Http - internal callers
+#  3. no ::validateAndCreate( on ANY receiver outside IO/Http or IO/Filament - internal callers
 #     build via ::from(), internal-only commands carry no rules() - except the
 #     one sanctioned line shape: static:: / self:: fed straight by $request->,
 #     in a file under UseCases/Commands/ (a Request-fed named constructor counts
