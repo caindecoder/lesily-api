@@ -32,6 +32,48 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertSentToSignIn($response);
     }
 
+    #[Test]
+    public function when_a_signed_in_person_not_on_the_staff_list_opens_the_console_then_nothing_is_found(): void
+    {
+        // Given Contoso's owner is signed in, and the staff list names a staff member, not them
+        $this->aPlatformAdmin();
+
+        // When the owner opens the staff console
+        $response = $this->openTheConsoleAs($this->owner);
+
+        // Then the response is not found, a page that reveals no console
+        $this->assertConsoleNotRevealed($response);
+    }
+
+    #[Test]
+    public function when_the_staff_list_is_empty_then_nobody_is_let_in(): void
+    {
+        // Given a person who would be staff, signed in, and the staff list emptied
+        $platformAdmin = $this->aPlatformAdmin();
+        $this->allowlist([]);
+
+        // When they open the staff console
+        $response = $this->openTheConsoleAs($platformAdmin);
+
+        // Then the response is not found, a page that reveals no console
+        $this->assertConsoleNotRevealed($response);
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_open_the_console_then_they_see_the_dashboard(): void
+    {
+        // Given a staff member signed in, listed after another staff member
+        $platformAdmin = $this->aPlatformAdmin();
+        $this->allowlist([User::factory()->create()->getKey(), $platformAdmin->getKey()]);
+
+        // When they open the staff console
+        $response = $this->openTheConsoleAs($platformAdmin);
+
+        // Then they see the dashboard
+        $this->assertDashboardShown($response);
+    }
+
     protected function openTheConsoleAs(?User $user): TestResponse
     {
         if ($user !== null) {
@@ -50,5 +92,17 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $response->assertRedirect($this->consoleUrl('/login'));
         $this->assertGuest();
+    }
+
+    protected function assertConsoleNotRevealed(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    protected function assertDashboardShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSee('Dashboard');
     }
 }

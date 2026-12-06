@@ -22,4 +22,9 @@ class PlatformAdminAllowlist
             ->reject(fn (string $id): bool => $id === '')
             ->all();
     }
+
+    public function includes(string $userId): bool
+    {
+        return in_array($userId, $this->userIds(), true);
+    }
 }

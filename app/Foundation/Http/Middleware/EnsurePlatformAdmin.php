@@ -41,6 +41,6 @@ class EnsurePlatformAdmin
      */
     protected function isAllowlisted(Request $request): bool
     {
-        return in_array($request->user()?->getKey() ?? '', $this->platformAdminAllowlist->userIds(), true);
+        return $this->platformAdminAllowlist->includes($request->user()?->getKey() ?? '');
     }
 }
