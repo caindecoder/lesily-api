@@ -92,6 +92,23 @@ printf '%s\n' '    // $aggregate->persist();' | persists_unwrapped \
 printf '%s\n' '    // DB::transaction(fn () => 1);' '$aggregate->persist();' | persists_unwrapped \
   || abort "C4 counts a transaction on a comment line"
 
+# C1's population: a controller, or a staff panel page (sec 2.29) - both
+# translate and present only.
+is_controller_path() {
+  case "$1" in
+    */IO/Http/Controllers/*|*/IO/Filament/*) return 0 ;;
+  esac
+  return 1
+}
+is_controller_path 'app/Companies/IO/Http/Controllers/CompaniesController.php' \
+  || abort "C1 does not see a controller"
+is_controller_path 'app/Foundation/IO/Filament/Resources/Companies/Pages/ListCompanies.php' \
+  || abort "C1 does not see a panel page"
+is_controller_path 'app/Companies/IO/Http/Resources/CompanyResource.php' \
+  && abort "C1 counts an HTTP resource as a controller"
+is_controller_path 'app/Foundation/IO/FilamentX/ListCompanies.php' \
+  && abort "C1 counts a sibling of IO/Filament as a panel page"
+
 report() {
   hits=$(grep -nE "$3" "$1" | grep -vE "$comment")
   [ -n "$hits" ] || return 0
@@ -106,12 +123,10 @@ inspect() {
   case "$f" in *.php) ;; *) return 0 ;; esac
   case "$f" in app/*|./app/*|*/app/*) ;; *) return 0 ;; esac
   scanned=$((scanned + 1))
-  case "$f" in
-    */IO/Http/Controllers/*)
-      controllers=$((controllers + 1))
-      report "$f" "controller layer-skip (controllers translate and present only)" "$layer_skip"
-      ;;
-  esac
+  if is_controller_path "$f"; then
+    controllers=$((controllers + 1))
+    report "$f" "controller layer-skip (controllers translate and present only)" "$layer_skip"
+  fi
   case "$f" in
     */UseCases/Interactors/*)
       interactors=$((interactors + 1))

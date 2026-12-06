@@ -39,6 +39,7 @@
 # the three filters apply to `grep -rn` output (file:line:content)
 comment_lines='^[^:]+:[0-9]+:[[:space:]]*(\*|/\*|//|#)'
 http_boundary_path='^[^:]*/IO/Http/'
+panel_boundary_path='^[^:]*/IO/Filament/'
 controller_path='^[^:]*/IO/Http/Controllers/'
 controller_file='/IO/Http/Controllers/.*Controller\.php$'
 command_name='\b[A-Z][A-Za-z0-9_]*Command\b'
@@ -130,6 +131,12 @@ self_test 'comment filter (# form)' "$comment_lines" \
 self_test 'HTTP-boundary path' "$http_boundary_path" \
   'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $command = UpdateCompanyCommand::fromRequest($request);' \
   "app/Companies/UseCases/Interactors/X.php:9:        \$path = 'app/Companies/IO/Http/Controllers';"
+self_test 'panel-boundary path' "$panel_boundary_path" \
+  'app/Foundation/IO/Filament/Pages/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);' \
+  'app/Foundation/Filament/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);'
+self_test 'panel-boundary path (a sibling folder name)' "$panel_boundary_path" \
+  'app/Foundation/IO/Filament/Resources/Companies/Pages/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);' \
+  'app/Foundation/IO/FilamentX/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);'
 self_test 'controller path' "$controller_path" \
   'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $filters = InvoiceFilters::from($query);' \
   'app/Companies/IO/Http/Resources/CompanyResource.php:27:        $filters = InvoiceFilters::from($query);'
@@ -302,7 +309,7 @@ check_no_from_in_controllers() {
 }
 
 check_no_validate_outside_http_boundary() {
-  sites=$(grep -rnE --include='*.php' -e "$validate_call" app | grep -vE -e "$http_boundary_path" | grep -vE -e "$comment_lines" | grep -vE -e "$sanctioned_site")
+  sites=$(grep -rnE --include='*.php' -e "$validate_call" app | grep -vE -e "$http_boundary_path" | grep -vE -e "$panel_boundary_path" | grep -vE -e "$comment_lines" | grep -vE -e "$sanctioned_site")
   [ -z "$sites" ] || violation_per_site "$sites" "validateAndCreate outside the HTTP boundary"
 }
 
