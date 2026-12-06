@@ -11,21 +11,20 @@ class TestRunsWriteNoLogFileTest extends FoundationTestCase
     #[Test]
     public function when_a_failure_is_reported_during_a_test_run_then_no_log_file_grows(): void
     {
-        // Given the log file's size before the report
-        $logFileSize = $this->logFileSize();
+        // Given the size of the log files before the report
+        $logFilesSize = $this->logFilesSize();
 
         // When a failure is reported
         report(new RuntimeException('Induced failure.'));
 
-        // Then the log file has not grown
-        $this->assertSame($logFileSize, $this->logFileSize());
+        // Then no log file has grown
+        $this->assertSame($logFilesSize, $this->logFilesSize());
     }
 
-    protected function logFileSize(): int
+    protected function logFilesSize(): int
     {
-        $logFile = storage_path('logs/laravel.log');
-        clearstatcache(true, $logFile);
+        clearstatcache();
 
-        return is_file($logFile) ? (int) filesize($logFile) : 0;
+        return array_sum(array_map(filesize(...), glob(storage_path('logs/*.log')) ?: []));
     }
 }
