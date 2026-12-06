@@ -26,11 +26,12 @@ return [
     |--------------------------------------------------------------------------
     |
     | The one host the staff panel answers on, at its root. Never the API's
-    | own host. admin.lesily.com in production (MA-145).
+    | own host. admin.lesily.com in production (MA-145). A blank value reads
+    | as unset: Filament registers a panel with no domain on every host.
     |
     */
 
-    'panel_domain' => (string) env('PLATFORM_PANEL_DOMAIN', 'admin.lesily.test'),
+    'panel_domain' => strtolower((string) (env('PLATFORM_PANEL_DOMAIN') ?: 'admin.lesily.test')),
 
     /*
     |--------------------------------------------------------------------------

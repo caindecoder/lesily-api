@@ -41,6 +41,19 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertSignInRefused($testable);
     }
 
+    #[Test]
+    public function when_a_person_not_on_the_staff_list_signs_in_with_their_password_then_they_are_refused_and_stay_signed_out(): void
+    {
+        // Given the person's password is right, but the staff list names someone else
+        $this->aPlatformAdmin();
+
+        // When they sign in to the console with their password
+        $testable = $this->signInToTheConsoleWith(self::STAFF_PASSWORD);
+
+        // Then the sign-in page refuses them, and they are not signed in
+        $this->assertSignInRefused($testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_sign_in_with_their_password_then_they_are_taken_to_the_dashboard(): void

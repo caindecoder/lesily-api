@@ -132,6 +132,19 @@ class ApiErrorResponseTest extends FoundationTestCase
         $response->assertDontSee('sensitive internal detail', false);
     }
 
+    #[Test]
+    public function when_an_api_route_is_called_signed_out_on_the_staff_console_domain_then_it_answers_the_api_refusal(): void
+    {
+        // Given the API's routes also answer on the staff console's domain
+        config(['app.debug' => false]);
+
+        // When a signed-out client calls a signed-in API route there
+        $response = $this->getJson('http://'.config('platform.panel_domain').'/api/v1/me');
+
+        // Then the answer is the API's own refusal, not a console page
+        $this->assertUnauthenticated($response);
+    }
+
     // Edge
     #[Test]
     public function when_the_generic_http_error_code_is_used_without_an_explicit_status_then_it_defaults_to_server_error(): void

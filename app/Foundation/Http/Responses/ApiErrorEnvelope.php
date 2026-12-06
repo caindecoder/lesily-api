@@ -29,6 +29,6 @@ class ApiErrorEnvelope
 
     protected function isPanelRequest(Request $request): bool
     {
-        return $request->getHost() === config('platform.panel_domain');
+        return $request->getHost() === config('platform.panel_domain') && ! $request->is('api/*');
     }
 }
