@@ -123,7 +123,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->level(AccessLogWriteFailedException::class, LogLevel::CRITICAL);
 
-        // Refusals the access log records; reporting them as errors only duplicated the row.
+        // Refusals answer the client; only failures belong in the error log (conv-plan §2.28).
         $exceptions->dontReport([
             InvalidCredentialsException::class,
             TwoFactorVerificationFailedException::class,
@@ -141,6 +141,45 @@ return Application::configure(basePath: dirname(__DIR__))
             GoogleEmailMismatchException::class,
             GoogleAccountNotRegisteredException::class,
             EmailNotVerifiedException::class,
+            AlreadyMemberException::class,
+            BreachAmendmentRefusedException::class,
+            BreachFalseAlarmRefusedException::class,
+            BreachFilingNotOpenException::class,
+            BreachIncidentNotRecordedException::class,
+            BreachResolutionRefusedException::class,
+            DsarDownloadExpiredException::class,
+            DsarExportNotReadyException::class,
+            DsarRequestInProgressException::class,
+            DsarRequestNotInProgressException::class,
+            GoogleAccountInUseException::class,
+            GoogleAlreadyLinkedException::class,
+            GoogleNotLinkedException::class,
+            GoogleSignInUnlinkedException::class,
+            IdempotencyKeyConflictException::class,
+            IdempotencyKeyProcessingException::class,
+            IdempotencyKeyRequiredException::class,
+            InvalidInvitationException::class,
+            InvalidResetLinkException::class,
+            InvalidTwoFactorCodeException::class,
+            InvitationNotPendingException::class,
+            LateBreachCompanyRefusedException::class,
+            NothingToAmendException::class,
+            OwnerRemovalBlockedException::class,
+            OwnerTransferRequiredException::class,
+            OwnershipTransferCaseAlreadyClosedException::class,
+            OwnershipTransferCaseNotOpenException::class,
+            OwnershipTransferCaseNotVerifiedException::class,
+            ReceiptNotAvailableException::class,
+            RegistrationConflictException::class,
+            SelfRemovalBlockedException::class,
+            SelfRoleChangeBlockedException::class,
+            SelfTransferBlockedException::class,
+            StaleOwnershipException::class,
+            TargetNotMemberException::class,
+            TwoFactorAlreadyEnabledException::class,
+            TwoFactorNotEnabledException::class,
+            TwoFactorSetupNotStartedException::class,
+            UnsupportedCountryException::class,
         ]);
 
         $exceptions->render(fn (ValidationException $e) => EnvelopeBuilder::build(
