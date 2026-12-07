@@ -59,12 +59,65 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertConsoleNotRevealed($response);
     }
 
+    #[Test]
+    public function when_staff_without_two_step_open_the_console_then_they_are_sent_to_set_it_up(): void
+    {
+        // Given a staff member signed in who has not set up two-step sign-in
+        $platformAdmin = $this->aPlatformAdmin();
+
+        // When they open the staff console
+        $response = $this->openTheConsoleAs($platformAdmin);
+
+        // Then they are sent to the two-step set-up page, still signed in
+        $this->assertSentToSetUp($response, $platformAdmin);
+    }
+
+    #[Test]
+    public function when_a_console_action_is_sent_to_the_api_host_then_nothing_is_found(): void
+    {
+        // Given the API's own host, not the console's
+
+        // When a console action is sent to the API host's console action address
+        $response = $this->sendAConsoleActionToTheApiHost();
+
+        // Then the response is not found, and the API host starts no console session
+        $this->assertNoConsoleOnTheApiHost($response);
+    }
+
+    #[Test]
+    public function when_a_person_taken_off_the_staff_list_acts_on_an_open_console_page_then_nothing_is_found(): void
+    {
+        // Given a staff member with the dashboard open, then taken off the staff list
+        $snapshot = $this->componentSnapshotFrom($this->openTheConsoleAs($this->aPlatformAdminWithTwoStep()));
+        $this->allowlist([]);
+
+        // When they act on the open page
+        $response = $this->submitToTheConsole($snapshot, [], '$refresh');
+
+        // Then the response is not found, and the action does not run
+        $this->assertActionRefused($response);
+    }
+
+    // Edge
+    #[Test]
+    public function when_staff_without_two_step_open_the_set_up_page_then_it_is_shown(): void
+    {
+        // Given a staff member signed in who has not set up two-step sign-in
+        $platformAdmin = $this->aPlatformAdmin();
+
+        // When they open the two-step set-up page
+        $response = $this->openTheSetUpPageAs($platformAdmin);
+
+        // Then the set-up page is shown
+        $this->assertSetUpShown($response);
+    }
+
     // Happy
     #[Test]
     public function when_staff_open_the_console_then_they_see_the_dashboard(): void
     {
-        // Given a staff member signed in, listed after another staff member
-        $platformAdmin = $this->aPlatformAdmin();
+        // Given a staff member signed in with two-step sign-in set up, listed after another staff member
+        $platformAdmin = $this->aPlatformAdminWithTwoStep();
         $this->allowlist([User::factory()->create()->getKey(), $platformAdmin->getKey()]);
 
         // When they open the staff console
@@ -72,20 +125,6 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then they see the dashboard
         $this->assertDashboardShown($response);
-    }
-
-    protected function openTheConsoleAs(?User $user): TestResponse
-    {
-        if ($user !== null) {
-            $this->actingAs($user);
-        }
-
-        return $this->get($this->consoleUrl('/'));
-    }
-
-    protected function consoleUrl(string $path): string
-    {
-        return 'http://'.config('platform.panel_domain').$path;
     }
 
     protected function assertSentToSignIn(TestResponse $response): void
@@ -98,6 +137,46 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $response->assertNotFound();
         $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    protected function assertSentToSetUp(TestResponse $response, User $platformAdmin): void
+    {
+        $response->assertRedirect($this->consoleUrl('/multi-factor-authentication/set-up'));
+        $this->assertAuthenticatedAs($platformAdmin);
+    }
+
+    protected function sendAConsoleActionToTheApiHost(): TestResponse
+    {
+        return $this->postJson(
+            config('app.url').app('livewire')->getUpdateUri(),
+            ['components' => []],
+            ['X-Livewire' => 'true'],
+        );
+    }
+
+    protected function assertNoConsoleOnTheApiHost(TestResponse $response): void
+    {
+        $this->assertResourceNotFound($response);
+        $response->assertCookieMissing('XSRF-TOKEN');
+    }
+
+    protected function assertActionRefused(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $response->assertJsonMissingPath('components');
+    }
+
+    protected function openTheSetUpPageAs(User $platformAdmin): TestResponse
+    {
+        $this->actingAs($platformAdmin);
+
+        return $this->get($this->consoleUrl('/multi-factor-authentication/set-up'));
+    }
+
+    protected function assertSetUpShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSee('Set up two-factor authentication');
     }
 
     protected function assertDashboardShown(TestResponse $response): void

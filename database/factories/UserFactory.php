@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\User;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -38,6 +39,8 @@ class UserFactory extends Factory
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
+            'app_authentication_secret' => null,
+            'app_authentication_recovery_codes' => null,
         ];
     }
 
@@ -114,6 +117,22 @@ class UserFactory extends Factory
             'two_factor_secret' => Str::random(32),
             'two_factor_recovery_codes' => array_map(Hash::make(...), $codes),
             'two_factor_confirmed_at' => now(),
+        ]);
+    }
+
+    /**
+     * The staff console's two-step sign-in, set up: a real secret the current code can be
+     * computed from, and the given recovery codes hashed (null generates eight).
+     *
+     * @param  list<string>|null  $recoveryCodes
+     */
+    public function withAppAuthentication(?array $recoveryCodes = null): static
+    {
+        $codes = $recoveryCodes ?? array_map(static fn (): string => Str::random(10), range(1, 8));
+
+        return $this->state(fn (array $attributes): array => [
+            'app_authentication_secret' => app(Google2FA::class)->generateSecretKey(16),
+            'app_authentication_recovery_codes' => array_map(Hash::make(...), $codes),
         ]);
     }
 

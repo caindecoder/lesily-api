@@ -19,10 +19,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use App\Foundation\Auth\Notifications\PasswordResetLinkNotification;
 use App\Foundation\RolesPermissions\Services\PlatformAdminAllowlist;
 use App\Foundation\Auth\Notifications\EmailVerificationLinkNotification;
 use Illuminate\Auth\Passwords\CanResetPassword as CanResetPasswordTrait;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
 
 /**
  * @property string $locale
@@ -33,10 +37,12 @@ use Illuminate\Auth\Passwords\CanResetPassword as CanResetPasswordTrait;
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $google_id
  * @property Carbon|null $google_unlinked_at
+ * @property string|null $app_authentication_secret
+ * @property array<int, string>|null $app_authentication_recovery_codes
  */
 #[Fillable(['name', 'email', 'password', 'locale'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
-class User extends Authenticatable implements CanResetPassword, FilamentUser, HasLocalePreference, MustVerifyEmail
+class User extends Authenticatable implements CanResetPassword, FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasLocalePreference, MustVerifyEmail
 {
     use CanResetPasswordTrait;
     use HasApiTokens;
@@ -45,6 +51,8 @@ class User extends Authenticatable implements CanResetPassword, FilamentUser, Ha
     use HasFactory, Notifiable;
 
     use HasUuids;
+    use InteractsWithAppAuthentication;
+    use InteractsWithAppAuthenticationRecovery;
 
     /**
      * The locale notifications and emails to this user are rendered in
