@@ -8,6 +8,7 @@
     "require": {
         "php": "^8.4",
         "darkaonline/l5-swagger": "^11.0",
+        "filament/filament": "^5.12.1",
         "google/auth": "^1.55.2",
         "laravel/framework": "^13.7",
         "laravel/sanctum": "^4.3",
@@ -87,7 +88,8 @@
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi"
+            "@php artisan package:discover --ansi",
+            "@php artisan filament:upgrade"
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"

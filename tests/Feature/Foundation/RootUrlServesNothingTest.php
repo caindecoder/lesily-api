@@ -16,6 +16,6 @@ class RootUrlServesNothingTest extends FoundationTestCase
         $response = $this->get('/');
 
         // Then
-        $response->assertNotFound();
+        $this->assertResourceNotFound($response);
     }
 }

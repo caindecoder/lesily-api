@@ -15,12 +15,8 @@ use App\Foundation\RolesPermissions\Services\PlatformAdminAllowlist;
  * config/platform.php allowlist gets the generic 404 — never a 403 — so the
  * admin surface never acknowledges its existence (UC-1-122 2a no-info-leak).
  *
- * INTERIM binding (slice-plans-billing B2): an env allowlist of user ids, to
- * be replaced by the platform-admin slice's real admin auth. Extending it to a
- * further admin surface needs that surface's slice design — the invoice review
- * (UC-1-122), the ownership-transfer cases (slice-11R spec §4), the DSAR admin
- * reads (UC-1-123/124) and the breach incidents (slice-breach-incidents) are
- * the designed consumers.
+ * Staff are the config/platform.php list (SLICE-platform-admin PA2); the staff
+ * panel's gate is AuthenticatePlatformAdmin, beside this one.
  */
 class EnsurePlatformAdmin
 {
@@ -41,6 +37,6 @@ class EnsurePlatformAdmin
      */
     protected function isAllowlisted(Request $request): bool
     {
-        return in_array($request->user()?->getKey() ?? '', $this->platformAdminAllowlist->userIds(), true);
+        return $this->platformAdminAllowlist->includes($request->user()?->getKey() ?? '');
     }
 }

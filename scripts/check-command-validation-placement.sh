@@ -1,6 +1,7 @@
 #!/bin/sh
 # Amendment AQ (/tdd-red s187; coding-conventions-plan sec 2.15.B.2; OQ-1-172 design P1):
-# validation lives at the HTTP boundary only. Four checks over app/:
+# validation lives at a request boundary only - IO/Http, or a staff panel page
+# under IO/Filament (sec 2.29, PA9). Four checks over app/:
 #  0. a short class name declared twice on a Data chain is a loud skip (the
 #     parent walk keys classes by short name)
 #  1. every request DTO referenced from app/**/IO/Http/Controllers/*Controller.php
@@ -9,7 +10,7 @@
 #     (the population is read from the code, never from a name suffix)
 #  2. no <DataClass>::from( inside a controller (a controller never bypasses
 #     rules(); an enum's ::from( is outside the population and never fires)
-#  3. no ::validateAndCreate( on ANY receiver outside IO/Http - internal callers
+#  3. no ::validateAndCreate( on ANY receiver outside IO/Http or IO/Filament - internal callers
 #     build via ::from(), internal-only commands carry no rules() - except the
 #     one sanctioned line shape: static:: / self:: fed straight by $request->,
 #     in a file under UseCases/Commands/ (a Request-fed named constructor counts
@@ -39,6 +40,7 @@
 # the three filters apply to `grep -rn` output (file:line:content)
 comment_lines='^[^:]+:[0-9]+:[[:space:]]*(\*|/\*|//|#)'
 http_boundary_path='^[^:]*/IO/Http/'
+panel_boundary_path='^[^:]*/IO/Filament/'
 controller_path='^[^:]*/IO/Http/Controllers/'
 controller_file='/IO/Http/Controllers/.*Controller\.php$'
 command_name='\b[A-Z][A-Za-z0-9_]*Command\b'
@@ -130,6 +132,12 @@ self_test 'comment filter (# form)' "$comment_lines" \
 self_test 'HTTP-boundary path' "$http_boundary_path" \
   'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $command = UpdateCompanyCommand::fromRequest($request);' \
   "app/Companies/UseCases/Interactors/X.php:9:        \$path = 'app/Companies/IO/Http/Controllers';"
+self_test 'panel-boundary path' "$panel_boundary_path" \
+  'app/Foundation/IO/Filament/Pages/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);' \
+  'app/Foundation/Filament/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);'
+self_test 'panel-boundary path (a sibling folder name)' "$panel_boundary_path" \
+  'app/Foundation/IO/Filament/Resources/Companies/Pages/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);' \
+  'app/Foundation/IO/FilamentX/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);'
 self_test 'controller path' "$controller_path" \
   'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $filters = InvoiceFilters::from($query);' \
   'app/Companies/IO/Http/Resources/CompanyResource.php:27:        $filters = InvoiceFilters::from($query);'
@@ -302,7 +310,7 @@ check_no_from_in_controllers() {
 }
 
 check_no_validate_outside_http_boundary() {
-  sites=$(grep -rnE --include='*.php' -e "$validate_call" app | grep -vE -e "$http_boundary_path" | grep -vE -e "$comment_lines" | grep -vE -e "$sanctioned_site")
+  sites=$(grep -rnE --include='*.php' -e "$validate_call" app | grep -vE -e "$http_boundary_path" | grep -vE -e "$panel_boundary_path" | grep -vE -e "$comment_lines" | grep -vE -e "$sanctioned_site")
   [ -z "$sites" ] || violation_per_site "$sites" "validateAndCreate outside the HTTP boundary"
 }
 

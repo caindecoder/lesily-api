@@ -89,12 +89,12 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
     }
 
     // Edge
-    // Hand-edited env values arrive padded or comma-mangled; the gate trims them at use
+    // Hand-edited env values arrive padded, comma-mangled or in capitals; the gate trims and lower-cases them at use
     #[Test]
     #[DataProvider('provideMalformedAllowlists')]
-    public function when_allowlist_entries_carry_whitespace_or_trailing_commas_then_member_still_passes(callable $shape): void
+    public function when_allowlist_entries_are_padded_comma_mangled_or_in_capitals_then_member_still_passes(callable $shape): void
     {
-        // Given an allowlisted user whose env entry is padded or comma-mangled
+        // Given an allowlisted user whose env entry is padded, comma-mangled or in capitals
         $platformAdmin = User::factory()->create();
         $this->allowlist($shape($platformAdmin->getKey()));
 
@@ -169,6 +169,7 @@ class EnsurePlatformAdminTest extends PlatformAdminTestCase
             'padded entry' => [fn (string $id): array => [" {$id} "]],
             'trailing comma yields a blank segment' => [fn (string $id): array => [$id, '']],
             'mid-list padding among other entries' => [fn (string $id): array => ['other-uuid', " {$id} ", '']],
+            'entry in capitals' => [fn (string $id): array => [strtoupper($id)]],
         ];
     }
 

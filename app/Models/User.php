@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Filament\Panel;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 use App\Companies\Entities\Company;
 use Database\Factories\UserFactory;
 use Illuminate\Notifications\Notifiable;
 use App\Foundation\Billing\Enums\Feature;
+use Filament\Models\Contracts\FilamentUser;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -18,6 +20,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use App\Foundation\Auth\Notifications\PasswordResetLinkNotification;
+use App\Foundation\RolesPermissions\Services\PlatformAdminAllowlist;
 use App\Foundation\Auth\Notifications\EmailVerificationLinkNotification;
 use Illuminate\Auth\Passwords\CanResetPassword as CanResetPasswordTrait;
 
@@ -33,7 +36,7 @@ use Illuminate\Auth\Passwords\CanResetPassword as CanResetPasswordTrait;
  */
 #[Fillable(['name', 'email', 'password', 'locale'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
-class User extends Authenticatable implements CanResetPassword, HasLocalePreference, MustVerifyEmail
+class User extends Authenticatable implements CanResetPassword, FilamentUser, HasLocalePreference, MustVerifyEmail
 {
     use CanResetPasswordTrait;
     use HasApiTokens;
@@ -50,6 +53,11 @@ class User extends Authenticatable implements CanResetPassword, HasLocalePrefere
     public function preferredLocale(): string
     {
         return $this->locale;
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return app(PlatformAdminAllowlist::class)->includes($this->getKey());
     }
 
     /**

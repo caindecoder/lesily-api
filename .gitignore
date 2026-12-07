@@ -29,3 +29,7 @@ Thumbs.db
 /infection.html
 /infection.json
 /infection-summary.log
+
+/public/css/filament
+/public/fonts/filament
+/public/js/filament
