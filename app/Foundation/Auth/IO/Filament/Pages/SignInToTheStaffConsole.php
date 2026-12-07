@@ -31,7 +31,7 @@ class SignInToTheStaffConsole extends Login
             throw $validationException;
         }
 
-        if ($loginResponse === null && $this->isSubmittingMultiFactorChallenge()) {
+        if ($loginResponse === null && ! $isSubmittingTheCode && $this->isSubmittingMultiFactorChallenge()) {
             $this->noteOnThePlatform(AccessEvent::LoginChallenged, null, $this->challengedUser());
         }
 

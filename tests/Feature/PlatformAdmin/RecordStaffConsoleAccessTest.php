@@ -80,6 +80,22 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    public function when_staff_are_held_back_at_the_code_step_then_no_second_challenge_is_recorded(): void
+    {
+        // Given a staff member past the password step who has entered five wrong codes
+        $challengeResponse = $this->signInThroughTheConsole($this->platformAdmin->email, self::STAFF_PASSWORD);
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->enterTheCodeThroughTheConsole($challengeResponse, self::WRONG_CODE);
+        }
+
+        // When they enter a sixth code, past the code step's limit
+        $this->enterTheCodeThroughTheConsole($challengeResponse, self::WRONG_CODE);
+
+        // Then the only challenge row is the one from the password step
+        $this->assertOnePlatformRowFor(AccessEvent::LoginChallenged, null, $this->platformAdmin);
+    }
+
+    #[Test]
     public function when_a_signed_in_person_not_on_the_staff_list_opens_the_console_a_third_time_then_one_refusal_counts_three(): void
     {
         // Given Contoso's owner, not on the staff list, has opened the console twice
