@@ -100,6 +100,20 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertSignedInWithTheCodeUsedUp($testable);
     }
 
+    #[Test]
+    public function when_staff_ask_to_be_remembered_then_the_console_does_not_remember_them(): void
+    {
+        // Given a staff member never remembered on any browser, past the password step, who ticked to be remembered
+        $this->platformAdmin->forceFill(['remember_token' => null])->save();
+        $testable = $this->signInToTheConsoleAskingToBeRemembered();
+
+        // When they enter their current code
+        $testable = $this->enterTheCode($testable, $this->currentCodeFor($this->platformAdmin));
+
+        // Then they are signed in for this session only, with no remembered-browser token issued
+        $this->assertSignedInWithoutBeingRemembered($testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_sign_in_with_their_password_and_current_code_then_they_are_taken_to_the_dashboard(): void
@@ -161,6 +175,21 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
             fn (string $hashedRecoveryCode): bool => Hash::check(self::RECOVERY_CODES[0], $hashedRecoveryCode),
             $this->platformAdmin->refresh()->getAppAuthenticationRecoveryCodes() ?? [],
         ));
+    }
+
+    protected function signInToTheConsoleAskingToBeRemembered(): Testable
+    {
+        return Livewire::test(SignInToTheStaffConsole::class)
+            ->fillForm(['email' => $this->platformAdmin->email, 'password' => self::STAFF_PASSWORD])
+            ->set('data.remember', true)
+            ->call('authenticate');
+    }
+
+    protected function assertSignedInWithoutBeingRemembered(Testable $testable): void
+    {
+        $testable->assertRedirect(Filament::getUrl());
+        $this->assertAuthenticatedAs($this->platformAdmin);
+        $this->assertNull($this->platformAdmin->fresh()?->remember_token);
     }
 
     protected function assertSignedInToTheDashboard(Testable $testable): void

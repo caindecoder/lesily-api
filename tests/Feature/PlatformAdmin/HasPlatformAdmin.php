@@ -21,9 +21,9 @@ trait HasPlatformAdmin
     }
 
     /**
-     * @param  list<string>  $recoveryCodes
+     * @param  list<string>|null  $recoveryCodes
      */
-    protected function aPlatformAdminWithTwoStep(array $recoveryCodes = []): User
+    protected function aPlatformAdminWithTwoStep(?array $recoveryCodes = null): User
     {
         $platformAdmin = User::factory()->withAppAuthentication($recoveryCodes)->create();
         $this->allowlist([$platformAdmin->getKey()]);

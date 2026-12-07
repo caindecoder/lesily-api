@@ -54,8 +54,8 @@ class ExportDsarReportTest extends DsarTestCase
     #[Test]
     public function when_the_export_is_built_then_no_secret_appears_in_the_report(): void
     {
-        // Given a member with a password, a remember token, two-factor sign-in, a sign-in token, an invitation and a verified-then-rejected case
-        $member = User::factory()->withTwoFactor()->create();
+        // Given a member with a password, a remember token, two-factor sign-in, the staff console's two-step, a sign-in token, an invitation and a verified-then-rejected case
+        $member = User::factory()->withTwoFactor()->withAppAuthentication()->create();
         $this->company->users()->attach($member, ['role_id' => $this->seededRole('employee')->getKey()]);
         $personalAccessToken = $this->aSignInFor($member, 'iPhone', now()->addDays(90));
         $invitationId = $this->anInvitationTo($member, $this->company);
