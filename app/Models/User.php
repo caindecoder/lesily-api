@@ -46,12 +46,12 @@ class User extends Authenticatable implements CanResetPassword, FilamentUser, Ha
 {
     use CanResetPasswordTrait;
     use HasApiTokens;
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
     use HasUuids;
-
     use InteractsWithAppAuthentication;
-
     use InteractsWithAppAuthenticationRecovery;
 
     /**
