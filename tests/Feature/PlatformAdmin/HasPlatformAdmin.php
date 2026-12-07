@@ -3,6 +3,7 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 
 trait HasPlatformAdmin
 {
@@ -17,5 +18,21 @@ trait HasPlatformAdmin
     protected function allowlist(array $ids): void
     {
         config(['platform.admin_user_ids' => $ids]);
+    }
+
+    /**
+     * @param  list<string>  $recoveryCodes
+     */
+    protected function aPlatformAdminWithTwoStep(array $recoveryCodes = []): User
+    {
+        $platformAdmin = User::factory()->withAppAuthentication($recoveryCodes)->create();
+        $this->allowlist([$platformAdmin->getKey()]);
+
+        return $platformAdmin;
+    }
+
+    protected function currentCodeFor(User $platformAdmin): string
+    {
+        return AppAuthentication::make()->getCurrentCode($platformAdmin);
     }
 }

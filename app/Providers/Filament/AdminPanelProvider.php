@@ -9,6 +9,7 @@ use Filament\Support\Colors\Color;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Filament\Http\Middleware\AuthenticateSession;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -27,6 +28,9 @@ class AdminPanelProvider extends PanelProvider
             ->domain(config('platform.panel_domain'))
             ->path('')
             ->login()
+            ->multiFactorAuthentication([
+                AppAuthentication::make()->recoverable(),
+            ], isRequired: true)
             ->brandName('Lesily')
             ->colors([
                 'primary' => Color::hex('#0D9488'),

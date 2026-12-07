@@ -7,6 +7,7 @@ use Livewire\Livewire;
 use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
 use Tests\Concerns\FreeTierCompany;
+use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 
@@ -16,6 +17,10 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
 
     protected const string STAFF_PASSWORD = 'correct-horse-staff';
 
+    protected const array RECOVERY_CODES = ['recovery-code-one', 'recovery-code-two'];
+
+    protected const string WRONG_CODE = '000000';
+
     protected User $platformAdmin;
 
     protected function setUp(): void
@@ -24,7 +29,7 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
 
         $this->makeFreeTierCompany();
         config(['app.debug' => false]);
-        $this->platformAdmin = $this->aPlatformAdmin();
+        $this->platformAdmin = $this->aPlatformAdminWithTwoStep(self::RECOVERY_CODES);
         $this->platformAdmin->update(['password' => self::STAFF_PASSWORD]);
     }
 
@@ -54,14 +59,53 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertSignInRefused($testable);
     }
 
+    #[Test]
+    public function when_staff_enter_a_wrong_code_then_they_are_refused_and_stay_signed_out(): void
+    {
+        // Given a staff member past the password step
+
+        // When they enter a wrong code
+        $testable = $this->enterTheCode($this->signInToTheConsoleWith(self::STAFF_PASSWORD), self::WRONG_CODE);
+
+        // Then the code is refused, and they are not signed in
+        $this->assertCodeRefused($testable);
+    }
+
+    #[Test]
+    public function when_staff_use_a_recovery_code_a_second_time_then_they_are_refused(): void
+    {
+        // Given a staff member who signed in once with a recovery code, then signed out
+        $this->enterTheRecoveryCode($this->signInToTheConsoleWith(self::STAFF_PASSWORD), self::RECOVERY_CODES[0]);
+        auth()->logout();
+
+        // When they enter the same recovery code again
+        $testable = $this->enterTheRecoveryCode($this->signInToTheConsoleWith(self::STAFF_PASSWORD), self::RECOVERY_CODES[0]);
+
+        // Then the recovery code is refused, and they are not signed in
+        $this->assertRecoveryCodeRefused($testable);
+    }
+
+    // Edge
+    #[Test]
+    public function when_staff_sign_in_with_a_recovery_code_then_they_are_signed_in_and_the_code_is_used_up(): void
+    {
+        // Given a staff member past the password step, holding two recovery codes
+
+        // When they enter one of their recovery codes in place of a code
+        $testable = $this->enterTheRecoveryCode($this->signInToTheConsoleWith(self::STAFF_PASSWORD), self::RECOVERY_CODES[0]);
+
+        // Then they are signed in, and that recovery code is no longer stored
+        $this->assertSignedInWithTheCodeUsedUp($testable);
+    }
+
     // Happy
     #[Test]
-    public function when_staff_sign_in_with_their_password_then_they_are_taken_to_the_dashboard(): void
+    public function when_staff_sign_in_with_their_password_and_current_code_then_they_are_taken_to_the_dashboard(): void
     {
-        // Given a staff member with a known password
+        // Given a staff member with a known password and two-step sign-in set up
 
-        // When they sign in to the console with that password
-        $testable = $this->signInToTheConsoleWith(self::STAFF_PASSWORD);
+        // When they sign in to the console with that password and their current code
+        $testable = $this->enterTheCode($this->signInToTheConsoleWith(self::STAFF_PASSWORD), $this->currentCodeFor($this->platformAdmin));
 
         // Then they are taken to the dashboard, signed in as themselves
         $this->assertSignedInToTheDashboard($testable);
@@ -78,6 +122,43 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $testable->assertHasErrors(['data.email' => 'These credentials do not match our records.']);
         $this->assertGuest();
+    }
+
+    protected function enterTheCode(Testable $testable, string $code): Testable
+    {
+        return $testable
+            ->set('data.multiFactor.app.code', $code)
+            ->call('authenticate');
+    }
+
+    protected function assertCodeRefused(Testable $testable): void
+    {
+        $testable->assertHasErrors(['data.multiFactor.app.code' => 'The code you entered is invalid.']);
+        $this->assertGuest();
+    }
+
+    protected function enterTheRecoveryCode(Testable $testable, string $recoveryCode): Testable
+    {
+        return $testable
+            ->set('data.multiFactor.app.useRecoveryCode', true)
+            ->set('data.multiFactor.app.recoveryCode', $recoveryCode)
+            ->call('authenticate');
+    }
+
+    protected function assertRecoveryCodeRefused(Testable $testable): void
+    {
+        $testable->assertHasErrors(['data.multiFactor.app.recoveryCode' => 'The recovery code you entered is invalid.']);
+        $this->assertGuest();
+    }
+
+    protected function assertSignedInWithTheCodeUsedUp(Testable $testable): void
+    {
+        $testable->assertRedirect(Filament::getUrl());
+        $this->assertAuthenticatedAs($this->platformAdmin);
+        $this->assertSame([false], array_map(
+            fn (string $hashedRecoveryCode): bool => Hash::check(self::RECOVERY_CODES[0], $hashedRecoveryCode),
+            $this->platformAdmin->refresh()->getAppAuthenticationRecoveryCodes() ?? [],
+        ));
     }
 
     protected function assertSignedInToTheDashboard(Testable $testable): void
