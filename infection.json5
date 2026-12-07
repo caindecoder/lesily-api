@@ -4,6 +4,12 @@
         directories: ["app"],
         excludes: ["Console", "Exceptions", "Providers"]
     },
+    // 2400 s (s383, Chamil): the PR job's initial suite (one thread, private
+    // 2-vCPU runner) reached 1187 s on caindecoder/lesily-api#335 (run
+    // 47726678374), past 990, so every mutant on a line the whole suite covers
+    // (a class registered at boot) was skipped and MK8 failed the job.
+    // 2400 = 2 x 1187 rounded up to a minute. A genuine hang in that class now
+    // costs up to 40 min.
     // 990 s (s326, PROC-mutation-kills-missing-report MK9): the initial suite
     // reached 495 s on the public 4-vCPU runner (dispatch 42602815414) and 117
     // whole-suite-covered mutants were skipped at 420; 990 = 2 x 495 rounded up
@@ -21,9 +27,9 @@
     // genuine hang in that class now costs up to 7 min, bounded by
     // mutation.yml's timeOutCount <= 10. History: 30 -> 120 (s152) -> 180
     // (s178: the ~10-s-boot feature-test class skipped locally at 30) -> 420
-    // -> 990 (s326). Record the runner class beside any re-measure (a timing
-    // on one runner class is not a pin for another).
-    timeout: 990,
+    // -> 990 (s326) -> 2400 (s383). Record the runner class beside any
+    // re-measure (a timing on one runner class is not a pin for another).
+    timeout: 2400,
     logs: {
         text: "infection.log",
         html: "infection.html",
