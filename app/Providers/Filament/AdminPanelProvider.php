@@ -20,6 +20,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use App\Foundation\Auth\IO\Filament\Pages\SignInToTheStaffConsole;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -43,7 +44,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->domain(config('platform.panel_domain'))
             ->path('')
-            ->login()
+            ->login(SignInToTheStaffConsole::class)
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable(),
             ], isRequired: true)

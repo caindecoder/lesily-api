@@ -20,6 +20,10 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
 
     protected const string CUSTOMER_PASSWORD = 'correct-horse-customer';
 
+    protected const string WRONG_CODE = '000000';
+
+    protected const array RECOVERY_CODES = ['recovery-code-one', 'recovery-code-two'];
+
     protected User $platformAdmin;
 
     protected function setUp(): void
@@ -28,7 +32,7 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
 
         $this->makeFreeTierCompany();
         config(['app.debug' => false]);
-        $this->platformAdmin = $this->aPlatformAdminWithTwoStep();
+        $this->platformAdmin = $this->aPlatformAdminWithTwoStep(self::RECOVERY_CODES);
         $this->platformAdmin->update(['password' => self::STAFF_PASSWORD]);
         $this->attachMember($this->company, $this->platformAdmin, Role::factory()->create());
         $this->owner->update(['password' => self::CUSTOMER_PASSWORD]);
@@ -49,6 +53,33 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    public function when_staff_enter_a_wrong_code_then_one_failed_sign_in_is_recorded_for_the_platform(): void
+    {
+        // Given a staff member past the password step, who is also an employee of Contoso
+        $challengeResponse = $this->signInThroughTheConsole($this->platformAdmin->email, self::STAFF_PASSWORD);
+
+        // When they enter a wrong code
+        $this->enterTheCodeThroughTheConsole($challengeResponse, self::WRONG_CODE);
+
+        // Then one failed sign-in row is recorded for them, for the wrong code, with no company
+        $this->assertOnePlatformRowFor(AccessEvent::LoginFailed, AccessEventReason::WrongTwoFactorCode, $this->platformAdmin);
+    }
+
+    #[Test]
+    public function when_a_person_taken_off_the_staff_list_enters_their_code_then_a_not_staff_failure_is_recorded(): void
+    {
+        // Given a staff member past the password step, then taken off the staff list
+        $challengeResponse = $this->signInThroughTheConsole($this->platformAdmin->email, self::STAFF_PASSWORD);
+        $this->allowlist([]);
+
+        // When they enter their current code
+        $this->enterTheCodeThroughTheConsole($challengeResponse, $this->currentCodeFor($this->platformAdmin));
+
+        // Then one failed sign-in row is recorded for them, as not staff, with no company
+        $this->assertOnePlatformRowFor(AccessEvent::LoginFailed, AccessEventReason::NotStaff, $this->platformAdmin);
+    }
+
+    #[Test]
     public function when_a_signed_in_person_not_on_the_staff_list_opens_the_console_a_third_time_then_one_refusal_counts_three(): void
     {
         // Given Contoso's owner, not on the staff list, has opened the console twice
@@ -60,6 +91,32 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
 
         // Then one refusal row is recorded for them, counted three times, with no company
         $this->assertOneRefusalCounting($this->owner, 3);
+    }
+
+    // Edge
+    #[Test]
+    public function when_staff_pass_the_password_step_then_one_challenge_is_recorded_for_the_platform(): void
+    {
+        // Given a staff member with two-step sign-in set up, who is also an employee of Contoso
+
+        // When they sign in to the console with their password
+        $this->signInThroughTheConsole($this->platformAdmin->email, self::STAFF_PASSWORD);
+
+        // Then one challenge row is recorded for them, with no company, and none for Contoso
+        $this->assertOnePlatformRowFor(AccessEvent::LoginChallenged, null, $this->platformAdmin);
+    }
+
+    #[Test]
+    public function when_staff_sign_in_with_a_recovery_code_then_the_sign_in_is_recorded_as_a_recovery(): void
+    {
+        // Given a staff member past the password step, who is also an employee of Contoso
+        $challengeResponse = $this->signInThroughTheConsole($this->platformAdmin->email, self::STAFF_PASSWORD);
+
+        // When they enter one of their recovery codes in place of a code
+        $this->enterTheRecoveryCodeThroughTheConsole($challengeResponse, self::RECOVERY_CODES[0]);
+
+        // Then one sign-in row is recorded for them, for a recovery code, with no company
+        $this->assertOnePlatformRowFor(AccessEvent::LoginSucceeded, AccessEventReason::RecoveryCode, $this->platformAdmin);
     }
 
     // Happy
@@ -127,6 +184,14 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
         $this->assertSame(0, AccessLogEntry::query()->where('company_id', $this->company->getKey())->count());
     }
 
+    protected function enterTheCodeThroughTheConsole(TestResponse $challengeResponse, string $code): TestResponse
+    {
+        $snapshot = $challengeResponse->json('components.0.snapshot');
+        $this->assertIsString($snapshot);
+
+        return $this->submitToTheConsole($snapshot, ['data.multiFactor.app.code' => $code], 'authenticate');
+    }
+
     protected function assertOneRefusalCounting(User $user, int $occurrences): void
     {
         $this->assertDatabaseCount('access_log', 1);
@@ -137,12 +202,12 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
         $this->assertSame($occurrences, $accessLogEntry->occurrences);
     }
 
-    protected function enterTheCodeThroughTheConsole(TestResponse $challengeResponse, string $code): TestResponse
+    protected function enterTheRecoveryCodeThroughTheConsole(TestResponse $challengeResponse, string $recoveryCode): TestResponse
     {
         $snapshot = $challengeResponse->json('components.0.snapshot');
         $this->assertIsString($snapshot);
 
-        return $this->submitToTheConsole($snapshot, ['data.multiFactor.app.code' => $code], 'authenticate');
+        return $this->submitToTheConsole($snapshot, ['data.multiFactor.app.useRecoveryCode' => true, 'data.multiFactor.app.recoveryCode' => $recoveryCode], 'authenticate');
     }
 
     protected function signOutOfTheConsole(): TestResponse

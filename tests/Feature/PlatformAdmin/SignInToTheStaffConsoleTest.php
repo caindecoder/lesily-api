@@ -4,13 +4,13 @@ namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
 use Livewire\Livewire;
-use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\URL;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
+use App\Foundation\Auth\IO\Filament\Pages\SignInToTheStaffConsole;
 
 class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
 {
@@ -115,7 +115,7 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
 
     protected function signInToTheConsoleWith(string $password): Testable
     {
-        return Livewire::test(Login::class)
+        return Livewire::test(SignInToTheStaffConsole::class)
             ->fillForm(['email' => $this->platformAdmin->email, 'password' => $password])
             ->call('authenticate');
     }
