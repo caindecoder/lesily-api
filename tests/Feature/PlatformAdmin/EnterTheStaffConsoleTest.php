@@ -84,6 +84,20 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertNoConsoleOnTheApiHost($response);
     }
 
+    #[Test]
+    public function when_a_person_taken_off_the_staff_list_acts_on_an_open_console_page_then_nothing_is_found(): void
+    {
+        // Given a staff member with the dashboard open, then taken off the staff list
+        $snapshot = $this->componentSnapshotFrom($this->openTheConsoleAs($this->aPlatformAdminWithTwoStep()));
+        $this->allowlist([]);
+
+        // When they act on the open page
+        $response = $this->submitToTheConsole($snapshot, [], '$refresh');
+
+        // Then the response is not found, and the action does not run
+        $this->assertActionRefused($response);
+    }
+
     // Edge
     #[Test]
     public function when_staff_without_two_step_open_the_set_up_page_then_it_is_shown(): void
@@ -144,6 +158,12 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $this->assertResourceNotFound($response);
         $response->assertCookieMissing('XSRF-TOKEN');
+    }
+
+    protected function assertActionRefused(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $response->assertJsonMissingPath('components');
     }
 
     protected function openTheSetUpPageAs(User $platformAdmin): TestResponse
