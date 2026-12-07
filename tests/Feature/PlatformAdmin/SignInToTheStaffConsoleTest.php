@@ -6,6 +6,7 @@ use App\Models\User;
 use Livewire\Livewire;
 use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\URL;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\Test;
@@ -29,6 +30,7 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
 
         $this->makeFreeTierCompany();
         config(['app.debug' => false]);
+        URL::forceRootUrl('http://'.config('platform.panel_domain'));
         $this->platformAdmin = $this->aPlatformAdminWithTwoStep(self::RECOVERY_CODES);
         $this->platformAdmin->update(['password' => self::STAFF_PASSWORD]);
     }

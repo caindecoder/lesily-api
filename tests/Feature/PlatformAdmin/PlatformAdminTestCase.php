@@ -122,4 +122,18 @@ abstract class PlatformAdminTestCase extends TestCase
             (string) ($queryException->errorInfo[2] ?? ''),
         );
     }
+
+    protected function openTheConsoleAs(?User $user): TestResponse
+    {
+        if ($user !== null) {
+            $this->actingAs($user);
+        }
+
+        return $this->get($this->consoleUrl('/'));
+    }
+
+    protected function consoleUrl(string $path): string
+    {
+        return 'http://'.config('platform.panel_domain').$path;
+    }
 }

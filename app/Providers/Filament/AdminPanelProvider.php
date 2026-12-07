@@ -3,15 +3,18 @@
 namespace App\Providers\Filament;
 
 use Filament\Panel;
+use Livewire\Livewire;
 use Filament\PanelProvider;
 use Filament\Pages\Dashboard;
 use Filament\Support\Colors\Color;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use App\Foundation\Http\Middleware\RecordAccessOutcome;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -20,6 +23,14 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function register(): void
+    {
+        parent::register();
+
+        Livewire::setUpdateRoute(fn (array $handle, string $path) => Route::post($path, $handle)
+            ->domain(config('platform.panel_domain')));
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -48,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                RecordAccessOutcome::class,
             ])
             ->authMiddleware([
                 AuthenticatePlatformAdmin::class,

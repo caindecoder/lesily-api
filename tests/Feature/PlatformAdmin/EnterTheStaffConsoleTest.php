@@ -72,6 +72,18 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertSentToSetUp($response, $platformAdmin);
     }
 
+    #[Test]
+    public function when_a_console_action_is_sent_to_the_api_host_then_nothing_is_found(): void
+    {
+        // Given the API's own host, not the console's
+
+        // When a console action is sent to the API host's console action address
+        $response = $this->sendAConsoleActionToTheApiHost();
+
+        // Then the response is not found, and the API host starts no console session
+        $this->assertNoConsoleOnTheApiHost($response);
+    }
+
     // Edge
     #[Test]
     public function when_staff_without_two_step_open_the_set_up_page_then_it_is_shown(): void
@@ -101,20 +113,6 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertDashboardShown($response);
     }
 
-    protected function openTheConsoleAs(?User $user): TestResponse
-    {
-        if ($user !== null) {
-            $this->actingAs($user);
-        }
-
-        return $this->get($this->consoleUrl('/'));
-    }
-
-    protected function consoleUrl(string $path): string
-    {
-        return 'http://'.config('platform.panel_domain').$path;
-    }
-
     protected function assertSentToSignIn(TestResponse $response): void
     {
         $response->assertRedirect($this->consoleUrl('/login'));
@@ -131,6 +129,21 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $response->assertRedirect($this->consoleUrl('/multi-factor-authentication/set-up'));
         $this->assertAuthenticatedAs($platformAdmin);
+    }
+
+    protected function sendAConsoleActionToTheApiHost(): TestResponse
+    {
+        return $this->post(
+            'http://localhost'.app('livewire')->getUpdateUri(),
+            ['components' => []],
+            ['X-Livewire' => 'true'],
+        );
+    }
+
+    protected function assertNoConsoleOnTheApiHost(TestResponse $response): void
+    {
+        $this->assertResourceNotFound($response);
+        $response->assertCookieMissing('XSRF-TOKEN');
     }
 
     protected function openTheSetUpPageAs(User $platformAdmin): TestResponse
