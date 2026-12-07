@@ -10,6 +10,8 @@ use App\Foundation\Http\Responses\ApiErrorCode;
 
 class ApiErrorResponseTest extends FoundationTestCase
 {
+    protected const SIGNED_IN_API_ROUTE = '/api/v1/me';
+
     // Sad
     #[Test]
     #[DataProvider('provideApiErrors')]
@@ -139,9 +141,22 @@ class ApiErrorResponseTest extends FoundationTestCase
         config(['app.debug' => false]);
 
         // When a signed-out client calls a signed-in API route there
-        $response = $this->getJson('http://'.config('platform.panel_domain').'/api/v1/me');
+        $response = $this->getJson('http://'.config('platform.panel_domain').self::SIGNED_IN_API_ROUTE);
 
         // Then the answer is the API's own refusal, not a console page
+        $this->assertUnauthenticated($response);
+    }
+
+    #[Test]
+    public function when_a_signed_out_browser_calls_a_signed_in_api_route_then_it_answers_the_api_refusal(): void
+    {
+        // Given a production-like app
+        config(['app.debug' => false]);
+
+        // When a signed-out browser opens a signed-in API route without asking for JSON
+        $response = $this->browseSignedOut(self::SIGNED_IN_API_ROUTE);
+
+        // Then the answer is the standard refusal
         $this->assertUnauthenticated($response);
     }
 
@@ -217,5 +232,10 @@ class ApiErrorResponseTest extends FoundationTestCase
     {
         $response->assertJsonPath('correlation_id', $expectedId);
         $this->assertSame($expectedId, $response->headers->get('Correlation-Id'));
+    }
+
+    protected function browseSignedOut(string $path): TestResponse
+    {
+        return $this->get($path);
     }
 }

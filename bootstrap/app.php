@@ -112,6 +112,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global and first, so a request no route matches still carries its id.
         $middleware->prepend(AssignCorrelationId::class);
         $middleware->appendToGroup('api', RecordAccessOutcome::class);
+        // The API serves no sign-in page: a signed-out caller gets the 401 envelope, never a redirect.
+        $middleware->redirectGuestsTo(fn () => null);
         $middleware->alias([
             'auth.company' => AuthorizeCompany::class,
             'consent' => EnsureCurrentConsent::class,
