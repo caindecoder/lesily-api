@@ -37,6 +37,12 @@ class AccessLogRecorder
         $this->accessOutcome = new AccessOutcome($accessEvent, $accessEventReason, $user?->getKey());
     }
 
+    /** A staff console outcome: one row with no company, whatever companies the user belongs to. */
+    public function noteOnThePlatform(AccessEvent $accessEvent, ?AccessEventReason $accessEventReason, ?User $user): void
+    {
+        $this->accessOutcome = new AccessOutcome($accessEvent, $accessEventReason, $user?->getKey(), isForThePlatform: true);
+    }
+
     /** A noted outcome is never folded — one row per company of its user; a refusal folds into a recent twin. */
     public function write(Request $request, Response $response): void
     {
@@ -44,7 +50,9 @@ class AccessLogRecorder
         $this->accessOutcome = null;
 
         if ($notedAccessOutcome !== null) {
-            $this->writeOrReport($notedAccessOutcome, fn () => $this->insertForEachCompany($notedAccessOutcome, $request, $response));
+            $this->writeOrReport($notedAccessOutcome, fn () => $notedAccessOutcome->isForThePlatform
+                ? $this->insert($notedAccessOutcome, $request, $response)
+                : $this->insertForEachCompany($notedAccessOutcome, $request, $response));
 
             return;
         }

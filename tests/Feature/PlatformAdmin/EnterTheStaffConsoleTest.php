@@ -133,7 +133,7 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
 
     protected function sendAConsoleActionToTheApiHost(): TestResponse
     {
-        return $this->post(
+        return $this->postJson(
             'http://localhost'.app('livewire')->getUpdateUri(),
             ['components' => []],
             ['X-Livewire' => 'true'],

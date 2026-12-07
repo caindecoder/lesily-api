@@ -27,8 +27,13 @@ class AdminPanelProvider extends PanelProvider
     {
         parent::register();
 
-        Livewire::setUpdateRoute(fn (array $handle, string $path) => Route::post($path, $handle)
-            ->domain(config('platform.panel_domain')));
+        Livewire::setUpdateRoute(function (array $handle, string $path) {
+            $route = Route::post($path, $handle);
+            $route->domain(config('platform.panel_domain'));
+            $route->middleware(RecordAccessOutcome::class);
+
+            return $route;
+        });
     }
 
     public function panel(Panel $panel): Panel

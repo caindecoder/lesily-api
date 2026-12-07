@@ -136,4 +136,25 @@ abstract class PlatformAdminTestCase extends TestCase
     {
         return 'http://'.config('platform.panel_domain').$path;
     }
+
+    protected function componentSnapshotFrom(TestResponse $pageResponse): string
+    {
+        preg_match('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
+        $snapshot = $matches[1] ?? null;
+        $this->assertIsString($snapshot);
+
+        return html_entity_decode($snapshot);
+    }
+
+    /**
+     * @param  array<string, mixed>  $updates
+     */
+    protected function submitToTheConsole(string $snapshot, array $updates, string $method): TestResponse
+    {
+        return $this->postJson(
+            $this->consoleUrl(app('livewire')->getUpdateUri()),
+            ['components' => [['snapshot' => $snapshot, 'updates' => $updates, 'calls' => [['path' => '', 'method' => $method, 'params' => []]]]]],
+            ['X-Livewire' => 'true'],
+        );
+    }
 }

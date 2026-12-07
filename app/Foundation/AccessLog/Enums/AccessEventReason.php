@@ -15,4 +15,5 @@ enum AccessEventReason: string
     case GoogleAccountMismatch = 'google_account_mismatch';
     case PlanNotEligible = 'plan_not_eligible';
     case GoogleUnlinked = 'google_unlinked';
+    case NotStaff = 'not_staff';
 }

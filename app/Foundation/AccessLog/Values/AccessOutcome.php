@@ -16,5 +16,6 @@ readonly class AccessOutcome
         public ?AccessEventReason $accessEventReason,
         public ?string $userId,
         public ?string $companyId = null,
+        public bool $isForThePlatform = false,
     ) {}
 }
