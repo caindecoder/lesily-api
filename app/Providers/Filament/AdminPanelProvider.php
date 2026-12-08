@@ -12,6 +12,7 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use App\Companies\IO\Filament\Pages\ListAllCompanies;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
@@ -54,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->pages([
                 Dashboard::class,
+                ListAllCompanies::class,
             ])
             ->middleware([
                 EncryptCookies::class,

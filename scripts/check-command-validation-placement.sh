@@ -4,12 +4,15 @@
 # under IO/Filament (sec 2.29, PA9). Four checks over app/:
 #  0. a short class name declared twice on a Data chain is a loud skip (the
 #     parent walk keys classes by short name)
-#  1. every request DTO referenced from app/**/IO/Http/Controllers/*Controller.php
-#     defines rules() or inherits them from a parent - the *Command names a
-#     controller mentions plus every class that reaches Data through its parents
-#     (the population is read from the code, never from a name suffix)
-#  2. no <DataClass>::from( inside a controller (a controller never bypasses
-#     rules(); an enum's ::from( is outside the population and never fires)
+#  1. every request DTO referenced from a request boundary -
+#     app/**/IO/Http/Controllers/*Controller.php or any file under
+#     app/**/IO/Filament/ (sec 2.29, PA31) - defines rules() or inherits them
+#     from a parent - the *Command names a boundary file mentions plus every
+#     class that reaches Data through its parents (the population is read from
+#     the code, never from a name suffix)
+#  2. no <DataClass>::from( inside a controller or a panel page (a boundary
+#     never bypasses rules(); an enum's ::from( is outside the population and
+#     never fires)
 #  3. no ::validateAndCreate( on ANY receiver outside IO/Http or IO/Filament - internal callers
 #     build via ::from(), internal-only commands carry no rules() - except the
 #     one sanctioned line shape: static:: / self:: fed straight by $request->,
@@ -41,8 +44,8 @@
 comment_lines='^[^:]+:[0-9]+:[[:space:]]*(\*|/\*|//|#)'
 http_boundary_path='^[^:]*/IO/Http/'
 panel_boundary_path='^[^:]*/IO/Filament/'
-controller_path='^[^:]*/IO/Http/Controllers/'
-controller_file='/IO/Http/Controllers/.*Controller\.php$'
+boundary_file='(/IO/Http/Controllers/.*Controller|/IO/Filament/.*)\.php$'
+boundary_path='^[^:]*/IO/(Http/Controllers|Filament)/'
 command_name='\b[A-Z][A-Za-z0-9_]*Command\b'
 class_extends='^[[:space:]]*((final|abstract|readonly)[[:space:]]+)*class[[:space:]]+[A-Za-z0-9_]+[[:space:]]+extends[[:space:]]+[\A-Za-z0-9_]+'
 defines_rules='^[[:space:]]*public static function rules\('
@@ -138,12 +141,18 @@ self_test 'panel-boundary path' "$panel_boundary_path" \
 self_test 'panel-boundary path (a sibling folder name)' "$panel_boundary_path" \
   'app/Foundation/IO/Filament/Resources/Companies/Pages/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);' \
   'app/Foundation/IO/FilamentX/ListCompanies.php:30:        $command = ListCompaniesCommand::validateAndCreate([]);'
-self_test 'controller path' "$controller_path" \
-  'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $filters = InvoiceFilters::from($query);' \
-  'app/Companies/IO/Http/Resources/CompanyResource.php:27:        $filters = InvoiceFilters::from($query);'
-self_test 'controller file' "$controller_file" \
+self_test 'boundary file (a controller)' "$boundary_file" \
   'app/Foundation/Auth/IO/Http/Controllers/TwoFactor/VerifyTwoFactorController.php' \
   'app/Foundation/Auth/IO/Http/Resources/SessionResource.php'
+self_test 'boundary file (a nested panel page)' "$boundary_file" \
+  'app/Companies/IO/Filament/Resources/Companies/Pages/ListCompanies.php' \
+  'app/Companies/IO/FilamentX/Pages/ListCompanies.php'
+self_test 'boundary path (a controller)' "$boundary_path" \
+  'app/Companies/IO/Http/Controllers/CompaniesController.php:27:        $filters = InvoiceFilters::from($query);' \
+  'app/Companies/IO/Http/Resources/CompanyResource.php:27:        $filters = InvoiceFilters::from($query);'
+self_test 'boundary path (a panel page)' "$boundary_path" \
+  'app/Companies/IO/Filament/Pages/ListAllCompanies.php:40:        $command = ListAllCompaniesCommand::from($data);' \
+  'app/Companies/IO/FilamentX/Pages/ListAllCompanies.php:40:        $command = ListAllCompaniesCommand::from($data);'
 self_test 'command name' "$command_name" \
   '        $command = UpdateCompanyCommand::fromRequest($request);' \
   '        $response = $interactor->execute($command);'
@@ -286,7 +295,7 @@ resolve_controller_request_dtos() {
 
 check_controller_request_dtos_define_rules() {
   IFS=$newline
-  controllers=$(printf '%s\n' "$all_php" | grep -E -e "$controller_file")
+  controllers=$(printf '%s\n' "$all_php" | grep -E -e "$boundary_file")
   resolved=''
   [ -z "$controllers" ] || resolve_controller_request_dtos "$controllers"
   if [ -n "$resolved" ]; then
@@ -297,7 +306,7 @@ check_controller_request_dtos_define_rules() {
       case "$newline$without_rules$newline" in
         *"$newline$src$newline"*)
           printf '%s\n' "$extends_table" | ancestor_in "$src" "$rules_files" \
-            || violation "HTTP-boundary command without rules(): ${dto%%|*} (referenced from ${dto#*|})" ;;
+            || violation "boundary command without rules(): ${dto%%|*} (referenced from ${dto#*|})" ;;
       esac
     done
   fi
@@ -305,8 +314,8 @@ check_controller_request_dtos_define_rules() {
 }
 
 check_no_from_in_controllers() {
-  sites=$(grep -rnE --include='*.php' -e "$(from_call_of "$population")" app | grep -E -e "$controller_path" | grep -vE -e "$comment_lines")
-  [ -z "$sites" ] || violation_per_site "$sites" "::from( in a controller"
+  sites=$(grep -rnE --include='*.php' -e "$(from_call_of "$population")" app | grep -E -e "$boundary_path" | grep -vE -e "$comment_lines")
+  [ -z "$sites" ] || violation_per_site "$sites" "::from( at a request boundary"
 }
 
 check_no_validate_outside_http_boundary() {
@@ -344,8 +353,8 @@ if [ "$skipped" -gt 0 ]; then
   fail=1
 fi
 if [ "$checked" -eq 0 ]; then
-  echo "AQ check failed - check 1 inspected nothing: no controller references a request DTO"
+  echo "AQ check failed - check 1 inspected nothing: no controller or panel page references a request DTO"
   fail=1
 fi
-echo "AQ placement check: $violations violation(s); $checked controller-referenced command(s) checked; $skipped skipped"
+echo "AQ placement check: $violations violation(s); $checked boundary-referenced command(s) checked; $skipped skipped"
 exit $fail
