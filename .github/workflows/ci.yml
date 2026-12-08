@@ -242,11 +242,12 @@ jobs:
           done
           exit $status
       - name: Command validation placement (amendment AQ, OQ-1-172) - gating
-        # Amendment AQ: validateAndCreate only at the HTTP boundary, ::from() internally,
+        # Amendment AQ: validateAndCreate only at a request boundary - a controller or a
+        # staff panel page under IO/Filament (sec 2.29, PA31) - ::from() internally,
         # internal-only commands carry no rules(). Gating since OQ-1-172 T7 - the legacy
         # internal validateAndCreate sites (design sec 6.1.1 table B) were cleared by
         # T4-T6. Liveness proof: the summary line must exist and check 1's population must
-        # cover every (controller, command) pair a controller imports from a UseCases\Commands
+        # cover every (boundary file, command) pair a controller or panel page imports from a UseCases\Commands
         # namespace - counted by import, not by the script's name and mention matchers - so a
         # script that never ran, died before its summary, scanned nothing, or lost a command
         # from its view fails this step. A skipped (unresolvable) command
@@ -263,12 +264,12 @@ jobs:
           cat "$RUNNER_TEMP/aq-placement.txt"
           [ -n "$summary" ] || { echo "no summary line - the check did not run"; exit 1; }
           violations=$(echo "$summary" | sed -E 's/^AQ placement check: ([0-9]+) violation.*/\1/')
-          checked=$(echo "$summary" | sed -E 's/.*; ([0-9]+) controller-referenced.*/\1/')
+          checked=$(echo "$summary" | sed -E 's/.*; ([0-9]+) boundary-referenced.*/\1/')
           skipped=$(echo "$summary" | sed -E 's/.*; ([0-9]+) skipped.*/\1/')
-          expected=$(grep -HoE '^use [A-Za-z0-9_\\]+[\\]UseCases[\\]Commands[\\][A-Za-z0-9_]+;' $(find app -path '*/IO/Http/Controllers/*Controller.php') | sort -u | wc -l | tr -d ' ')
-          [ "$expected" -ge 1 ] || { echo "the independent count found no command import in any controller"; exit 1; }
-          [ "$checked" -ge "$expected" ] || { echo "AQ population $checked below the $expected (controller, command) imports"; exit 1; }
-          echo "AQ population $checked covers the $expected (controller, command) imports"
+          expected=$(grep -HoE '^use [A-Za-z0-9_\\]+[\\]UseCases[\\]Commands[\\][A-Za-z0-9_]+;' $(find app \( -path '*/IO/Http/Controllers/*Controller.php' -o -path '*/IO/Filament/*.php' \)) | sort -u | wc -l | tr -d ' ')
+          [ "$expected" -ge 1 ] || { echo "the independent count found no command import in any controller or panel page"; exit 1; }
+          [ "$checked" -ge "$expected" ] || { echo "AQ population $checked below the $expected (boundary file, command) imports"; exit 1; }
+          echo "AQ population $checked covers the $expected (boundary file, command) imports"
           [ "$violations" -eq 0 ]
           [ "$skipped" -eq 0 ]
           [ "$status" -eq 0 ]
