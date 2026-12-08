@@ -48,6 +48,16 @@ class Country extends Model
         'default_work_hours_per_day' => 'float',
     ];
 
+    /**
+     * Every supported country's name, keyed by its code.
+     *
+     * @return array<string, string>
+     */
+    public static function namesByCode(): array
+    {
+        return static::query()->orderBy('name')->pluck('name', 'code')->all();
+    }
+
     protected static function newFactory(): CountryFactory
     {
         return CountryFactory::new();
