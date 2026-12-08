@@ -2,7 +2,9 @@
 
 namespace App\Companies\Entities;
 
+use Carbon\Carbon;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use App\Companies\Enums\CompanyStatus;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +15,7 @@ use App\Foundation\RolesPermissions\Entities\Role;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
@@ -23,6 +26,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * Aggregates\Company) whose projector will eventually write this same `companies`
  * table. For chunk-1 only the billing-gate slice exists: the current plan and the
  * feature check the two-gate middleware reads.
+ *
+ * @property string $id
+ * @property string $name
+ * @property string $br_number
+ * @property string $epf_number
+ * @property string $country
+ * @property string $owner_id
+ * @property ?BillingPlan $current_billing_plan
+ * @property CompanyStatus $status
+ * @property ?CarbonImmutable $trial_ends_at
+ * @property int $access_log_retention_years
+ * @property Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property-read User $ownerAccount
  */
 class Company extends Model
 {
@@ -129,6 +146,17 @@ class Company extends Model
             ->using(CompanyUser::class)
             ->withPivot('role_id')
             ->withTimestamps();
+    }
+
+    /**
+     * The owner's account by `owner_id`, which the projector keeps in step with the
+     * owner-role membership — a relation, so a list can load every owner at once.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function ownerAccount(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
     }
 
     /**
