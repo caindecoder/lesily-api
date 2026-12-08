@@ -176,6 +176,7 @@ return [
             'audit_logs_exported' => 'Audit logs exported',
             'access_log_purged' => 'Old sign-in records deleted',
             'notification_preferences_changed' => 'Notification preferences updated',
+            'company_list_viewed' => 'Viewed the companies',
         ],
         'subject_type' => [
             'dsar_request' => 'A data request',
@@ -189,6 +190,7 @@ return [
             'invitation' => 'An invitation',
             'company' => 'A company',
             'consent' => 'A consent',
+            'company_list' => 'The companies',
         ],
         'policy_type' => [
             'tos' => 'Terms of service',
