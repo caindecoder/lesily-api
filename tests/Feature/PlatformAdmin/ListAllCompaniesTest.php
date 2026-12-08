@@ -18,7 +18,6 @@ use App\Companies\UseCases\Interactors\ListAllCompaniesInteractor;
 
 class ListAllCompaniesTest extends PlatformAdminTestCase
 {
-    use ArrangesCompaniesToList;
     use FreeTierCompany;
 
     protected const string ORIGIN_IP = '198.51.100.7';
@@ -113,29 +112,57 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    public function when_the_request_carries_a_page_the_command_does_not_then_the_first_page_is_listed(): void
+    {
+        // Given the request carries page 2 outside the command, as a crafted body would
+        request()->merge(['page' => 2]);
+
+        // When staff list without a page
+        $companies = $this->listAllCompanies([]);
+
+        // Then the first page is listed, and recorded as page 1
+        $this->assertListedCompanies($companies, [$this->company]);
+        $this->assertViewRecorded(['filters' => [], 'result_count' => 1, 'page' => 1]);
+    }
+
+    #[Test]
+    public function when_two_companies_are_created_in_the_same_second_then_the_later_one_is_listed_first(): void
+    {
+        // Given two companies created in the same second, a day after Contoso
+        [$earlierCompany, $laterCompany] = $this->companiesCreatedInOneSecond();
+
+        // When staff list one company a page
+        $companies = $this->listAllCompanies(['per_page' => 1]);
+
+        // Then the later of the two is on the first page
+        $this->assertListedCompanies($companies, [$laterCompany]);
+    }
+
+    #[Test]
     public function when_the_list_holds_more_companies_than_queries_then_it_reads_them_with_fewer_queries_than_rows(): void
     {
         // Given a page's worth of companies, Contoso among them
         Company::factory()->count(self::PAGE_SIZE - 1)->create();
 
         // When staff list them and every owner is read, as the page shows them
-        $queryCount = $this->queriesToListAndReadEveryOwner();
+        [$companies, $queryCount] = $this->listAndReadEveryOwnerCountingQueries();
 
-        // Then the page cost fewer queries than it has rows
-        $this->assertLessThan(self::PAGE_SIZE, $queryCount);
+        // Then the full page cost fewer queries than it has rows
+        $this->assertReadWithFewerQueriesThanRows($companies, $queryCount);
     }
 
     #[Test]
-    public function when_staff_search_for_a_wildcard_character_then_it_matches_only_that_character(): void
+    #[DataProvider('provideWildcardNames')]
+    public function when_staff_search_for_a_wildcard_character_then_it_matches_only_that_character(string $wildcard, string $name): void
     {
-        // Given a company whose name holds a percent sign, beside Contoso
-        $cottonCompany = Company::factory()->named('100% Cotton')->create();
+        // Given a company whose name holds the wildcard character, beside Contoso
+        $wildcardCompany = Company::factory()->named($name)->create();
 
-        // When staff search for the percent sign
-        $companies = $this->listAllCompanies(['search' => '%']);
+        // When staff search for the wildcard character
+        $companies = $this->listAllCompanies(['search' => $wildcard]);
 
-        // Then only the company with a percent sign in its name is listed
-        $this->assertListedCompanies($companies, [$cottonCompany]);
+        // Then only the company with that character in its name is listed
+        $this->assertListedCompanies($companies, [$wildcardCompany]);
     }
 
     #[Test]
@@ -184,16 +211,30 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    public function when_staff_search_and_filter_together_then_only_companies_matching_both_are_listed(): void
+    {
+        // Given Contoso's trial ended, and a company on its trial whose BR number also starts PV-
+        $filter = ['status' => $this->expiredContosoBesideATrial(), 'search' => 'PV-'];
+
+        // When staff filter by trial ended and search for PV-
+        $companies = $this->listAllCompanies($filter);
+
+        // Then only Contoso is listed, and both are recorded
+        $this->assertListedCompanies($companies, [$this->company]);
+        $this->assertViewRecorded(['filters' => ['status' => $filter['status']], 'search' => 'PV-', 'result_count' => 1, 'page' => 1]);
+    }
+
+    #[Test]
     public function when_staff_open_the_list_then_they_see_every_company_newest_first_and_the_view_is_recorded(): void
     {
         // Given three more companies, created two days, one day and three days ago, in that order
-        [$twoDaysOld, $oneDayOld, $threeDaysOld] = $this->companiesCreatedDaysAgo(2, 1, 3);
+        [$twoDaysOldCompany, $oneDayOldCompany, $threeDaysOldCompany] = $this->companiesCreatedDaysAgo(2, 1, 3);
 
         // When staff open the list
         $companies = $this->listAllCompanies([]);
 
         // Then every company is listed newest first, and the view is recorded
-        $this->assertListedCompanies($companies, [$this->company, $oneDayOld, $twoDaysOld, $threeDaysOld]);
+        $this->assertListedCompanies($companies, [$this->company, $oneDayOldCompany, $twoDaysOldCompany, $threeDaysOldCompany]);
         $this->assertViewRecorded(['filters' => [], 'result_count' => 4, 'page' => 1]);
     }
 
@@ -287,16 +328,51 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
         return $companies;
     }
 
-    protected function queriesToListAndReadEveryOwner(): int
+    /**
+     * @return array{0: Company, 1: Company}
+     */
+    protected function companiesCreatedInOneSecond(): array
     {
+        $this->travelTo(now()->addDay()->startOfSecond());
+        $companies = [Company::factory()->create(), Company::factory()->create()];
+        $this->travelBack();
+
+        return $companies;
+    }
+
+    /**
+     * @return array{0: LengthAwarePaginator<int, Company>, 1: int}
+     */
+    protected function listAndReadEveryOwnerCountingQueries(): array
+    {
+        DB::flushQueryLog();
         DB::enableQueryLog();
         $companies = $this->listAllCompanies([]);
-        $this->assertCount(self::PAGE_SIZE, $companies->items());
         $companies->getCollection()->each(fn (Company $company): string => $company->ownerAccount->email);
         $queryCount = count(DB::getQueryLog());
         DB::disableQueryLog();
 
-        return $queryCount;
+        return [$companies, $queryCount];
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, Company>  $companies
+     */
+    protected function assertReadWithFewerQueriesThanRows(LengthAwarePaginator $companies, int $queryCount): void
+    {
+        $this->assertCount(self::PAGE_SIZE, $companies->items());
+        $this->assertLessThan(self::PAGE_SIZE, $queryCount);
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function provideWildcardNames(): array
+    {
+        return [
+            'a percent sign' => ['%', '100% Cotton'],
+            'an underscore' => ['_', 'Blue_Line Logistics'],
+        ];
     }
 
     /**

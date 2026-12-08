@@ -55,7 +55,7 @@ class Country extends Model
      */
     public static function namesByCode(): array
     {
-        return static::query()->orderBy('name')->pluck('name', 'code')->all();
+        return static::query()->pluck('name', 'code')->all();
     }
 
     protected static function newFactory(): CountryFactory

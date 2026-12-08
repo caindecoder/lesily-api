@@ -10,13 +10,14 @@ use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Companies\IO\Filament\Pages\ListAllCompanies;
 
 class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
 {
-    use ArrangesCompaniesToList;
     use FreeTierCompany;
 
     protected User $platformAdmin;
@@ -70,19 +71,6 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertPageShows($testable, $oldestCompany);
     }
 
-    #[Test]
-    public function when_staff_show_twenty_five_a_page_then_the_oldest_company_is_on_the_first_page(): void
-    {
-        // Given a page's worth of companies older than Contoso, the oldest one apart
-        $oldestCompany = $this->aPageOfOlderCompanies();
-
-        // When staff choose twenty-five companies a page
-        $testable = $this->browseCompanies()->set('tableRecordsPerPage', 25);
-
-        // Then Contoso and the oldest company share the first page
-        $this->assertFirstPageHolds($testable, $oldestCompany);
-    }
-
     // Happy
     #[Test]
     public function when_staff_search_on_the_page_then_only_the_matching_company_is_shown(): void
@@ -107,8 +95,8 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         // When staff filter the page
         $testable = $this->browseCompanies()->filterTable($filteredField, $filterValue);
 
-        // Then only Contoso is shown
-        $this->assertOnlyMatchFound($testable, $this->company);
+        // Then the filter offers that value, and only Contoso is shown
+        $this->assertFilteredToContoso($testable, $filteredField, $filterValue);
     }
 
     #[Test]
@@ -167,18 +155,23 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $testable->assertCanSeeTableRecords([$shownCompany]);
         $testable->assertCanNotSeeTableRecords([$this->company]);
-    }
-
-    protected function assertFirstPageHolds(Testable $testable, Company $oldestCompany): void
-    {
-        $testable->assertCanSeeTableRecords([$this->company, $oldestCompany]);
-        $testable->assertCountTableRecords(self::PAGE_SIZE + 1);
+        $component = $testable->instance();
+        $this->assertInstanceOf(ListAllCompanies::class, $component);
+        $companies = $component->getTableRecords();
+        $this->assertInstanceOf(LengthAwarePaginator::class, $companies);
+        $this->assertCount(1, $companies->items());
     }
 
     protected function assertOnlyMatchFound(Testable $testable, Company $foundCompany): void
     {
         $testable->assertCanSeeTableRecords([$foundCompany]);
         $testable->assertCountTableRecords(1);
+    }
+
+    protected function assertFilteredToContoso(Testable $testable, string $filteredField, string $filterValue): void
+    {
+        $testable->assertTableFilterExists($filteredField, fn (SelectFilter $selectFilter): bool => array_key_exists($filterValue, $selectFilter->getOptions()));
+        $this->assertOnlyMatchFound($testable, $this->company);
     }
 
     protected function assertDetailsShown(TestResponse $response, Company $otherCompany): void
@@ -197,6 +190,8 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
             'action' => 'company_list_viewed',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'Symfony',
         ]);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }

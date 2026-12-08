@@ -38,25 +38,22 @@ class ListAllCompanies extends Page implements HasTable
         return $schema->components([EmbeddedTable::make()]);
     }
 
-    public function table(Table $table): Table
+    protected function table(Table $table): Table
     {
         return $table
-            ->records(fn (?string $search, array $filters, int $page, int $recordsPerPage): LengthAwarePaginator => $this->companies([
+            ->records(fn (?string $search, array $filters, int $page): LengthAwarePaginator => $this->companies([
                 'search' => $search,
                 'plan' => $filters['plan']['value'] ?? null,
                 'status' => $filters['status']['value'] ?? null,
                 'country' => $filters['country']['value'] ?? null,
                 'page' => $page,
-                'per_page' => $recordsPerPage,
             ]))
-            ->paginated([self::PAGE_SIZE, 25, 50])
-            ->defaultPaginationPageOption(self::PAGE_SIZE)
+            ->paginated([self::PAGE_SIZE])
             ->columns([
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('country'),
-                TextColumn::make('current_billing_plan')
-                    ->label('Plan')
-                    ->formatStateUsing(fn (Company $company): ?string => $company->current_billing_plan?->label())
+                TextColumn::make('plan')
+                    ->state(fn (Company $company): ?string => $company->current_billing_plan?->label())
                     ->placeholder('—'),
                 TextColumn::make('status')
                     ->formatStateUsing(fn (Company $company): string => $this->statusWords()[$company->status->value]),

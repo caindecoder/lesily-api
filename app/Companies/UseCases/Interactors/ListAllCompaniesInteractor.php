@@ -30,6 +30,7 @@ class ListAllCompaniesInteractor
                 ->when($listAllCompaniesCommand->country, fn (Builder $builder, string $country) => $builder->where('country', $country))
                 ->when($listAllCompaniesCommand->search, fn (Builder $builder, string $search) => $this->matching($builder, $search))
                 ->latest()
+                ->orderByDesc('id')
                 ->paginate(perPage: $listAllCompaniesCommand->perPage ?? 15, page: $listAllCompaniesCommand->page ?? 1);
 
             $this->recordView($this->queryContextOf($listAllCompaniesCommand, $companies), $platformAdmin, $requestOrigin);

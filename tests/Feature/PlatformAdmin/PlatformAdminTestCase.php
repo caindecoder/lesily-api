@@ -5,18 +5,28 @@ namespace Tests\Feature\PlatformAdmin;
 use Tests\TestCase;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use App\Companies\Entities\Company;
+use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
+use App\Companies\Enums\CompanyStatus;
 use Illuminate\Database\QueryException;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
+use App\Foundation\Billing\Enums\BillingPlan;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\CountryConfig\Entities\Country;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 
 abstract class PlatformAdminTestCase extends TestCase
 {
     use CreatesInvoices;
+    use FreeTierCompany;
     use HasPlatformAdmin;
     use InducesDatabaseFailures;
+
+    protected const int PAGE_SIZE = 15;
+
+    protected const string OTHER_COMPANY_NAME = 'Fabrikam';
 
     /**
      * Probe the platform.admin-gated surface (routes/testing.php) as $user, or
@@ -156,5 +166,60 @@ abstract class PlatformAdminTestCase extends TestCase
             ['components' => [['snapshot' => $snapshot, 'updates' => $updates, 'calls' => [['path' => '', 'method' => $method, 'params' => []]]]]],
             ['X-Livewire' => 'true'],
         );
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function provideFilteredFields(): array
+    {
+        return [
+            'plan' => ['plan'],
+            'status' => ['status'],
+            'country' => ['country'],
+        ];
+    }
+
+    protected function aCompanyOwnedByTheAdmin(): Company
+    {
+        $this->travelTo(now()->addDay());
+        $company = Company::factory()->named(self::OTHER_COMPANY_NAME)->onTrial()->ownedBy($this->admin)->create();
+        $this->attachMember($company, $this->admin, $this->seededRole('owner'));
+        $this->travelBack();
+
+        return $company;
+    }
+
+    protected function contosoAloneMatching(string $filteredField): string
+    {
+        return match ($filteredField) {
+            'plan' => $this->enterpriseContosoBesideATrial(),
+            'status' => $this->expiredContosoBesideATrial(),
+            default => $this->contosoBesideAnotherCountry(),
+        };
+    }
+
+    protected function enterpriseContosoBesideATrial(): string
+    {
+        $this->company->update(['current_billing_plan' => BillingPlan::Enterprise]);
+        Company::factory()->onTrial()->create();
+        Company::factory()->onPlan(BillingPlan::Free)->create();
+
+        return BillingPlan::Enterprise->value;
+    }
+
+    protected function expiredContosoBesideATrial(): string
+    {
+        $this->company->update(['status' => CompanyStatus::TrialExpired]);
+        Company::factory()->onTrial()->create();
+
+        return CompanyStatus::TrialExpired->value;
+    }
+
+    protected function contosoBesideAnotherCountry(): string
+    {
+        Company::factory()->inCountry(Country::factory()->create())->create();
+
+        return $this->company->country;
     }
 }
