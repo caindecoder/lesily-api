@@ -10,19 +10,14 @@ use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
-use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\CountryConfig\Entities\Country;
 use App\Companies\IO\Filament\Pages\ListAllCompanies;
 
 class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
 {
+    use ArrangesCompaniesToList;
     use FreeTierCompany;
-
-    protected const int PAGE_SIZE = 15;
-
-    protected const string OTHER_COMPANY_NAME = 'Fabrikam';
 
     protected User $platformAdmin;
 
@@ -75,6 +70,19 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertPageShows($testable, $oldestCompany);
     }
 
+    #[Test]
+    public function when_staff_show_twenty_five_a_page_then_the_oldest_company_is_on_the_first_page(): void
+    {
+        // Given a page's worth of companies older than Contoso, the oldest one apart
+        $oldestCompany = $this->aPageOfOlderCompanies();
+
+        // When staff choose twenty-five companies a page
+        $testable = $this->browseCompanies()->set('tableRecordsPerPage', 25);
+
+        // Then Contoso and the oldest company share the first page
+        $this->assertFirstPageHolds($testable, $oldestCompany);
+    }
+
     // Happy
     #[Test]
     public function when_staff_search_on_the_page_then_only_the_matching_company_is_shown(): void
@@ -90,11 +98,11 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     #[Test]
-    #[DataProvider('providePageFilters')]
+    #[DataProvider('provideFilteredFields')]
     public function when_staff_filter_on_the_page_then_only_the_matching_companies_are_shown(string $filteredField): void
     {
         // Given Contoso matches the filter and another company beside it does not
-        $filterValue = $this->contosoMatchingOnly($filteredField);
+        $filterValue = $this->contosoAloneMatching($filteredField);
 
         // When staff filter the page
         $testable = $this->browseCompanies()->filterTable($filteredField, $filterValue);
@@ -161,64 +169,16 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable->assertCanNotSeeTableRecords([$this->company]);
     }
 
-    protected function aCompanyOwnedByTheAdmin(): Company
+    protected function assertFirstPageHolds(Testable $testable, Company $oldestCompany): void
     {
-        $this->travelTo(now()->addDay());
-        $company = Company::factory()->named(self::OTHER_COMPANY_NAME)->onTrial()->ownedBy($this->admin)->create();
-        $this->attachMember($company, $this->admin, $this->seededRole('owner'));
-        $this->travelBack();
-
-        return $company;
+        $testable->assertCanSeeTableRecords([$this->company, $oldestCompany]);
+        $testable->assertCountTableRecords(self::PAGE_SIZE + 1);
     }
 
     protected function assertOnlyMatchFound(Testable $testable, Company $foundCompany): void
     {
         $testable->assertCanSeeTableRecords([$foundCompany]);
         $testable->assertCountTableRecords(1);
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    public static function providePageFilters(): array
-    {
-        return [
-            'plan' => ['plan'],
-            'status' => ['status'],
-            'country' => ['country'],
-        ];
-    }
-
-    protected function contosoMatchingOnly(string $filteredField): string
-    {
-        return match ($filteredField) {
-            'plan' => $this->enterpriseContosoBesideATrial(),
-            'status' => $this->expiredContosoBesideATrial(),
-            default => $this->contosoBesideAnotherCountry(),
-        };
-    }
-
-    protected function enterpriseContosoBesideATrial(): string
-    {
-        $this->company->update(['current_billing_plan' => BillingPlan::Enterprise]);
-        Company::factory()->onTrial()->create();
-
-        return BillingPlan::Enterprise->value;
-    }
-
-    protected function expiredContosoBesideATrial(): string
-    {
-        $this->company->update(['status' => CompanyStatus::TrialExpired]);
-        Company::factory()->onTrial()->create();
-
-        return CompanyStatus::TrialExpired->value;
-    }
-
-    protected function contosoBesideAnotherCountry(): string
-    {
-        Company::factory()->inCountry(Country::factory()->create())->create();
-
-        return $this->company->country;
     }
 
     protected function assertDetailsShown(TestResponse $response, Company $otherCompany): void
@@ -228,7 +188,7 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
             self::OTHER_COMPANY_NAME, 'LK', '—', 'On trial', $this->admin->name, $this->admin->email, $otherCompany->created_at->format('Y-m-d'),
             'Contoso', 'LK', 'Free', 'Trial ended', $this->owner->name, $this->owner->email, $this->company->created_at->format('Y-m-d'),
         ]);
-        $response->assertSee('Sri Lanka');
+        $response->assertSee(['Sri Lanka', 'Enterprise']);
     }
 
     protected function assertViewRecordedFor(User $platformAdmin): void

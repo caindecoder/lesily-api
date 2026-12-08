@@ -27,6 +27,8 @@ class ListAllCompanies extends Page implements HasTable
 {
     use InteractsWithTable;
 
+    protected const int PAGE_SIZE = 15;
+
     protected static ?string $slug = 'companies';
 
     protected static ?string $title = 'Companies';
@@ -47,8 +49,8 @@ class ListAllCompanies extends Page implements HasTable
                 'page' => $page,
                 'per_page' => $recordsPerPage,
             ]))
-            ->paginated([15, 25, 50])
-            ->defaultPaginationPageOption(15)
+            ->paginated([self::PAGE_SIZE, 25, 50])
+            ->defaultPaginationPageOption(self::PAGE_SIZE)
             ->columns([
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('country'),
@@ -101,7 +103,7 @@ class ListAllCompanies extends Page implements HasTable
         } catch (ValidationException $validationException) {
             Notification::make()->title($validationException->getMessage())->danger()->send();
 
-            return new LengthAwarePaginator([], 0, 15);
+            return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 
         return app(ListAllCompaniesInteractor::class)->execute($listAllCompaniesCommand, $platformAdmin, RequestOrigin::fromRequest(request()));

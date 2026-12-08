@@ -7,25 +7,19 @@ use RuntimeException;
 use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
-use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
-use App\Foundation\Billing\Enums\BillingPlan;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
-use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Companies\UseCases\Commands\ListAllCompaniesCommand;
 use App\Companies\UseCases\Interactors\ListAllCompaniesInteractor;
 
 class ListAllCompaniesTest extends PlatformAdminTestCase
 {
+    use ArrangesCompaniesToList;
     use FreeTierCompany;
-
-    protected const int PAGE_SIZE = 15;
-
-    protected const string OTHER_COMPANY_NAME = 'Fabrikam';
 
     protected const string ORIGIN_IP = '198.51.100.7';
 
@@ -175,11 +169,11 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
     }
 
     #[Test]
-    #[DataProvider('provideFilters')]
+    #[DataProvider('provideFilteredFields')]
     public function when_staff_filter_the_list_then_only_the_matching_companies_are_listed_and_the_filter_is_recorded(string $filteredField): void
     {
         // Given Contoso matches the filter and another company beside it does not
-        $filter = $this->contosoMatchingOnly($filteredField);
+        $filter = [$filteredField => $this->contosoAloneMatching($filteredField)];
 
         // When staff filter the list
         $companies = $this->listAllCompanies($filter);
@@ -244,14 +238,6 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
     {
         $this->assertSame('induced audit failure', $runtimeException->getMessage());
         $this->assertDatabaseMissing('audit_trail', ['action' => 'company_list_viewed']);
-    }
-
-    protected function aCompanyOwnedByTheAdmin(): Company
-    {
-        $company = Company::factory()->named(self::OTHER_COMPANY_NAME)->ownedBy($this->admin)->create();
-        $this->attachMember($company, $this->admin, $this->seededRole('owner'));
-
-        return $company;
     }
 
     /**
@@ -332,61 +318,5 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
             'owner_email' => $this->owner->email,
             default => $this->company->{$searchedField},
         };
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    public static function provideFilters(): array
-    {
-        return [
-            'plan' => ['plan'],
-            'status' => ['status'],
-            'country' => ['country'],
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function contosoMatchingOnly(string $filteredField): array
-    {
-        return match ($filteredField) {
-            'plan' => $this->enterpriseContosoBesideATrial(),
-            'status' => $this->expiredContosoBesideATrial(),
-            default => $this->contosoBesideAnotherCountry(),
-        };
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function enterpriseContosoBesideATrial(): array
-    {
-        $this->company->update(['current_billing_plan' => BillingPlan::Enterprise]);
-        Company::factory()->onTrial()->create();
-
-        return ['plan' => BillingPlan::Enterprise->value];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function expiredContosoBesideATrial(): array
-    {
-        $this->company->update(['status' => CompanyStatus::TrialExpired]);
-        Company::factory()->onTrial()->create();
-
-        return ['status' => CompanyStatus::TrialExpired->value];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function contosoBesideAnotherCountry(): array
-    {
-        Company::factory()->inCountry(Country::factory()->create())->create();
-
-        return ['country' => $this->company->country];
     }
 }
