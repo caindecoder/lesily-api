@@ -12,6 +12,7 @@ use App\Companies\Enums\CompanyStatus;
 use App\Companies\Entities\CompanyUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use App\Companies\Values\PlatformCounts;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
@@ -20,6 +21,7 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
+use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
 abstract class PlatformAdminTestCase extends TestCase
 {
@@ -37,6 +39,8 @@ abstract class PlatformAdminTestCase extends TestCase
     protected const string ORIGIN_USER_AGENT = 'Staff console browser';
 
     protected const string ORIGIN_REQUEST_ID = 'staff-read-request';
+
+    protected const string VIEWED_AT = '2026-12-09 10:00:00';
 
     protected User $platformAdmin;
 
@@ -249,5 +253,22 @@ abstract class PlatformAdminTestCase extends TestCase
             ->where('company_id', $this->company->getKey())
             ->where('user_id', $this->owner->getKey())
             ->update(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null]);
+    }
+
+    protected function viewPlatformDashboard(): PlatformCounts
+    {
+        return app(ViewPlatformDashboardInteractor::class)->execute();
+    }
+
+    /**
+     * @param  array{signups: array{int, int}, companiesByStatus: array<string, int>, companiesByPlan: array<string, int>, people: array{int, int}, trialsEndingSoon: int}  $expectedCounts
+     */
+    protected function assertPlatformCounts(PlatformCounts $platformCounts, array $expectedCounts): void
+    {
+        $this->assertSame($expectedCounts['signups'], [$platformCounts->signups, $platformCounts->recentSignups]);
+        $this->assertSame($expectedCounts['companiesByStatus'], $platformCounts->companiesByStatus);
+        $this->assertSame($expectedCounts['companiesByPlan'], $platformCounts->companiesByPlan);
+        $this->assertSame($expectedCounts['people'], [$platformCounts->peopleInACompany, $platformCounts->accounts]);
+        $this->assertSame($expectedCounts['trialsEndingSoon'], $platformCounts->trialsEndingSoon);
     }
 }
