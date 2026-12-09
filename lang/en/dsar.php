@@ -177,6 +177,8 @@ return [
             'access_log_purged' => 'Old sign-in records deleted',
             'notification_preferences_changed' => 'Notification preferences updated',
             'company_list_viewed' => 'Viewed the companies',
+            'company_viewed' => 'Viewed the company',
+            'emergency_contact_viewed' => 'Viewed the owner\'s emergency contact',
         ],
         'subject_type' => [
             'dsar_request' => 'A data request',

@@ -58,6 +58,8 @@ enum AuditAction: string
     case AccessLogPurged = 'access_log_purged';
     case NotificationPreferencesChanged = 'notification_preferences_changed';
     case CompanyListViewed = 'company_list_viewed';
+    case CompanyViewed = 'company_viewed';
+    case EmergencyContactViewed = 'emergency_contact_viewed';
 
     /**
      * The actions the audit logs show beside the access log.
