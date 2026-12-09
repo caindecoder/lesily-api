@@ -28,6 +28,14 @@ trait FreeTierCompany
 
     protected const int READY_MADE_PEOPLE = 3;
 
+    protected const string READY_MADE_CONTACT_NAME = 'Kamala Perera';
+
+    protected const string READY_MADE_CONTACT_EMAIL = 'kamala@contoso.lk';
+
+    protected const string READY_MADE_CONTACT_PHONE = '+94771234567';
+
+    protected const string READY_MADE_CONTACT_RELATIONSHIP = 'spouse';
+
     protected Company $company;
 
     protected User $owner;
@@ -68,10 +76,10 @@ trait FreeTierCompany
             'epfNumber' => fake()->unique()->numerify('EPF-#######'),
             'country' => 'LK',
             'owner' => $owner,
-            'emergencyContactName' => 'Kamala Perera',
-            'emergencyContactEmail' => 'kamala@contoso.lk',
-            'emergencyContactPhone' => '+94771234567',
-            'emergencyContactRelationship' => 'spouse',
+            'emergencyContactName' => self::READY_MADE_CONTACT_NAME,
+            'emergencyContactEmail' => self::READY_MADE_CONTACT_EMAIL,
+            'emergencyContactPhone' => self::READY_MADE_CONTACT_PHONE,
+            'emergencyContactRelationship' => self::READY_MADE_CONTACT_RELATIONSHIP,
         ]), new RequestOrigin('198.51.100.4', null, null));
     }
 

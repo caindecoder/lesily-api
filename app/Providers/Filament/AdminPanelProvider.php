@@ -14,6 +14,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use App\Companies\IO\Filament\Pages\ListAllCompanies;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -56,6 +57,7 @@ class AdminPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 ListAllCompanies::class,
+                ViewCompanyDetail::class,
             ])
             ->middleware([
                 EncryptCookies::class,

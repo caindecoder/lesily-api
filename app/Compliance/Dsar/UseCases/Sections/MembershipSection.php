@@ -26,7 +26,7 @@ class MembershipSection implements DsarSectionProvider
 
         return [
             'company' => ['id' => $company->getKey(), 'name' => $company->name],
-            'role' => $companyUser->role?->code,
+            'role' => $companyUser->role->code,
             'joined_at' => $companyUser->created_at?->toISOString(),
             'emergency_contact' => [
                 'name' => $companyUser->emergency_contact_name,

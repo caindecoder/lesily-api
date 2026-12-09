@@ -9,12 +9,16 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
+use App\Companies\Entities\CompanyUser;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
+use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 
 abstract class PlatformAdminTestCase extends TestCase
@@ -27,6 +31,14 @@ abstract class PlatformAdminTestCase extends TestCase
     protected const int PAGE_SIZE = 15;
 
     protected const string OTHER_COMPANY_NAME = 'Fabrikam';
+
+    protected const string ORIGIN_IP = '198.51.100.7';
+
+    protected const string ORIGIN_USER_AGENT = 'Staff console browser';
+
+    protected const string ORIGIN_REQUEST_ID = 'staff-read-request';
+
+    protected User $platformAdmin;
 
     /**
      * Probe the platform.admin-gated surface (routes/testing.php) as $user, or
@@ -221,5 +233,21 @@ abstract class PlatformAdminTestCase extends TestCase
         Company::factory()->inCountry(Country::factory()->create())->create();
 
         return $this->company->country;
+    }
+
+    protected function assertReadRecorded(AuditAction $auditAction, AuditSubjectType $auditSubjectType, Model $model): void
+    {
+        $auditEntry = AuditEntry::query()->where('action', $auditAction)->sole();
+        $this->assertSame([$auditSubjectType, $model->getKey(), $this->company->getKey()], [$auditEntry->subject_type, $auditEntry->subject_id, $auditEntry->company_id]);
+        $this->assertSame([$this->platformAdmin->getKey(), AuditEntry::STAFF_ROLE_CODE, 'info'], [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->severity]);
+        $this->assertSame([self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID], [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id]);
+    }
+
+    protected function clearTheOwnersEmergencyContact(): void
+    {
+        CompanyUser::query()
+            ->where('company_id', $this->company->getKey())
+            ->where('user_id', $this->owner->getKey())
+            ->update(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null]);
     }
 }
