@@ -7,6 +7,7 @@ use Filament\Pages\Page;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Filament\Facades\Filament;
+use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
 use App\Companies\Enums\CompanyStatus;
 use App\Companies\Entities\CompanyUser;
@@ -27,6 +28,7 @@ class ViewCompanyDetail extends Page
 
     protected static bool $shouldRegisterNavigation = false;
 
+    #[Locked]
     public string $companyId;
 
     /** @var array{name: string, brNumber: string, epfNumber: string, country: string, createdOn: string} */

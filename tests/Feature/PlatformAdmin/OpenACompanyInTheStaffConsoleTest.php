@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 {
@@ -77,6 +78,23 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then the refusal is shown, and only the page's view is recorded
         $testable->assertNotified('No emergency contact is set.');
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    #[Test]
+    public function when_the_page_is_tampered_to_hold_another_company_then_the_change_is_refused(): void
+    {
+        // Given Contoso's page is open, and another company the ready-made admin owns
+        $testable = $this->openTheCompanyDetail();
+        $otherCompany = $this->aCompanyOwnedByTheAdmin();
+
+        // When a request rewrites the company the page holds
+        try {
+            $testable->set('companyId', $otherCompany->getKey());
+            $this->fail('The page let its company be rewritten.');
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, and only Contoso's view is recorded
+            $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        }
     }
 
     // Edge
