@@ -11,6 +11,7 @@ use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
@@ -76,7 +77,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable->callAction('showEmergencyContact');
 
         // Then the refusal is shown, and only the page's view is recorded
-        $testable->assertNotified('No emergency contact is set.');
+        $testable->assertNotified(Notification::make()->title('No emergency contact is set.')->danger());
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
@@ -121,7 +122,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable = $this->openTheCompanyDetail();
 
         // Then its status is on trial, it holds no plan, and its trial's end date is shown
-        $testable->assertSeeInOrder(['On trial', '—', self::TRIAL_ENDS_ON]);
+        $testable->assertSeeTextInOrder(['On trial', '—', self::TRIAL_ENDS_ON]);
     }
 
     #[Test]
@@ -162,7 +163,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then the owner's contact is shown in the Owner section, and the showing is recorded
         $this->assertContactShown($testable);
-        $this->assertDatabaseHas('audit_trail', ['action' => 'emergency_contact_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'subject_id' => $this->owner->getKey()]);
+        $this->assertDatabaseHas('audit_trail', ['action' => 'emergency_contact_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'subject_id' => $this->owner->getKey(), 'company_id' => $this->company->getKey()]);
     }
 
     #[Test]
@@ -210,7 +211,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
     protected function assertCompanyPageShown(TestResponse $response): void
     {
         $response->assertOk();
-        $response->assertSeeTextInOrder(['Contoso', $this->company->br_number, $this->company->epf_number, 'LK']);
+        $response->assertSeeTextInOrder(['Contoso', $this->company->br_number, $this->company->epf_number, 'LK', $this->company->created_at->format('Y-m-d')]);
         $response->assertSeeTextInOrder([self::OWNER_NAME, $this->owner->email, 'Hidden']);
         $response->assertSeeTextInOrder([self::MEMBER_NAME, 'Employee', self::ADMIN_NAME, 'Admin', self::OWNER_NAME, 'Owner']);
         $response->assertDontSee(self::READY_MADE_CONTACT_NAME);

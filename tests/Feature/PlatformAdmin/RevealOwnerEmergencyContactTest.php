@@ -107,6 +107,7 @@ class RevealOwnerEmergencyContactTest extends PlatformAdminTestCase
             [$companyUser->emergency_contact_name, $companyUser->emergency_contact_email, $companyUser->emergency_contact_phone, $companyUser->emergency_contact_relationship],
         );
         $this->assertReadRecorded(AuditAction::EmergencyContactViewed, AuditSubjectType::User, $this->owner);
+        $this->assertDatabaseHas('audit_trail', ['event_class' => 'EmergencyContactViewed', 'description' => 'Platform admin viewed the owner\'s emergency contact.']);
     }
 
     protected function revealOwnerEmergencyContact(string $companyId): CompanyUser

@@ -99,7 +99,7 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
 
     // Happy
     #[Test]
-    public function when_staff_open_a_company_then_they_see_its_details_owner_and_members_and_the_view_is_recorded(): void
+    public function when_staff_open_a_company_then_they_see_its_members_and_the_view_is_recorded(): void
     {
         // Given Contoso's people named so that name order reverses the order they joined
         $this->namePeopleAgainstJoinOrder();
@@ -110,6 +110,7 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
         // Then its three members are listed by name with their roles, and the view is recorded against Contoso
         $this->assertMembersShown($company, [[$this->member, 'employee'], [$this->admin, 'admin'], [$this->owner, 'owner']]);
         $this->assertReadRecorded(AuditAction::CompanyViewed, AuditSubjectType::Company, $this->company);
+        $this->assertDatabaseHas('audit_trail', ['event_class' => 'CompanyViewed', 'description' => 'Platform admin viewed a company.']);
     }
 
     protected function viewCompanyDetail(string $companyId): Company
