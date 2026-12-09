@@ -8,6 +8,7 @@ use Tests\Concerns\FreeTierCompany;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
 
 class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
@@ -25,18 +26,20 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     // Edge
-    #[Test]
-    public function when_a_count_cannot_be_read_then_the_dashboard_shows_a_dash_for_it_and_the_other_counts(): void
+    #[Test, DataProvider('provideFiguresThatFailToLoad')]
+    public function when_a_count_cannot_be_read_then_the_dashboard_shows_a_dash_for_it_and_the_other_counts(string $sqlFragment, string $figureLabel): void
     {
-        // Given Contoso, and the trials-ending read failing
+        // Given Contoso beside fifteen companies, and one of the dashboard's reads failing
+        $this->aPlatformWithEveryFigureDistinct();
         Exceptions::fake();
-        $this->failTheRead('`trial_ends_at`');
+        $this->failTheRead($sqlFragment);
 
         // When staff open the dashboard
         $testable = $this->openTheDashboard();
 
-        // Then that figure shows it could not be loaded, Contoso's signup still shows, and the failure is reported once
-        $testable->assertSeeTextInOrder(['All time', '1', 'Trials ending in the next 7 days', '—', "couldn't load"]);
+        // Then that figure shows it could not be loaded, the others still show, and the failure is reported once
+        $testable->assertSeeTextInOrder([$figureLabel, '—', "couldn't load"]);
+        $testable->assertSeeTextInOrder(['All time', '16', 'People in a company', '18']);
         Exceptions::assertReportedCount(1);
     }
 
@@ -71,6 +74,15 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
             'People in a company', '18', 'All accounts', '19',
             'Trials ending in the next 7 days', '8',
         ]);
+    }
+
+    public static function provideFiguresThatFailToLoad(): array
+    {
+        return [
+            'trials ending soon' => ['`trial_ends_at`', 'Trials ending in the next 7 days'],
+            'companies by status' => ['group by `status`', 'On trial'],
+            'companies by plan' => ['group by `current_billing_plan`', 'No plan'],
+        ];
     }
 
     protected function openTheDashboard(): Testable

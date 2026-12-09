@@ -8,6 +8,7 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -45,7 +46,8 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
 
         // Then that read's figures are missing, the others are Contoso's, and the failure is reported
         $this->assertPlatformCounts($platformCounts, array_replace(self::READY_MADE_COUNTED, $blankedCounts));
-        Exceptions::assertReported(fn (RuntimeException $runtimeException): bool => $runtimeException->getMessage() === "Platform count {$figure} could not be read.");
+        Exceptions::assertReported(fn (RuntimeException $runtimeException): bool => $runtimeException->getMessage() === "Platform count {$figure} could not be read."
+            && $runtimeException->getPrevious() instanceof QueryException);
     }
 
     #[Test, DataProvider('provideSignupDates')]
