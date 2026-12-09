@@ -2,20 +2,78 @@
 
 namespace App\Companies\UseCases\Interactors;
 
+use Closure;
+use App\Models\User;
+use RuntimeException;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use App\Companies\Entities\Company;
+use App\Companies\Enums\CompanyStatus;
+use Illuminate\Database\QueryException;
 use App\Companies\Values\PlatformCounts;
+use App\Foundation\Billing\Enums\BillingPlan;
 
 class ViewPlatformDashboardInteractor
 {
     public function execute(): PlatformCounts
     {
+        $viewedAt = CarbonImmutable::now();
+        $signups = $this->countOrNothing('signups', fn (): array => $this->signups());
+
         return new PlatformCounts(
-            0,
-            0,
-            ['trial' => 0, 'trial_expired' => 0],
-            ['none' => 0, 'free' => 0, 'starter' => 0, 'pro' => 0, 'enterprise' => 0],
-            0,
-            1,
-            0,
+            $signups['signups'] ?? null,
+            $signups['recent'] ?? null,
+            $this->countOrNothing('companies by status', fn (): array => $this->companiesByStatus()),
+            $this->countOrNothing('companies by plan', fn (): array => $this->companiesByPlan()),
+            $this->countOrNothing('people in a company', fn (): int => DB::table('company_user')->count()),
+            $this->countOrNothing('accounts', fn (): int => User::query()->count()),
+            $this->countOrNothing('trials ending soon', fn (): int => Company::query()->where('trial_ends_at', '<=', $viewedAt->addDays(7))->count()),
         );
+    }
+
+    protected function countOrNothing(string $figure, Closure $read): mixed
+    {
+        try {
+            return $read();
+        } catch (QueryException $queryException) {
+            report(new RuntimeException("Platform count {$figure} could not be read.", previous: $queryException));
+
+            return null;
+        }
+    }
+
+    /**
+     * @return array{signups: int, recent: int}
+     */
+    protected function signups(): array
+    {
+        /** @var object{signups: int, recent: int} $stdClass */
+        $stdClass = Company::query()->toBase()->selectRaw('count(*) as signups, count(*) as recent')->sole();
+
+        return ['signups' => $stdClass->signups, 'recent' => $stdClass->recent];
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    protected function companiesByStatus(): array
+    {
+        $companiesPerStatus = Company::query()->toBase()->groupBy('status')->selectRaw('status, count(*) as companies')->pluck('companies', 'status')->all();
+
+        return collect(CompanyStatus::cases())
+            ->mapWithKeys(fn (CompanyStatus $companyStatus): array => [$companyStatus->value => (int) ($companiesPerStatus[$companyStatus->value] ?? 0)])
+            ->all();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    protected function companiesByPlan(): array
+    {
+        $companiesPerPlan = Company::query()->toBase()->groupBy('current_billing_plan')->selectRaw('current_billing_plan, count(*) as companies')->pluck('companies', 'current_billing_plan')->all();
+
+        return ['none' => 0] + collect(BillingPlan::cases())
+            ->mapWithKeys(fn (BillingPlan $billingPlan): array => [$billingPlan->value => (int) ($companiesPerPlan[$billingPlan->value] ?? 0)])
+            ->all();
     }
 }

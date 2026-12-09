@@ -5,6 +5,7 @@ namespace Tests\Feature\PlatformAdmin;
 use Tests\TestCase;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
@@ -261,7 +262,7 @@ abstract class PlatformAdminTestCase extends TestCase
     }
 
     /**
-     * @param  array{signups: array{int, int}, companiesByStatus: array<string, int>, companiesByPlan: array<string, int>, people: array{int, int}, trialsEndingSoon: int}  $expectedCounts
+     * @param  array{signups: array{?int, ?int}, companiesByStatus: array<string, int>|null, companiesByPlan: array<string, int>|null, people: array{?int, ?int}, trialsEndingSoon: ?int}  $expectedCounts
      */
     protected function assertPlatformCounts(PlatformCounts $platformCounts, array $expectedCounts): void
     {
@@ -270,5 +271,14 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame($expectedCounts['companiesByPlan'], $platformCounts->companiesByPlan);
         $this->assertSame($expectedCounts['people'], [$platformCounts->peopleInACompany, $platformCounts->accounts]);
         $this->assertSame($expectedCounts['trialsEndingSoon'], $platformCounts->trialsEndingSoon);
+    }
+
+    protected function failTheRead(string $sqlFragment): void
+    {
+        DB::beforeExecuting(function (string $query) use ($sqlFragment): void {
+            if (str_contains($query, $sqlFragment)) {
+                throw $this->syntheticQueryException(['sqlstate' => 'HY000', 'code' => 2006, 'message' => 'MySQL server has gone away']);
+            }
+        });
     }
 }
