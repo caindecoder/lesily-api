@@ -143,7 +143,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable->callAction('showEmergencyContact');
 
         // Then the owner's contact is shown in the Owner section, and the showing is recorded
-        $testable->assertSeeInOrder([self::READY_MADE_CONTACT_NAME, self::READY_MADE_CONTACT_RELATIONSHIP, self::READY_MADE_CONTACT_PHONE, self::READY_MADE_CONTACT_EMAIL]);
+        $this->assertContactShown($testable);
         $this->assertDatabaseHas('audit_trail', ['action' => 'emergency_contact_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'subject_id' => $this->owner->getKey()]);
     }
 
@@ -183,12 +183,18 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable->assertActionHidden('showEmergencyContact');
     }
 
+    protected function assertContactShown(Testable $testable): void
+    {
+        $testable->assertSeeText([self::READY_MADE_CONTACT_NAME, self::READY_MADE_CONTACT_RELATIONSHIP, self::READY_MADE_CONTACT_PHONE, self::READY_MADE_CONTACT_EMAIL]);
+        $testable->assertDontSeeText('Hidden');
+    }
+
     protected function assertCompanyPageShown(TestResponse $response): void
     {
         $response->assertOk();
-        $response->assertSeeInOrder(['Contoso', $this->company->br_number, $this->company->epf_number, 'LK']);
-        $response->assertSeeInOrder([self::OWNER_NAME, $this->owner->email, 'Hidden']);
-        $response->assertSeeInOrder([self::MEMBER_NAME, 'Employee', self::ADMIN_NAME, 'Admin', self::OWNER_NAME, 'Owner']);
+        $response->assertSeeTextInOrder(['Contoso', $this->company->br_number, $this->company->epf_number, 'LK']);
+        $response->assertSeeTextInOrder([self::OWNER_NAME, $this->owner->email, 'Hidden']);
+        $response->assertSeeTextInOrder([self::MEMBER_NAME, 'Employee', self::ADMIN_NAME, 'Admin', self::OWNER_NAME, 'Owner']);
         $response->assertDontSee(self::READY_MADE_CONTACT_NAME);
     }
 }

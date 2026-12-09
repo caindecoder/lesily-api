@@ -32,10 +32,10 @@ class ViewCompanyDetail extends Page
     /** @var array{name: string, brNumber: string, epfNumber: string, country: string, createdOn: string} */
     public array $overview;
 
-    /** @var array{name: ?string, email: ?string} */
+    /** @var array{name: string, email: string} */
     public array $owner;
 
-    /** @var array<int, array{name: ?string, role: ?string}> */
+    /** @var array<int, array{name: string, role: string}> */
     public array $members;
 
     public bool $ownerHasEmergencyContact;
@@ -63,15 +63,15 @@ class ViewCompanyDetail extends Page
             'createdOn' => $viewedCompany->created_at->format('Y-m-d'),
         ];
         $companyUser = $this->ownerMembershipOf($viewedCompany);
-        $this->owner = ['name' => $companyUser?->user?->name, 'email' => $companyUser?->user?->email];
+        $this->owner = ['name' => $companyUser->user->name, 'email' => $companyUser->user->email];
         $this->members = $viewedCompany->memberships
-            ->map(fn (CompanyUser $companyUser): array => ['name' => $companyUser->user?->name, 'role' => $companyUser->role?->name])
+            ->map(fn (CompanyUser $companyUser): array => ['name' => $companyUser->user->name, 'role' => $companyUser->role->name])
             ->values()
             ->all();
         $this->status = $this->statusWords()[$viewedCompany->status->value];
         $this->plan = $viewedCompany->current_billing_plan?->label();
         $this->trialEndsOn = $viewedCompany->trial_ends_at?->format('Y-m-d');
-        $this->ownerHasEmergencyContact = $companyUser?->emergency_contact_name !== null;
+        $this->ownerHasEmergencyContact = $companyUser->emergency_contact_name !== null;
     }
 
     public function content(Schema $schema): Schema
@@ -88,8 +88,8 @@ class ViewCompanyDetail extends Page
                 TextEntry::make('createdOn')->label('Created')->state(fn (): string => $this->overview['createdOn']),
             ]),
             Section::make('Owner')->schema([
-                TextEntry::make('ownerName')->label('Name')->state(fn (): ?string => $this->owner['name']),
-                TextEntry::make('ownerEmail')->label('Email')->state(fn (): ?string => $this->owner['email']),
+                TextEntry::make('ownerName')->label('Name')->state(fn (): string => $this->owner['name']),
+                TextEntry::make('ownerEmail')->label('Email')->state(fn (): string => $this->owner['email']),
                 TextEntry::make('emergencyContact')
                     ->label('Emergency contact')
                     ->state(fn (): string => $this->emergencyContact ?? ($this->ownerHasEmergencyContact ? 'Hidden' : 'None set')),
@@ -98,8 +98,7 @@ class ViewCompanyDetail extends Page
                 RepeatableEntry::make('members')
                     ->hiddenLabel()
                     ->state(fn (): array => $this->members)
-                    ->schema([TextEntry::make('name'), TextEntry::make('role')])
-                    ->columns(2),
+                    ->schema([TextEntry::make('name'), TextEntry::make('role')]),
             ]),
         ]);
     }
@@ -143,9 +142,9 @@ class ViewCompanyDetail extends Page
         return [CompanyStatus::Trial->value => 'On trial', CompanyStatus::TrialExpired->value => 'Trial ended'];
     }
 
-    protected function ownerMembershipOf(Company $company): ?CompanyUser
+    protected function ownerMembershipOf(Company $company): CompanyUser
     {
-        return $company->memberships->firstWhere('user_id', $company->owner_id);
+        return $company->memberships->where('user_id', $company->owner_id)->sole();
     }
 
     protected function platformAdmin(): User

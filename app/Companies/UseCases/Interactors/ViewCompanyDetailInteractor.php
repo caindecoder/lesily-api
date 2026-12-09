@@ -20,7 +20,7 @@ class ViewCompanyDetailInteractor
                 ->with(['memberships.user:id,name,email', 'memberships.role:id,code,name'])
                 ->whereKey($viewCompanyDetailCommand->company->getKey())
                 ->sole();
-            $company->setRelation('memberships', $company->memberships->sortBy([['user.name', 'asc'], ['id', 'asc']])->values());
+            $company->setRelation('memberships', $company->memberships->sortBy('user.name')->values());
 
             $this->recordView($company, $platformAdmin, $requestOrigin);
 

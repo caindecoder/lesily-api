@@ -135,11 +135,11 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
     {
         $this->assertSame(
             array_map(fn (array $memberAndRole): mixed => $memberAndRole[0]->getKey(), $expected),
-            $company->memberships->map(fn (CompanyUser $companyUser): mixed => $companyUser->user?->getKey())->all(),
+            $company->memberships->map(fn (CompanyUser $companyUser): mixed => $companyUser->user->getKey())->all(),
         );
         $this->assertSame(
             array_column($expected, 1),
-            $company->memberships->map(fn (CompanyUser $companyUser): ?string => $companyUser->role?->code)->all(),
+            $company->memberships->map(fn (CompanyUser $companyUser): string => $companyUser->role->code)->all(),
         );
     }
 }
