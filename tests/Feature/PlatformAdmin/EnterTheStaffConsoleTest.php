@@ -183,5 +183,6 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
     {
         $response->assertOk();
         $response->assertSee('Dashboard');
+        $response->assertSeeText('People in a company');
     }
 }

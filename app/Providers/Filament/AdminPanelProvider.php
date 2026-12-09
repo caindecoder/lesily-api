@@ -5,7 +5,6 @@ namespace App\Providers\Filament;
 use Filament\Panel;
 use Livewire\Livewire;
 use Filament\PanelProvider;
-use Filament\Pages\Dashboard;
 use Filament\Support\Colors\Color;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
@@ -18,6 +17,7 @@ use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
 use Filament\Http\Middleware\DisableBladeIconComponents;
+use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
@@ -55,7 +55,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::hex('#0D9488'),
             ])
             ->pages([
-                Dashboard::class,
+                ViewPlatformDashboard::class,
                 ListAllCompanies::class,
                 ViewCompanyDetail::class,
             ])
