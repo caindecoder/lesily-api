@@ -5,6 +5,7 @@ namespace Tests\Feature\PlatformAdmin;
 use RuntimeException;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
+use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -64,6 +65,25 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
         ]));
     }
 
+    #[Test, DataProvider('provideTrialEnds')]
+    public function when_a_trial_ends_near_the_seven_day_line_then_only_one_inside_it_is_ending_soon(CompanyStatus $companyStatus, ?int $secondsAfterTheView, int $trialsEndingSoon): void
+    {
+        // Given Contoso, and a company in that state whose trial ends that long after the view
+        $this->aCompanyWhoseTrialEnds($companyStatus, $secondsAfterTheView);
+
+        // When staff view the dashboard
+        $platformCounts = $this->viewPlatformDashboard();
+
+        // Then only a trial still running that ends after the view and no later than seven days on is ending soon
+        $this->assertPlatformCounts($platformCounts, array_replace(self::READY_MADE_COUNTED, [
+            'signups' => [2, 2],
+            'companiesByStatus' => $this->statusCountsWithOneMore($companyStatus),
+            'companiesByPlan' => ['none' => 1, 'free' => 1, 'starter' => 0, 'pro' => 0, 'enterprise' => 0],
+            'people' => [self::READY_MADE_PEOPLE + 1, self::READY_MADE_PEOPLE + 2],
+            'trialsEndingSoon' => $trialsEndingSoon,
+        ]));
+    }
+
     public static function provideFailingReads(): array
     {
         return [
@@ -83,5 +103,42 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
             'created thirty days and a second before' => [30 * 86400 + 1, 1],
             'created at the moment of the view' => [0, 2],
         ];
+    }
+
+    public static function provideTrialEnds(): array
+    {
+        return [
+            'ends exactly seven days after' => [CompanyStatus::Trial, 7 * 86400, 1],
+            'ends seven days and a second after' => [CompanyStatus::Trial, 7 * 86400 + 1, 0],
+            'ends at the moment of the view' => [CompanyStatus::Trial, 0, 0],
+            'ended a second before, not yet scanned' => [CompanyStatus::Trial, -1, 0],
+            'has no end date' => [CompanyStatus::Trial, null, 0],
+            'trial ended, its date ahead' => [CompanyStatus::TrialExpired, 3 * 86400, 0],
+            'ends the next day' => [CompanyStatus::Trial, 86400, 1],
+        ];
+    }
+
+    protected function aCompanyWhoseTrialEnds(CompanyStatus $companyStatus, ?int $secondsAfterTheView): void
+    {
+        $companyFactory = Company::factory()->onTrial();
+        if ($secondsAfterTheView !== null) {
+            $companyFactory = $companyFactory->onTrialUntil(now()->addSeconds($secondsAfterTheView));
+        }
+        if ($companyStatus === CompanyStatus::TrialExpired) {
+            $companyFactory = $companyFactory->trialExpired();
+        }
+
+        $this->aCompanyOwnedByAMember($companyFactory);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    protected function statusCountsWithOneMore(CompanyStatus $companyStatus): array
+    {
+        $companiesByStatus = self::READY_MADE_COUNTED['companiesByStatus'];
+        $companiesByStatus[$companyStatus->value]++;
+
+        return $companiesByStatus;
     }
 }

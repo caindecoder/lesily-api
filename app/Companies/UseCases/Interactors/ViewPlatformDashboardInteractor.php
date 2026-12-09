@@ -27,7 +27,7 @@ class ViewPlatformDashboardInteractor
             $this->countOrNothing('companies by plan', fn (): array => $this->companiesByPlan()),
             $this->countOrNothing('people in a company', fn (): int => DB::table('company_user')->count()),
             $this->countOrNothing('accounts', fn (): int => User::query()->count()),
-            $this->countOrNothing('trials ending soon', fn (): int => Company::query()->where('trial_ends_at', '<=', $viewedAt->addDays(7))->count()),
+            $this->countOrNothing('trials ending soon', fn (): int => $this->trialsEndingSoon($viewedAt)),
         );
     }
 
@@ -78,5 +78,14 @@ class ViewPlatformDashboardInteractor
         return ['none' => (int) ($companiesPerPlan[''] ?? 0)] + collect(BillingPlan::cases())
             ->mapWithKeys(fn (BillingPlan $billingPlan): array => [$billingPlan->value => (int) ($companiesPerPlan[$billingPlan->value] ?? 0)])
             ->all();
+    }
+
+    protected function trialsEndingSoon(CarbonImmutable $viewedAt): int
+    {
+        return Company::query()
+            ->where('status', CompanyStatus::Trial)
+            ->where('trial_ends_at', '>', $viewedAt)
+            ->where('trial_ends_at', '<=', $viewedAt->addDays(7))
+            ->count();
     }
 }

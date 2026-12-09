@@ -286,7 +286,7 @@ abstract class PlatformAdminTestCase extends TestCase
     protected function aCompanyOwnedByAMember(CompanyFactory $companyFactory): Company
     {
         $owner = User::factory()->create();
-        $company = $companyFactory->ownedBy($owner)->create();
+        $company = $companyFactory->ownedBy($owner)->createOne();
         $this->attachMember($company, $owner, $this->seededRole('owner'));
 
         return $company;
