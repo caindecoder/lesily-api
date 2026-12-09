@@ -9,6 +9,7 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
+use App\Companies\Entities\CompanyUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Tests\Feature\Billing\CreatesInvoices;
@@ -240,5 +241,13 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame([$auditSubjectType, $model->getKey(), $this->company->getKey()], [$auditEntry->subject_type, $auditEntry->subject_id, $auditEntry->company_id]);
         $this->assertSame([$this->platformAdmin->getKey(), AuditEntry::STAFF_ROLE_CODE, 'info'], [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->severity]);
         $this->assertSame([self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID], [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id]);
+    }
+
+    protected function clearTheOwnersEmergencyContact(): void
+    {
+        CompanyUser::query()
+            ->where('company_id', $this->company->getKey())
+            ->where('user_id', $this->owner->getKey())
+            ->update(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null]);
     }
 }

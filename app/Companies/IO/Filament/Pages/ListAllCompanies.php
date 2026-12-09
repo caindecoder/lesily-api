@@ -49,6 +49,7 @@ class ListAllCompanies extends Page implements HasTable
                 'page' => $page,
             ]))
             ->paginated([self::PAGE_SIZE])
+            ->recordUrl(fn (Company $company): string => ViewCompanyDetail::getUrl(['company' => $company->getKey()]))
             ->columns([
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('country'),

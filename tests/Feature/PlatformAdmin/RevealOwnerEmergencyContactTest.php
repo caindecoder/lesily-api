@@ -118,14 +118,6 @@ class RevealOwnerEmergencyContactTest extends PlatformAdminTestCase
         );
     }
 
-    protected function clearTheOwnersEmergencyContact(): void
-    {
-        CompanyUser::query()
-            ->where('company_id', $this->company->getKey())
-            ->where('user_id', $this->owner->getKey())
-            ->update(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null]);
-    }
-
     protected function moveOwnershipToTheMemberWithAContact(): void
     {
         $this->company->update(['owner_id' => $this->member->getKey()]);

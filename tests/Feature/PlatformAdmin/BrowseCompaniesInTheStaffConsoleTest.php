@@ -15,6 +15,7 @@ use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Companies\IO\Filament\Pages\ListAllCompanies;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 
 class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
 {
@@ -72,6 +73,18 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     // Happy
+    #[Test]
+    public function when_staff_click_a_company_in_the_list_then_its_page_opens(): void
+    {
+        // Given Contoso listed on the company page
+
+        // When staff click Contoso's row
+        $recordUrl = $this->rowLinkOf($this->company);
+
+        // Then it leads to Contoso's company page
+        $this->assertSame(ViewCompanyDetail::getUrl(['company' => $this->company->getKey()]), $recordUrl);
+    }
+
     #[Test]
     public function when_staff_search_on_the_page_then_only_the_matching_company_is_shown(): void
     {
@@ -160,6 +173,16 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $companies = $component->getTableRecords();
         $this->assertInstanceOf(LengthAwarePaginator::class, $companies);
         $this->assertCount(1, $companies->items());
+    }
+
+    protected function rowLinkOf(Company $company): ?string
+    {
+        $component = $this->browseCompanies()->instance();
+        if (! $component instanceof ListAllCompanies) {
+            $this->fail('The company page is not the company list.');
+        }
+
+        return $component->getTable()->getRecordUrl($company);
     }
 
     protected function assertOnlyMatchFound(Testable $testable, Company $foundCompany): void

@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Feature\PlatformAdmin;
+
+use App\Models\User;
+use Livewire\Livewire;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
+use Tests\Concerns\FreeTierCompany;
+use Illuminate\Testing\TestResponse;
+use App\Companies\Enums\CompanyStatus;
+use PHPUnit\Framework\Attributes\Test;
+use App\Foundation\Billing\Enums\BillingPlan;
+use Livewire\Features\SupportTesting\Testable;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+
+class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
+{
+    use FreeTierCompany;
+
+    protected const string TRIAL_ENDS_ON = '2026-12-30';
+
+    protected const string OWNER_NAME = 'Zara Perera';
+
+    protected const string ADMIN_NAME = 'Mala Silva';
+
+    protected const string MEMBER_NAME = 'Amal Fernando';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->makeFreeTierCompany();
+        config(['app.debug' => false]);
+        URL::forceRootUrl('http://'.config('platform.panel_domain'));
+        $this->platformAdmin = $this->aPlatformAdminWithTwoStep();
+    }
+
+    // Sad
+    #[Test]
+    public function when_a_signed_in_person_who_is_not_staff_opens_a_company_page_then_nothing_is_found(): void
+    {
+        // Given Contoso's owner, who is not on the staff list
+
+        // When they open Contoso's page
+        $response = $this->openTheCompanyDetailAs($this->owner, $this->company->getKey());
+
+        // Then nothing is found, and no view is recorded
+        $response->assertNotFound();
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    #[Test]
+    public function when_staff_open_the_page_of_an_unknown_company_then_nothing_is_found_and_no_view_is_recorded(): void
+    {
+        // Given an id no company has
+
+        // When staff open its page
+        $response = $this->openTheCompanyDetailAs($this->platformAdmin, (string) Str::uuid7());
+
+        // Then nothing is found, and no view is recorded
+        $response->assertNotFound();
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    #[Test]
+    public function when_the_contact_is_gone_by_the_time_staff_click_show_then_the_refusal_is_shown(): void
+    {
+        // Given Contoso's page is open, and then its owner no longer has an emergency contact
+        $testable = $this->openTheCompanyDetail();
+        $this->clearTheOwnersEmergencyContact();
+
+        // When staff choose "Show emergency contact"
+        $testable->callAction('showEmergencyContact');
+
+        // Then the refusal is shown, and only the page's view is recorded
+        $testable->assertNotified('No emergency contact is set.');
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    // Edge
+    #[Test]
+    public function when_the_owner_has_no_emergency_contact_then_no_show_action_is_offered(): void
+    {
+        // Given Contoso's owner has no emergency contact, as an owner made by an ownership transfer
+        $this->clearTheOwnersEmergencyContact();
+
+        // When staff open Contoso's page
+        $testable = $this->openTheCompanyDetail();
+
+        // Then the Owner section says none is set, and "Show emergency contact" is not offered
+        $this->assertNoContactOffered($testable);
+    }
+
+    #[Test]
+    public function when_the_company_is_on_its_trial_then_its_page_shows_no_plan_and_the_date_its_trial_ends(): void
+    {
+        // Given Contoso as signup leaves it, on its trial with no plan
+        $this->putOnTrial($this->company, CarbonImmutable::parse(self::TRIAL_ENDS_ON));
+
+        // When staff open Contoso's page
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its status is on trial, it holds no plan, and its trial's end date is shown
+        $testable->assertSeeInOrder(['On trial', '—', self::TRIAL_ENDS_ON]);
+    }
+
+    #[Test]
+    public function when_the_company_trial_has_ended_then_its_page_shows_trial_ended(): void
+    {
+        // Given Contoso's trial has ended
+        $this->company->update(['status' => CompanyStatus::TrialExpired]);
+
+        // When staff open Contoso's page
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its status is trial ended
+        $testable->assertSee('Trial ended');
+    }
+
+    #[Test]
+    public function when_the_company_holds_a_plan_then_its_page_shows_the_plan(): void
+    {
+        // Given Contoso holds the Enterprise plan
+        $this->company->update(['current_billing_plan' => BillingPlan::Enterprise]);
+
+        // When staff open Contoso's page
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its plan is shown
+        $testable->assertSee(BillingPlan::Enterprise->label());
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_click_show_emergency_contact_then_the_contact_is_shown_and_the_reveal_is_recorded(): void
+    {
+        // Given Contoso's page is open
+        $testable = $this->openTheCompanyDetail();
+
+        // When staff choose "Show emergency contact"
+        $testable->callAction('showEmergencyContact');
+
+        // Then the owner's contact is shown in the Owner section, and the showing is recorded
+        $testable->assertSeeInOrder([self::READY_MADE_CONTACT_NAME, self::READY_MADE_CONTACT_RELATIONSHIP, self::READY_MADE_CONTACT_PHONE, self::READY_MADE_CONTACT_EMAIL]);
+        $this->assertDatabaseHas('audit_trail', ['action' => 'emergency_contact_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'subject_id' => $this->owner->getKey()]);
+    }
+
+    #[Test]
+    public function when_staff_open_a_company_page_then_its_details_are_shown_with_the_contact_hidden_and_the_view_is_recorded(): void
+    {
+        // Given Contoso's owner named to sort after its other members
+        $this->owner->update(['name' => self::OWNER_NAME]);
+        $this->admin->update(['name' => self::ADMIN_NAME]);
+        $this->member->update(['name' => self::MEMBER_NAME]);
+
+        // When staff open Contoso's page
+        $response = $this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey());
+
+        // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
+        $this->assertCompanyPageShown($response);
+        $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
+    }
+
+    protected function openTheCompanyDetailAs(User $user, string $companyId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/companies/'.$companyId));
+    }
+
+    protected function openTheCompanyDetail(): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ViewCompanyDetail::class, ['company' => $this->company->getKey()]);
+    }
+
+    protected function assertNoContactOffered(Testable $testable): void
+    {
+        $testable->assertSee('None set');
+        $testable->assertActionHidden('showEmergencyContact');
+    }
+
+    protected function assertCompanyPageShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSeeInOrder(['Contoso', $this->company->br_number, $this->company->epf_number, 'LK']);
+        $response->assertSeeInOrder([self::OWNER_NAME, $this->owner->email, 'Hidden']);
+        $response->assertSeeInOrder([self::MEMBER_NAME, 'Employee', self::ADMIN_NAME, 'Admin', self::OWNER_NAME, 'Owner']);
+        $response->assertDontSee(self::READY_MADE_CONTACT_NAME);
+    }
+}
