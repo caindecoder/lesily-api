@@ -11,4 +11,12 @@ enum CompanyStatus: string
 {
     case Trial = 'trial';
     case TrialExpired = 'trial_expired';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Trial => 'On trial',
+            self::TrialExpired => 'Trial ended',
+        };
+    }
 }

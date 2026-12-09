@@ -9,7 +9,6 @@ use Filament\Schemas\Schema;
 use Filament\Facades\Filament;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
-use App\Companies\Enums\CompanyStatus;
 use App\Companies\Entities\CompanyUser;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
@@ -72,7 +71,7 @@ class ViewCompanyDetail extends Page
             ->map(fn (CompanyUser $companyUser): array => ['name' => $companyUser->user->name, 'role' => $companyUser->role->name])
             ->values()
             ->all();
-        $this->status = $this->statusWords()[$viewedCompany->status->value];
+        $this->status = $viewedCompany->status->label();
         $this->plan = $viewedCompany->current_billing_plan?->label();
         $this->trialEndsOn = $viewedCompany->trial_ends_at?->format('Y-m-d');
         $this->ownerHasEmergencyContact = $companyUser->emergency_contact_name !== null;
@@ -138,14 +137,6 @@ class ViewCompanyDetail extends Page
         } catch (ModelNotFoundException) {
             Notification::make()->title('No emergency contact is set.')->danger()->send();
         }
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function statusWords(): array
-    {
-        return [CompanyStatus::Trial->value => 'On trial', CompanyStatus::TrialExpired->value => 'Trial ended'];
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser

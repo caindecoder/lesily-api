@@ -57,7 +57,7 @@ class ListAllCompanies extends Page implements HasTable
                     ->state(fn (Company $company): ?string => $company->current_billing_plan?->label())
                     ->placeholder('—'),
                 TextColumn::make('status')
-                    ->formatStateUsing(fn (Company $company): string => $this->statusWords()[$company->status->value]),
+                    ->formatStateUsing(fn (Company $company): string => $company->status->label()),
                 TextColumn::make('ownerAccount.name')->label('Owner'),
                 TextColumn::make('ownerAccount.email')->label('Owner email'),
                 TextColumn::make('created_at')->label('Created')->date('Y-m-d'),
@@ -84,7 +84,9 @@ class ListAllCompanies extends Page implements HasTable
      */
     protected function statusWords(): array
     {
-        return [CompanyStatus::Trial->value => 'On trial', CompanyStatus::TrialExpired->value => 'Trial ended'];
+        return collect(CompanyStatus::cases())
+            ->mapWithKeys(fn (CompanyStatus $companyStatus): array => [$companyStatus->value => $companyStatus->label()])
+            ->all();
     }
 
     /**
