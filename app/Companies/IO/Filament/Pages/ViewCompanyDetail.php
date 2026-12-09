@@ -52,9 +52,11 @@ class ViewCompanyDetail extends Page
 
     public function mount(string $company): void
     {
+        /** @var User $platformAdmin */
+        $platformAdmin = Filament::auth()->user();
         $viewCompanyDetailCommand = ViewCompanyDetailCommand::validateAndCreate(['company' => $company]);
         $viewedCompany = app(ViewCompanyDetailInteractor::class)
-            ->execute($viewCompanyDetailCommand, $this->platformAdmin(), RequestOrigin::fromRequest(request()));
+            ->execute($viewCompanyDetailCommand, $platformAdmin, RequestOrigin::fromRequest(request()));
 
         $this->companyId = $viewedCompany->getKey();
         $this->overview = [
@@ -120,11 +122,13 @@ class ViewCompanyDetail extends Page
 
     protected function showEmergencyContact(): void
     {
+        /** @var User $platformAdmin */
+        $platformAdmin = Filament::auth()->user();
         $revealOwnerEmergencyContactCommand = RevealOwnerEmergencyContactCommand::validateAndCreate(['company' => $this->companyId]);
 
         try {
             $companyUser = app(RevealOwnerEmergencyContactInteractor::class)
-                ->execute($revealOwnerEmergencyContactCommand, $this->platformAdmin(), RequestOrigin::fromRequest(request()));
+                ->execute($revealOwnerEmergencyContactCommand, $platformAdmin, RequestOrigin::fromRequest(request()));
             $this->emergencyContact = implode(' · ', [
                 $companyUser->emergency_contact_name,
                 $companyUser->emergency_contact_relationship,
@@ -147,13 +151,5 @@ class ViewCompanyDetail extends Page
     protected function ownerMembershipOf(Company $company): CompanyUser
     {
         return $company->memberships->where('user_id', $company->owner_id)->sole();
-    }
-
-    protected function platformAdmin(): User
-    {
-        /** @var User $platformAdmin */
-        $platformAdmin = Filament::auth()->user();
-
-        return $platformAdmin;
     }
 }
