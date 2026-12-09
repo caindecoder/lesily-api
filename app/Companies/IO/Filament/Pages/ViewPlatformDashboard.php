@@ -13,12 +13,12 @@ use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
 class ViewPlatformDashboard extends Dashboard
 {
-    /** @var array<string, mixed> */
+    /** @var array{signups: ?int, recentSignups: ?int, companiesByStatus: array<string, int>|null, companiesByPlan: array<string, int>|null, peopleInACompany: ?int, accounts: ?int, trialsEndingSoon: ?int} */
     public array $figures;
 
     public function mount(): void
     {
-        $this->figures = get_object_vars(app(ViewPlatformDashboardInteractor::class)->execute());
+        $this->figures = app(ViewPlatformDashboardInteractor::class)->execute()->toArray();
     }
 
     public function content(Schema $schema): Schema
@@ -49,10 +49,10 @@ class ViewPlatformDashboard extends Dashboard
         ]);
     }
 
-    protected function figure(string $label, mixed $count): TextEntry
+    protected function figure(string $label, ?int $count): TextEntry
     {
         return TextEntry::make(Str::slug($label))
             ->label($label)
-            ->state(is_int($count) ? (string) $count : "— couldn't load");
+            ->state($count ?? "— couldn't load");
     }
 }

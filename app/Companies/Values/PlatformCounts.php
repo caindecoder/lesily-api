@@ -20,4 +20,20 @@ readonly class PlatformCounts
         public ?int $accounts,
         public ?int $trialsEndingSoon,
     ) {}
+
+    /**
+     * @return array{signups: ?int, recentSignups: ?int, companiesByStatus: array<string, int>|null, companiesByPlan: array<string, int>|null, peopleInACompany: ?int, accounts: ?int, trialsEndingSoon: ?int}
+     */
+    public function toArray(): array
+    {
+        return [
+            'signups' => $this->signups,
+            'recentSignups' => $this->recentSignups,
+            'companiesByStatus' => $this->companiesByStatus,
+            'companiesByPlan' => $this->companiesByPlan,
+            'peopleInACompany' => $this->peopleInACompany,
+            'accounts' => $this->accounts,
+            'trialsEndingSoon' => $this->trialsEndingSoon,
+        ];
+    }
 }

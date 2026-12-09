@@ -61,10 +61,11 @@ class ViewPlatformDashboardInteractor
      */
     protected function companiesByStatus(): array
     {
+        /** @var array<string, int> $companiesPerStatus */
         $companiesPerStatus = Company::query()->toBase()->groupBy('status')->selectRaw('status, count(*) as companies')->pluck('companies', 'status')->all();
 
         return collect(CompanyStatus::cases())
-            ->mapWithKeys(fn (CompanyStatus $companyStatus): array => [$companyStatus->value => (int) ($companiesPerStatus[$companyStatus->value] ?? 0)])
+            ->mapWithKeys(fn (CompanyStatus $companyStatus): array => [$companyStatus->value => $companiesPerStatus[$companyStatus->value] ?? 0])
             ->all();
     }
 
@@ -73,10 +74,12 @@ class ViewPlatformDashboardInteractor
      */
     protected function companiesByPlan(): array
     {
+        /** @var array<string, int> $companiesPerPlan */
         $companiesPerPlan = Company::query()->toBase()->groupBy('current_billing_plan')->selectRaw('current_billing_plan, count(*) as companies')->pluck('companies', 'current_billing_plan')->all();
 
-        return ['none' => (int) ($companiesPerPlan[''] ?? 0)] + collect(BillingPlan::cases())
-            ->mapWithKeys(fn (BillingPlan $billingPlan): array => [$billingPlan->value => (int) ($companiesPerPlan[$billingPlan->value] ?? 0)])
+        // pluck() keys a null plan as ''.
+        return ['none' => $companiesPerPlan[''] ?? 0] + collect(BillingPlan::cases())
+            ->mapWithKeys(fn (BillingPlan $billingPlan): array => [$billingPlan->value => $companiesPerPlan[$billingPlan->value] ?? 0])
             ->all();
     }
 
