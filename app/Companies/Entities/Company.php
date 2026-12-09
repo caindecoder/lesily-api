@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read User $ownerAccount
+ * @property-read Collection<int, CompanyUser> $memberships
  */
 class Company extends Model
 {
@@ -100,6 +101,14 @@ class Company extends Model
         }
 
         return false;
+    }
+
+    /**
+     * @return HasMany<CompanyUser, $this>
+     */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(CompanyUser::class, 'company_id');
     }
 
     /**
