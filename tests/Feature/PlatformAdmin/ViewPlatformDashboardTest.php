@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
+use App\Models\User;
 use RuntimeException;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
@@ -82,6 +83,54 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
             'people' => [self::READY_MADE_PEOPLE + 1, self::READY_MADE_PEOPLE + 2],
             'trialsEndingSoon' => $trialsEndingSoon,
         ]));
+    }
+
+    #[Test]
+    public function when_a_person_belongs_to_two_companies_then_they_are_counted_once(): void
+    {
+        // Given Contoso, and a company on its trial whose owner is also an employee of Contoso
+        $owner = $this->aCompanyOwnedByAMember(Company::factory()->onTrial())->ownerAccount;
+        $this->attachMember($this->company, $owner, $this->seededRole('employee'));
+
+        // When staff view the dashboard
+        $platformCounts = $this->viewPlatformDashboard();
+
+        // Then the owner is one person in a company, not two
+        $this->assertPlatformCounts($platformCounts, array_replace(self::READY_MADE_COUNTED, [
+            'signups' => [2, 2],
+            'companiesByStatus' => ['trial' => 2, 'trial_expired' => 0],
+            'companiesByPlan' => ['none' => 1, 'free' => 1, 'starter' => 0, 'pro' => 0, 'enterprise' => 0],
+            'people' => [self::READY_MADE_PEOPLE + 1, self::READY_MADE_PEOPLE + 2],
+        ]));
+    }
+
+    #[Test]
+    public function when_a_member_has_been_removed_then_they_are_an_account_but_not_a_person_in_a_company(): void
+    {
+        // Given Contoso, and a member removed from it, their only company
+        $this->aRemovedMembership($this->company, User::factory()->create());
+
+        // When staff view the dashboard
+        $platformCounts = $this->viewPlatformDashboard();
+
+        // Then they are an account, but not a person in a company
+        $this->assertPlatformCounts($platformCounts, array_replace(self::READY_MADE_COUNTED, [
+            'people' => [self::READY_MADE_PEOPLE, self::READY_MADE_PEOPLE + 2],
+        ]));
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_view_the_dashboard_then_every_count_is_returned(): void
+    {
+        // Given Contoso beside fifteen companies, so that every figure is a different number
+        $this->aPlatformWithEveryFigureDistinct();
+
+        // When staff view the dashboard
+        $platformCounts = $this->viewPlatformDashboard();
+
+        // Then every figure is counted
+        $this->assertPlatformCounts($platformCounts, self::EVERY_FIGURE_DISTINCT);
     }
 
     public static function provideFailingReads(): array

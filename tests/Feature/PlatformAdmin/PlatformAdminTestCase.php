@@ -44,6 +44,14 @@ abstract class PlatformAdminTestCase extends TestCase
 
     protected const string VIEWED_AT = '2026-12-09 10:00:00';
 
+    protected const array EVERY_FIGURE_DISTINCT = [
+        'signups' => [16, 9],
+        'companiesByStatus' => ['trial' => 11, 'trial_expired' => 5],
+        'companiesByPlan' => ['none' => 6, 'free' => 2, 'starter' => 3, 'pro' => 4, 'enterprise' => 1],
+        'people' => [18, 19],
+        'trialsEndingSoon' => 8,
+    ];
+
     protected User $platformAdmin;
 
     /**
@@ -290,5 +298,25 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->attachMember($company, $owner, $this->seededRole('owner'));
 
         return $company;
+    }
+
+    protected function aPlatformWithEveryFigureDistinct(): void
+    {
+        $createdEarlierAt = now()->subDays(31);
+        $endingSoonAt = now()->addDays(3);
+        $endingLaterAt = now()->addDays(20);
+        $companyFactories = [
+            ...array_fill(0, 5, Company::factory()->trialExpired()->createdAt($createdEarlierAt)),
+            Company::factory()->onTrial()->onTrialUntil($endingSoonAt)->createdAt($createdEarlierAt),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Free)->onTrialUntil($endingSoonAt)->createdAt($createdEarlierAt),
+            ...array_fill(0, 3, Company::factory()->onTrial()->onPlan(BillingPlan::Starter)->onTrialUntil($endingSoonAt)),
+            ...array_fill(0, 3, Company::factory()->onTrial()->onPlan(BillingPlan::Pro)->onTrialUntil($endingSoonAt)),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Pro)->onTrialUntil($endingLaterAt),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Enterprise)->onTrialUntil($endingLaterAt),
+        ];
+
+        foreach ($companyFactories as $companyFactory) {
+            $this->aCompanyOwnedByAMember($companyFactory);
+        }
     }
 }

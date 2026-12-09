@@ -25,7 +25,7 @@ class ViewPlatformDashboardInteractor
             $signups['recent'] ?? null,
             $this->countOrNothing('companies by status', fn (): array => $this->companiesByStatus()),
             $this->countOrNothing('companies by plan', fn (): array => $this->companiesByPlan()),
-            $this->countOrNothing('people in a company', fn (): int => DB::table('company_user')->count()),
+            $this->countOrNothing('people in a company', fn (): int => DB::table('company_user')->whereNull('deleted_at')->distinct()->count('user_id')),
             $this->countOrNothing('accounts', fn (): int => User::query()->count()),
             $this->countOrNothing('trials ending soon', fn (): int => $this->trialsEndingSoon($viewedAt)),
         );
