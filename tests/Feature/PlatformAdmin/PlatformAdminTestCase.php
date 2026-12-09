@@ -10,6 +10,7 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
+use Database\Factories\CompanyFactory;
 use App\Companies\Entities\CompanyUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -280,5 +281,14 @@ abstract class PlatformAdminTestCase extends TestCase
                 throw $this->syntheticQueryException(['sqlstate' => 'HY000', 'code' => 2006, 'message' => 'MySQL server has gone away']);
             }
         });
+    }
+
+    protected function aCompanyOwnedByAMember(CompanyFactory $companyFactory): Company
+    {
+        $owner = User::factory()->create();
+        $company = $companyFactory->ownedBy($owner)->create();
+        $this->attachMember($company, $owner, $this->seededRole('owner'));
+
+        return $company;
     }
 }

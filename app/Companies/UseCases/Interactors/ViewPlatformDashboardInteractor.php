@@ -18,7 +18,7 @@ class ViewPlatformDashboardInteractor
     public function execute(): PlatformCounts
     {
         $viewedAt = CarbonImmutable::now();
-        $signups = $this->countOrNothing('signups', fn (): array => $this->signups());
+        $signups = $this->countOrNothing('signups', fn (): array => $this->signups($viewedAt));
 
         return new PlatformCounts(
             $signups['signups'] ?? null,
@@ -45,12 +45,15 @@ class ViewPlatformDashboardInteractor
     /**
      * @return array{signups: int, recent: int}
      */
-    protected function signups(): array
+    protected function signups(CarbonImmutable $viewedAt): array
     {
-        /** @var object{signups: int, recent: int} $stdClass */
-        $stdClass = Company::query()->toBase()->selectRaw('count(*) as signups, count(*) as recent')->sole();
+        /** @var object{signups: int, recent: string|null} $stdClass */
+        $stdClass = Company::query()->toBase()
+            ->selectRaw('count(*) as signups, sum(case when created_at >= ? then 1 else 0 end) as recent', [$viewedAt->subDays(30)])
+            ->sole();
 
-        return ['signups' => $stdClass->signups, 'recent' => $stdClass->recent];
+        // MySQL returns a sum as a decimal string, and null over no rows.
+        return ['signups' => $stdClass->signups, 'recent' => (int) $stdClass->recent];
     }
 
     /**
@@ -72,7 +75,7 @@ class ViewPlatformDashboardInteractor
     {
         $companiesPerPlan = Company::query()->toBase()->groupBy('current_billing_plan')->selectRaw('current_billing_plan, count(*) as companies')->pluck('companies', 'current_billing_plan')->all();
 
-        return ['none' => 0] + collect(BillingPlan::cases())
+        return ['none' => (int) ($companiesPerPlan[''] ?? 0)] + collect(BillingPlan::cases())
             ->mapWithKeys(fn (BillingPlan $billingPlan): array => [$billingPlan->value => (int) ($companiesPerPlan[$billingPlan->value] ?? 0)])
             ->all();
     }

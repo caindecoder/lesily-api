@@ -3,6 +3,7 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use RuntimeException;
+use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
@@ -45,6 +46,24 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
         Exceptions::assertReported(fn (RuntimeException $runtimeException): bool => $runtimeException->getMessage() === "Platform count {$figure} could not be read.");
     }
 
+    #[Test, DataProvider('provideSignupDates')]
+    public function when_a_company_was_created_near_the_thirty_day_line_then_only_one_inside_it_is_a_recent_signup(int $secondsBeforeTheView, int $recentSignups): void
+    {
+        // Given Contoso, and a company on its trial created that long before the view
+        $this->aCompanyOwnedByAMember(Company::factory()->onTrial()->createdAt(now()->subSeconds($secondsBeforeTheView)));
+
+        // When staff view the dashboard
+        $platformCounts = $this->viewPlatformDashboard();
+
+        // Then both are signups, and only those created at or after thirty days before are recent
+        $this->assertPlatformCounts($platformCounts, array_replace(self::READY_MADE_COUNTED, [
+            'signups' => [2, $recentSignups],
+            'companiesByStatus' => ['trial' => 2, 'trial_expired' => 0],
+            'companiesByPlan' => ['none' => 1, 'free' => 1, 'starter' => 0, 'pro' => 0, 'enterprise' => 0],
+            'people' => [self::READY_MADE_PEOPLE + 1, self::READY_MADE_PEOPLE + 2],
+        ]));
+    }
+
     public static function provideFailingReads(): array
     {
         return [
@@ -54,6 +73,15 @@ class ViewPlatformDashboardTest extends PlatformAdminTestCase
             'people in a company' => ['from `company_user`', 'people in a company', ['people' => [null, self::READY_MADE_PEOPLE + 1]]],
             'accounts' => ['from `users`', 'accounts', ['people' => [self::READY_MADE_PEOPLE, null]]],
             'trials ending soon' => ['`trial_ends_at`', 'trials ending soon', ['trialsEndingSoon' => null]],
+        ];
+    }
+
+    public static function provideSignupDates(): array
+    {
+        return [
+            'created exactly thirty days before' => [30 * 86400, 2],
+            'created thirty days and a second before' => [30 * 86400 + 1, 1],
+            'created at the moment of the view' => [0, 2],
         ];
     }
 }
