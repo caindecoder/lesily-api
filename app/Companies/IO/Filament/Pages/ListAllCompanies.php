@@ -2,11 +2,9 @@
 
 namespace App\Companies\IO\Filament\Pages;
 
-use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Tables\Table;
 use Filament\Schemas\Schema;
-use Filament\Facades\Filament;
 use App\Companies\Entities\Company;
 use App\Companies\Enums\CompanyStatus;
 use Filament\Tables\Columns\TextColumn;
@@ -19,12 +17,13 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Foundation\CountryConfig\Entities\Country;
-use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Companies\UseCases\Commands\ListAllCompaniesCommand;
 use App\Companies\UseCases\Interactors\ListAllCompaniesInteractor;
+use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 
 class ListAllCompanies extends Page implements HasTable
 {
+    use ActsAsTheSignedInStaffMember;
     use InteractsWithTable;
 
     protected const int PAGE_SIZE = 15;
@@ -95,9 +94,6 @@ class ListAllCompanies extends Page implements HasTable
      */
     protected function companies(array $input): LengthAwarePaginator
     {
-        /** @var User $platformAdmin */
-        $platformAdmin = Filament::auth()->user();
-
         try {
             $listAllCompaniesCommand = ListAllCompaniesCommand::validateAndCreate(array_filter($input, fn (mixed $value): bool => $value !== null));
         } catch (ValidationException $validationException) {
@@ -106,6 +102,6 @@ class ListAllCompanies extends Page implements HasTable
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 
-        return app(ListAllCompaniesInteractor::class)->execute($listAllCompaniesCommand, $platformAdmin, RequestOrigin::fromRequest(request()));
+        return app(ListAllCompaniesInteractor::class)->execute($listAllCompaniesCommand, $this->platformAdmin(), $this->requestOrigin());
     }
 }
