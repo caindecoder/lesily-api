@@ -4,12 +4,14 @@ namespace Tests\Feature\Billing\StaffConsole;
 
 use RuntimeException;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use App\Billing\Invoices\Entities\Invoice;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Billing\Invoices\UseCases\Commands\ListCompanyInvoicesAsAdminCommand;
 use App\Billing\Invoices\UseCases\Interactors\ListCompanyInvoicesAsAdminInteractor;
@@ -32,6 +34,21 @@ class ListCompanyInvoicesAsAdminTest extends BillingStaffConsoleTestCase
     }
 
     // Sad
+    #[Test]
+    public function when_the_company_is_unknown_then_nothing_is_listed_and_no_view_is_recorded(): void
+    {
+        // Given a company id no company has
+
+        // When staff list that company's invoices
+        try {
+            ListCompanyInvoicesAsAdminCommand::validateAndCreate(['company' => (string) Str::uuid()]);
+            $this->fail('An unknown company was accepted.');
+        } catch (ModelNotFoundException) {
+            // Then nothing is listed, and nothing is recorded beyond what Contoso's creation wrote
+            $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        }
+    }
+
     #[Test]
     public function when_the_view_cannot_be_recorded_then_nothing_is_listed(): void
     {
@@ -158,7 +175,7 @@ class ListCompanyInvoicesAsAdminTest extends BillingStaffConsoleTestCase
     protected function assertListViewRecorded(array $expectedMetadata): void
     {
         $this->assertReadRecorded(AuditAction::InvoiceListViewed, AuditSubjectType::Company, $this->company);
-        $this->assertDatabaseHas('audit_trail', ['event_class' => 'InvoiceListViewed', 'description' => 'Platform admin viewed a company\'s invoice list.']);
+        $this->assertDatabaseHas('audit_trail', ['event_class' => 'InvoiceListViewed', 'description' => 'Platform admin viewed a company\'s invoice list.', 'actor_label' => $this->platformAdmin->name]);
         $this->assertEquals($expectedMetadata, AuditEntry::query()->where('action', AuditAction::InvoiceListViewed)->sole()->metadata);
     }
 

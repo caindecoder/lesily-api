@@ -15,6 +15,7 @@ use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTestCase
 {
@@ -66,6 +67,37 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $this->assertRefusalShown($testable);
     }
 
+    #[Test]
+    public function when_a_part_rupee_amount_reaches_the_page_then_staff_see_the_refusal_and_no_invoices(): void
+    {
+        // Given one of Contoso's invoices
+        $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
+
+        // When staff type an amount with cents, as the browser sends it
+        $testable = $this->filterTheInvoiceList(['amount' => ['min' => '1500.75']]);
+
+        // Then the refusal is shown and no invoice is listed
+        $testable->assertNotified('The min amount field must be an integer.');
+        $testable->assertCountTableRecords(0);
+    }
+
+    #[Test]
+    public function when_the_list_is_tampered_to_hold_another_company_then_the_change_is_refused(): void
+    {
+        // Given Contoso's invoice list is open, and another company the ready-made admin owns
+        $testable = $this->browseTheInvoices();
+        $otherCompany = $this->aCompanyOwnedByTheAdmin();
+
+        // When a request rewrites the company the list holds
+        try {
+            $testable->set('companyId', $otherCompany->getKey());
+            $this->fail('The list let its company be rewritten.');
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, and only Contoso's view is recorded
+            $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        }
+    }
+
     // Edge
     #[Test]
     public function when_the_company_has_no_invoices_then_the_page_says_so(): void
@@ -111,6 +143,7 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
 
         // Then the invoices are shown in that order
         $testable->assertSeeTextInOrder($expectedNumbers);
+        $testable->assertCountTableRecords(3);
     }
 
     #[Test]
@@ -241,6 +274,7 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
     protected function assertInvoicesShown(TestResponse $response): void
     {
         $response->assertOk();
+        $response->assertSeeTextInOrder(['From', 'Until', 'Min amount (LKR)', 'Max amount (LKR)']);
         $response->assertSeeTextInOrder([
             'Contoso — Invoices',
             'INV-2026-000102', '2026-10-01', '2026-10-15', 'Paid', 'LKR 600.00',

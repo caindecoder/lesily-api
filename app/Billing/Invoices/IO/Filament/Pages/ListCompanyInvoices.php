@@ -128,9 +128,13 @@ class ListCompanyInvoices extends Page implements HasTable
         return $sortDirection === 'desc' ? '-'.$token : $token;
     }
 
-    protected function centsFrom(mixed $rupees): ?int
+    protected function centsFrom(mixed $rupees): mixed
     {
-        return is_numeric($rupees) ? intval($rupees) * 100 : null;
+        if (blank($rupees)) {
+            return null;
+        }
+
+        return is_scalar($rupees) && ctype_digit((string) $rupees) ? intval($rupees) * 100 : $rupees;
     }
 
     /**

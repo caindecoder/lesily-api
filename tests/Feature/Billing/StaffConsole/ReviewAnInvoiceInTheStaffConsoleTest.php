@@ -18,6 +18,8 @@ use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 
 class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
 {
+    protected const array SECTION_LABELS = ['Failed at', 'Voided at', 'Refunded at'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -55,11 +57,8 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
     }
 
     // Edge
-    /**
-     * @param  list<string>  $absentSections
-     */
     #[Test, DataProvider('provideInvoiceSections')]
-    public function when_the_invoice_has_a_section_of_its_own_then_the_page_shows_it(string $state, string $shownSection, array $absentSections): void
+    public function when_the_invoice_has_a_section_of_its_own_then_the_page_shows_it(string $state, string $shownSection): void
     {
         // Given one of Contoso's invoices in the state
         $invoice = $this->anInvoiceInState($state, $this->subscriptionOf($this->company));
@@ -68,7 +67,21 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         $testable = $this->reviewTheInvoice($invoice);
 
         // Then its own section is shown with its values, and the other two are not
-        $this->assertSectionShownAlone($testable, $invoice, [$shownSection, $absentSections]);
+        $this->assertSectionShownAlone($testable, $invoice, $shownSection);
+    }
+
+    #[Test]
+    public function when_the_invoice_is_disputed_then_the_page_says_so(): void
+    {
+        // Given one of Contoso's invoices under a dispute
+        $invoice = $this->anInvoiceInState('disputed', $this->subscriptionOf($this->company));
+
+        // When staff open it in the console
+        $response = $this->openTheInvoiceReviewAs($this->platformAdmin, $invoice->getKey());
+
+        // Then the page marks it disputed
+        $response->assertOk();
+        $this->assertSame('Yes', $this->reviewPageStateFrom($response)['header'][0]['disputed']);
     }
 
     #[Test]
@@ -130,14 +143,14 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
     }
 
     /**
-     * @return array<string, array{string, string, list<string>}>
+     * @return array<string, array{string, string}>
      */
     public static function provideInvoiceSections(): array
     {
         return [
-            'failed' => ['failed', 'Failed at', ['Voided at', 'Refunded at']],
-            'voided' => ['voided', 'Voided at', ['Failed at', 'Refunded at']],
-            'refunded' => ['refunded', 'Refunded at', ['Failed at', 'Voided at']],
+            'failed' => ['failed', 'Failed at'],
+            'voided' => ['voided', 'Voided at'],
+            'refunded' => ['refunded', 'Refunded at'],
         ];
     }
 
@@ -148,14 +161,10 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         return Livewire::test(ReviewInvoice::class, ['invoice' => $invoice->getKey()]);
     }
 
-    /**
-     * @param  array{string, list<string>}  $sections
-     */
-    protected function assertSectionShownAlone(Testable $testable, InvoiceReadModel $invoice, array $sections): void
+    protected function assertSectionShownAlone(Testable $testable, InvoiceReadModel $invoice, string $shownSection): void
     {
-        [$shownSection, $absentSections] = $sections;
         $testable->assertSeeTextInOrder([$shownSection, ...$this->sectionValuesOf($invoice, $shownSection)]);
-        foreach ($absentSections as $absentSection) {
+        foreach (array_diff(self::SECTION_LABELS, [$shownSection]) as $absentSection) {
             $testable->assertDontSeeText($absentSection);
         }
     }
@@ -172,37 +181,14 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         };
     }
 
-    protected function aFullyDescribedPaidInvoice(): InvoiceReadModel
-    {
-        $this->travelTo(self::MIDDLE_ON);
-        $invoice = $this->aPaidInvoiceFor($this->company, $this->subscriptionOf($this->company), [
-            'invoiceNumber' => 'INV-2026-000101',
-            'recipientBillingAddress' => ['line1' => '12 Galle Road', 'line2' => 'Colombo 03'],
-            'lineItems' => [
-                ['description' => 'Pro Plan — Monthly', 'quantity' => 1, 'unitPriceCents' => 75000, 'amountCents' => 75000, 'lineType' => 'plan_subscription', 'sortOrder' => 0, 'periodStart' => '2026-10-01', 'periodEnd' => '2026-10-31'],
-                ['description' => 'Proration credit — unused Starter days', 'quantity' => -1, 'unitPriceCents' => 15000, 'amountCents' => -15000, 'lineType' => 'proration_credit', 'sortOrder' => 1, 'periodStart' => '2026-10-01', 'periodEnd' => '2026-10-14'],
-            ],
-        ]);
-        $this->travelBack();
-
-        return $invoice;
-    }
-
-    protected function assertHeaderAndPaymentShown(TestResponse $response, InvoiceReadModel $invoice): void
-    {
-        $response->assertOk();
-        $response->assertSeeTextInOrder(['INV-2026-000101', 'Paid', '2026-10-01', '2026-10-15', 'LKR 600.00', 'subscribe', 'No']);
-        $response->assertSeeTextInOrder(['Payment', '2026-10-01', 'txn_'.$invoice->getKey()]);
-        $header = $this->reviewPageStateFrom($response)['header'][0];
-        $this->assertSame(['LKR 600.00', 'No'], [$header['amount'], $header['disputed']]);
-    }
-
     /**
      * @return array<string, mixed>
      */
     protected function reviewPageStateFrom(TestResponse $response): array
     {
-        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $response->getContent(), $matches);
+        $content = $response->getContent();
+        $this->assertIsString($content);
+        preg_match_all('/wire:snapshot="([^"]+)"/', $content, $matches);
         foreach ($matches[1] as $encodedSnapshot) {
             $snapshot = json_decode(html_entity_decode($encodedSnapshot), true);
             if (is_array($snapshot) && $snapshot['memo']['name'] === ReviewInvoice::class) {
@@ -215,11 +201,38 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         $this->fail('The review page sent no state.');
     }
 
+    protected function aFullyDescribedPaidInvoice(): InvoiceReadModel
+    {
+        $this->travelTo(self::MIDDLE_ON);
+        $invoice = $this->aPaidInvoiceFor($this->company, $this->subscriptionOf($this->company), [
+            'invoiceNumber' => 'INV-2026-000101',
+            'amountCents' => 110000,
+            'recipientBillingAddress' => ['line1' => '12 Galle Road', 'line2' => 'Colombo 03'],
+            'lineItems' => [
+                ['description' => 'Pro Plan — Monthly', 'quantity' => 1, 'unitPriceCents' => 125000, 'amountCents' => 125000, 'lineType' => 'plan_subscription', 'sortOrder' => 0, 'periodStart' => '2026-10-01', 'periodEnd' => '2026-10-31'],
+                ['description' => 'Proration credit — unused Starter days', 'quantity' => -1, 'unitPriceCents' => 15000, 'amountCents' => -15000, 'lineType' => 'proration_credit', 'sortOrder' => 1, 'periodStart' => '2026-10-01', 'periodEnd' => '2026-10-14'],
+            ],
+        ]);
+        $this->travelBack();
+
+        return $invoice;
+    }
+
+    protected function assertHeaderAndPaymentShown(TestResponse $response, InvoiceReadModel $invoice): void
+    {
+        $response->assertOk();
+        $response->assertSeeTextInOrder(['INV-2026-000101', 'Paid', '2026-10-01', '2026-10-15', 'LKR 1,100.00', 'subscribe', 'No']);
+        $response->assertSeeTextInOrder(['Payment', '2026-10-01', 'txn_'.$invoice->getKey()]);
+        $header = $this->reviewPageStateFrom($response)['header'][0];
+        $this->assertIsArray($header);
+        $this->assertSame(['LKR 1,100.00', 'No'], [$header['amount'], $header['disputed']]);
+    }
+
     protected function assertBilledToAndLinesShown(TestResponse $response): void
     {
         $response->assertSeeTextInOrder(['Billed to', 'ACME (Pvt) Ltd', 'billing@acme.example', '12 Galle Road, Colombo 03']);
         $response->assertSeeTextInOrder([
-            'Pro Plan — Monthly', '1', 'LKR 750.00', 'LKR 750.00', '2026-10-01', '2026-10-31',
+            'Pro Plan — Monthly', '1', 'LKR 1,250.00', 'LKR 1,250.00', '2026-10-01', '2026-10-31',
             'Proration credit — unused Starter days', '-1', 'LKR 150.00', 'LKR -150.00', '2026-10-01', '2026-10-14',
         ]);
     }
