@@ -179,6 +179,7 @@ return [
             'company_list_viewed' => 'Viewed the companies',
             'company_viewed' => 'Viewed the company',
             'emergency_contact_viewed' => 'Viewed the owner\'s emergency contact',
+            'invoice_list_viewed' => 'Viewed the company\'s invoice list',
         ],
         'subject_type' => [
             'dsar_request' => 'A data request',
