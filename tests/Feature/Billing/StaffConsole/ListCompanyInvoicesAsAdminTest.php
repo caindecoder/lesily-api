@@ -170,11 +170,4 @@ class ListCompanyInvoicesAsAdminTest extends BillingStaffConsoleTestCase
         $this->anIssuedInvoiceFor($otherCompany, $subscription, ['invoiceNumber' => 'INV-2026-000901']);
         $this->travelBack();
     }
-
-    protected function aFullPageOfInvoicesIssuedOn(string $issuedOn): void
-    {
-        foreach (range(1, 15) as $sequence) {
-            $this->anInvoiceIssuedOn($issuedOn, sprintf('INV-2026-%06d', 200 + $sequence), 60000);
-        }
-    }
 }

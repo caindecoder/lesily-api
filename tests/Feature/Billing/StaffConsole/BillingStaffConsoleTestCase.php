@@ -29,6 +29,13 @@ abstract class BillingStaffConsoleTestCase extends PlatformAdminTestCase
         return $invoice;
     }
 
+    protected function aFullPageOfInvoicesIssuedOn(string $issuedOn): void
+    {
+        foreach (range(1, 15) as $sequence) {
+            $this->anInvoiceIssuedOn($issuedOn, sprintf('INV-2026-%06d', 200 + $sequence), 60000);
+        }
+    }
+
     protected function aPaidInvoiceIssuedOn(string $issuedOn, string $invoiceNumber, int $amountCents): InvoiceReadModel
     {
         $this->travelTo($issuedOn);
