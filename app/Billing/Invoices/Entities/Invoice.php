@@ -103,4 +103,9 @@ class Invoice extends Model
         'refunded_at' => 'immutable_datetime',
         'recipient_billing_address' => 'array',
     ];
+
+    public function amountInCurrency(int $amountCents): string
+    {
+        return $this->currency.' '.number_format($amountCents / 100, 2);
+    }
 }

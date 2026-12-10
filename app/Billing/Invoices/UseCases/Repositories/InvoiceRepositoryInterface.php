@@ -22,14 +22,7 @@ interface InvoiceRepositoryInterface
     /**
      * One invoice by id, tenant-scoped — null when the id is unknown OR belongs
      * to another company, so the caller cannot tell the two apart (UC-1-121 4a
-     * no-existence-leak; the designed unscoped findById rides T7's admin read).
+     * no-existence-leak).
      */
     public function findForCompany(string $companyId, string $invoiceId): ?Invoice;
-
-    /**
-     * One invoice by id across ALL tenants — deliberately unscoped: the
-     * platform-admin read (UC-1-122) is cross-tenant by design, gated by
-     * platform.admin upstream. Null when the id is unknown anywhere.
-     */
-    public function findById(string $invoiceId): ?Invoice;
 }

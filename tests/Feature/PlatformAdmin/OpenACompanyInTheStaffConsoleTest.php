@@ -15,6 +15,7 @@ use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
@@ -164,6 +165,18 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then the owner's contact is shown in the Owner section, and the showing is recorded
         $this->assertContactShown($testable);
         $this->assertDatabaseHas('audit_trail', ['action' => 'emergency_contact_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'subject_id' => $this->owner->getKey(), 'company_id' => $this->company->getKey()]);
+    }
+
+    #[Test]
+    public function when_staff_click_invoices_then_the_companys_invoice_list_opens(): void
+    {
+        // Given Contoso
+
+        // When staff open its page in the console
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its Invoices button opens Contoso's invoice list
+        $testable->assertActionHasUrl('invoices', ListCompanyInvoices::getUrl(['company' => $this->company->getKey()]));
     }
 
     #[Test]

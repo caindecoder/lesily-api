@@ -17,10 +17,12 @@ use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
 use Filament\Http\Middleware\DisableBladeIconComponents;
+use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
+use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use App\Foundation\Auth\IO\Filament\Pages\SignInToTheStaffConsole;
 
@@ -58,6 +60,8 @@ class AdminPanelProvider extends PanelProvider
                 ViewPlatformDashboard::class,
                 ListAllCompanies::class,
                 ViewCompanyDetail::class,
+                ListCompanyInvoices::class,
+                ReviewInvoice::class,
             ])
             ->middleware([
                 EncryptCookies::class,

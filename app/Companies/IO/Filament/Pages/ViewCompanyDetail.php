@@ -2,11 +2,9 @@
 
 namespace App\Companies\IO\Filament\Pages;
 
-use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
-use Filament\Facades\Filament;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
 use App\Companies\Entities\CompanyUser;
@@ -14,15 +12,18 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\RepeatableEntry;
-use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
+use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
 use App\Companies\UseCases\Commands\RevealOwnerEmergencyContactCommand;
+use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Companies\UseCases\Interactors\RevealOwnerEmergencyContactInteractor;
 
 class ViewCompanyDetail extends Page
 {
+    use ActsAsTheSignedInStaffMember;
+
     protected static ?string $slug = 'companies/{company}';
 
     protected static bool $shouldRegisterNavigation = false;
@@ -51,11 +52,9 @@ class ViewCompanyDetail extends Page
 
     public function mount(string $company): void
     {
-        /** @var User $platformAdmin */
-        $platformAdmin = Filament::auth()->user();
         $viewCompanyDetailCommand = ViewCompanyDetailCommand::validateAndCreate(['company' => $company]);
         $viewedCompany = app(ViewCompanyDetailInteractor::class)
-            ->execute($viewCompanyDetailCommand, $platformAdmin, RequestOrigin::fromRequest(request()));
+            ->execute($viewCompanyDetailCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->companyId = $viewedCompany->getKey();
         $this->overview = [
@@ -112,6 +111,8 @@ class ViewCompanyDetail extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('invoices')
+                ->url(fn (): string => ListCompanyInvoices::getUrl(['company' => $this->companyId])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)
@@ -121,13 +122,11 @@ class ViewCompanyDetail extends Page
 
     protected function showEmergencyContact(): void
     {
-        /** @var User $platformAdmin */
-        $platformAdmin = Filament::auth()->user();
         $revealOwnerEmergencyContactCommand = RevealOwnerEmergencyContactCommand::validateAndCreate(['company' => $this->companyId]);
 
         try {
             $companyUser = app(RevealOwnerEmergencyContactInteractor::class)
-                ->execute($revealOwnerEmergencyContactCommand, $platformAdmin, RequestOrigin::fromRequest(request()));
+                ->execute($revealOwnerEmergencyContactCommand, $this->platformAdmin(), $this->requestOrigin());
             $this->emergencyContact = implode(' · ', [
                 $companyUser->emergency_contact_name,
                 $companyUser->emergency_contact_relationship,
