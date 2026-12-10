@@ -48,6 +48,13 @@ class CompanyFactory extends Factory
         ]);
     }
 
+    public function createdAt(DateTimeInterface $createdAt): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'created_at' => $createdAt,
+        ]);
+    }
+
     public function named(string $name): static
     {
         return $this->state(fn (array $attributes): array => [

@@ -5,13 +5,16 @@ namespace Tests\Feature\PlatformAdmin;
 use Tests\TestCase;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
+use Database\Factories\CompanyFactory;
 use App\Companies\Entities\CompanyUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use App\Companies\Values\PlatformCounts;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
@@ -20,6 +23,7 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
+use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
 abstract class PlatformAdminTestCase extends TestCase
 {
@@ -37,6 +41,16 @@ abstract class PlatformAdminTestCase extends TestCase
     protected const string ORIGIN_USER_AGENT = 'Staff console browser';
 
     protected const string ORIGIN_REQUEST_ID = 'staff-read-request';
+
+    protected const string VIEWED_AT = '2026-12-09 10:00:00';
+
+    protected const array EVERY_FIGURE_DISTINCT = [
+        'signups' => [16, 9],
+        'companiesByStatus' => ['trial' => 11, 'trial_expired' => 5],
+        'companiesByPlan' => ['none' => 6, 'free' => 2, 'starter' => 3, 'pro' => 4, 'enterprise' => 1],
+        'people' => [18, 19],
+        'trialsEndingSoon' => 8,
+    ];
 
     protected User $platformAdmin;
 
@@ -249,5 +263,60 @@ abstract class PlatformAdminTestCase extends TestCase
             ->where('company_id', $this->company->getKey())
             ->where('user_id', $this->owner->getKey())
             ->update(['emergency_contact_name' => null, 'emergency_contact_email' => null, 'emergency_contact_phone' => null, 'emergency_contact_relationship' => null]);
+    }
+
+    protected function viewPlatformDashboard(): PlatformCounts
+    {
+        return app(ViewPlatformDashboardInteractor::class)->execute();
+    }
+
+    /**
+     * @param  array{signups: array{?int, ?int}, companiesByStatus: array<string, int>|null, companiesByPlan: array<string, int>|null, people: array{?int, ?int}, trialsEndingSoon: ?int}  $expectedCounts
+     */
+    protected function assertPlatformCounts(PlatformCounts $platformCounts, array $expectedCounts): void
+    {
+        $this->assertSame($expectedCounts['signups'], [$platformCounts->signups, $platformCounts->recentSignups]);
+        $this->assertSame($expectedCounts['companiesByStatus'], $platformCounts->companiesByStatus);
+        $this->assertSame($expectedCounts['companiesByPlan'], $platformCounts->companiesByPlan);
+        $this->assertSame($expectedCounts['people'], [$platformCounts->peopleInACompany, $platformCounts->accounts]);
+        $this->assertSame($expectedCounts['trialsEndingSoon'], $platformCounts->trialsEndingSoon);
+    }
+
+    protected function failTheRead(string $sqlFragment): void
+    {
+        DB::beforeExecuting(function (string $query) use ($sqlFragment): void {
+            if (str_contains($query, $sqlFragment)) {
+                throw $this->syntheticQueryException(['sqlstate' => 'HY000', 'code' => 2006, 'message' => 'MySQL server has gone away']);
+            }
+        });
+    }
+
+    protected function aCompanyOwnedByAMember(CompanyFactory $companyFactory): Company
+    {
+        $owner = User::factory()->create();
+        $company = $companyFactory->ownedBy($owner)->createOne();
+        $this->attachMember($company, $owner, $this->seededRole('owner'));
+
+        return $company;
+    }
+
+    protected function aPlatformWithEveryFigureDistinct(): void
+    {
+        $createdEarlierAt = now()->subDays(31);
+        $endingSoonAt = now()->addDays(3);
+        $endingLaterAt = now()->addDays(20);
+        $companyFactories = [
+            ...array_fill(0, 5, Company::factory()->trialExpired()->createdAt($createdEarlierAt)),
+            Company::factory()->onTrial()->onTrialUntil($endingSoonAt)->createdAt($createdEarlierAt),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Free)->onTrialUntil($endingSoonAt)->createdAt($createdEarlierAt),
+            ...array_fill(0, 3, Company::factory()->onTrial()->onPlan(BillingPlan::Starter)->onTrialUntil($endingSoonAt)),
+            ...array_fill(0, 3, Company::factory()->onTrial()->onPlan(BillingPlan::Pro)->onTrialUntil($endingSoonAt)),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Pro)->onTrialUntil($endingLaterAt),
+            Company::factory()->onTrial()->onPlan(BillingPlan::Enterprise)->onTrialUntil($endingLaterAt),
+        ];
+
+        foreach ($companyFactories as $companyFactory) {
+            $this->aCompanyOwnedByAMember($companyFactory);
+        }
     }
 }
