@@ -8,8 +8,11 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 
@@ -110,16 +113,55 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $testable->assertSeeTextInOrder($expectedNumbers);
     }
 
-    /**
-     * @return array<string, array{string, string, list<string>}>
-     */
-    public static function provideSorts(): array
+    #[Test]
+    public function when_staff_filter_on_the_page_then_only_the_matching_invoices_are_shown(): void
     {
-        return [
-            'issued, oldest first' => ['issued_at', 'asc', ['INV-2026-000101', 'INV-2026-000102', 'INV-2026-000103']],
-            'amount, smallest first' => ['amount_cents', 'asc', ['INV-2026-000103', 'INV-2026-000101', 'INV-2026-000102']],
-            'amount, largest first' => ['amount_cents', 'desc', ['INV-2026-000102', 'INV-2026-000101', 'INV-2026-000103']],
-        ];
+        // Given a paid LKR 600 invoice issued on 1 October, and five more each outside exactly one bound
+        $matchingInvoice = $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000401', 60000);
+        $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000402', 60000);
+        $this->aPaidInvoiceIssuedOn(self::OLDEST_ON, 'INV-2026-000403', 60000);
+        $this->aPaidInvoiceIssuedOn(self::NEWEST_ON, 'INV-2026-000404', 60000);
+        $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000405', 30000);
+        $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000406', 90000);
+
+        // When staff filter to paid invoices issued 15 September to 15 October, between LKR 400 and 800
+        $testable = $this->filterTheInvoiceList([
+            'status' => 'paid',
+            'issued' => ['from' => '2026-09-15', 'until' => '2026-10-15'],
+            'amount' => ['min' => 400, 'max' => 800],
+        ]);
+
+        // Then only the matching invoice is shown, under a status filter that names the status in words
+        $this->assertOnlyInvoicesShown($testable, [$matchingInvoice]);
+        $testable->assertTableFilterExists('status', fn (SelectFilter $selectFilter): bool => $selectFilter->getOptions()['paid'] === 'Paid');
+    }
+
+    #[Test]
+    public function when_staff_click_an_invoice_then_its_review_opens(): void
+    {
+        // Given one of Contoso's invoices
+        $invoice = $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
+
+        // When staff click it in the list
+        $link = $this->invoiceRowLinkOf($invoice);
+
+        // Then its review page opens
+        $this->assertSame(ReviewInvoice::getUrl(['invoice' => $invoice->getKey()]), $link);
+    }
+
+    #[Test]
+    public function when_staff_open_the_invoice_list_then_each_invoice_shows_its_details_and_the_view_is_recorded(): void
+    {
+        // Given a pending LKR 300 invoice issued on 1 September and a paid LKR 600 one issued on 1 October
+        $this->anInvoiceIssuedOn(self::OLDEST_ON, 'INV-2026-000101', 30000);
+        $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000102', 60000);
+
+        // When staff open Contoso's invoice list
+        $response = $this->openTheInvoiceListAs($this->platformAdmin, $this->company->getKey());
+
+        // Then the page names Contoso and shows each invoice's details, newest first, and the view is recorded as theirs
+        $this->assertInvoicesShown($response);
+        $this->assertViewRecordedFromThePage();
     }
 
     protected function openTheInvoiceListAs(User $user, string $companyId): TestResponse
@@ -169,6 +211,52 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $testable->assertCanSeeTableRecords($shownInvoices);
         $component = $testable->instance();
         $this->assertInstanceOf(ListCompanyInvoices::class, $component);
-        $this->assertCount(count($shownInvoices), $component->getTableRecords()->items());
+        $invoices = $component->getTableRecords();
+        $this->assertInstanceOf(LengthAwarePaginator::class, $invoices);
+        $this->assertCount(count($shownInvoices), $invoices->items());
+    }
+
+    /**
+     * @return array<string, array{string, string, list<string>}>
+     */
+    public static function provideSorts(): array
+    {
+        return [
+            'issued, oldest first' => ['issued_at', 'asc', ['INV-2026-000101', 'INV-2026-000102', 'INV-2026-000103']],
+            'amount, smallest first' => ['amount_cents', 'asc', ['INV-2026-000103', 'INV-2026-000101', 'INV-2026-000102']],
+            'amount, largest first' => ['amount_cents', 'desc', ['INV-2026-000102', 'INV-2026-000101', 'INV-2026-000103']],
+        ];
+    }
+
+    protected function invoiceRowLinkOf(InvoiceReadModel $invoice): ?string
+    {
+        $component = $this->browseTheInvoices()->instance();
+        if (! $component instanceof ListCompanyInvoices) {
+            $this->fail('The invoice page is not the invoice list.');
+        }
+
+        return $component->getTable()->getRecordUrl($invoice);
+    }
+
+    protected function assertInvoicesShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSeeTextInOrder([
+            'Contoso',
+            'INV-2026-000102', '2026-10-01', '2026-10-15', 'Paid', 'LKR 600.00',
+            'INV-2026-000101', '2026-09-01', '2026-09-15', 'Pending', 'LKR 300.00',
+        ]);
+    }
+
+    protected function assertViewRecordedFromThePage(): void
+    {
+        $this->assertDatabaseHas('audit_trail', [
+            'action' => 'invoice_list_viewed',
+            'company_id' => $this->company->getKey(),
+            'actor_user_id' => $this->platformAdmin->getKey(),
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'Symfony',
+        ]);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 }

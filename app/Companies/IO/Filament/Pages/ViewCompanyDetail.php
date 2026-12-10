@@ -14,6 +14,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
+use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
 use App\Companies\UseCases\Commands\RevealOwnerEmergencyContactCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
@@ -110,6 +111,8 @@ class ViewCompanyDetail extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('invoices')
+                ->url(fn (): string => ListCompanyInvoices::getUrl(['company' => $this->companyId])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)

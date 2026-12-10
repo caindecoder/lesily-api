@@ -4,6 +4,7 @@ namespace App\Billing\Invoices\IO\Filament\Pages;
 
 use Filament\Pages\Page;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
 use Filament\Tables\Filters\Filter;
@@ -11,10 +12,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Forms\Components\DatePicker;
+use Filament\Tables\Filters\SelectFilter;
+use App\Billing\Invoices\Entities\Invoice;
 use Filament\Schemas\Components\EmbeddedTable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
+use App\Billing\Invoices\Enums\InvoiceStatusFilter;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Billing\Invoices\UseCases\Commands\ListCompanyInvoicesAsAdminCommand;
 use App\Billing\Invoices\UseCases\Interactors\ListCompanyInvoicesAsAdminInteractor;
@@ -34,9 +39,19 @@ class ListCompanyInvoices extends Page implements HasTable
     #[Locked]
     public string $companyId;
 
+    #[Locked]
+    public string $companyName;
+
     public function mount(string $company): void
     {
-        $this->companyId = $company;
+        $listedCompany = ListCompanyInvoicesAsAdminCommand::validateAndCreate(['company' => $company])->company;
+        $this->companyId = $listedCompany->getKey();
+        $this->companyName = $listedCompany->name;
+    }
+
+    public function getHeading(): string
+    {
+        return $this->companyName.' — Invoices';
     }
 
     public function content(Schema $schema): Schema
@@ -48,22 +63,58 @@ class ListCompanyInvoices extends Page implements HasTable
     {
         return $table
             ->records(fn (array $filters, int $page, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginatorContract => $this->invoices([
+                'status' => $filters['status']['value'] ?? null,
+                'within' => $this->issuedWithin($filters['issued'] ?? []),
                 'min_amount' => $this->centsFrom($filters['amount']['min'] ?? null),
+                'max_amount' => $this->centsFrom($filters['amount']['max'] ?? null),
                 'sort' => $this->sortTokenFor($sortColumn, $sortDirection),
                 'page' => $page,
             ]))
             ->paginated([self::PAGE_SIZE])
             ->emptyStateHeading('No invoices')
+            ->recordUrl(fn (Invoice $invoice): string => ReviewInvoice::getUrl(['invoice' => $invoice->getKey()]))
             ->columns([
                 TextColumn::make('invoice_number')->label('Number'),
                 TextColumn::make('issued_at')->label('Issued')->date('Y-m-d')->sortable(),
-                TextColumn::make('amount_cents')->label('Amount')->sortable(),
+                TextColumn::make('due_date')->label('Due')->date('Y-m-d'),
+                TextColumn::make('status')->formatStateUsing(fn (Invoice $invoice): string => Str::ucfirst($invoice->status->value)),
+                TextColumn::make('amount_cents')
+                    ->label('Amount')
+                    ->formatStateUsing(fn (Invoice $invoice): string => $invoice->currency.' '.number_format($invoice->amount_cents / 100, 2))
+                    ->sortable(),
             ])
             ->filters([
+                SelectFilter::make('status')->options($this->statusWords()),
+                Filter::make('issued')->schema([
+                    DatePicker::make('from'),
+                    DatePicker::make('until'),
+                ]),
                 Filter::make('amount')->schema([
-                    TextInput::make('min')->numeric(),
+                    TextInput::make('min')->label('Min amount (LKR)')->numeric(),
+                    TextInput::make('max')->label('Max amount (LKR)')->numeric(),
                 ]),
             ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function statusWords(): array
+    {
+        return collect(InvoiceStatusFilter::cases())
+            ->mapWithKeys(fn (InvoiceStatusFilter $invoiceStatusFilter): array => [$invoiceStatusFilter->value => Str::ucfirst($invoiceStatusFilter->value)])
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $issued
+     */
+    protected function issuedWithin(array $issued): ?string
+    {
+        $from = $issued['from'] ?? null;
+        $until = $issued['until'] ?? null;
+
+        return $from === null && $until === null ? null : $from.','.$until;
     }
 
     protected function sortTokenFor(?string $sortColumn, ?string $sortDirection): ?string
