@@ -10,10 +10,8 @@ trait ActsAsTheSignedInStaffMember
 {
     protected function platformAdmin(): User
     {
-        /** @var User $platformAdmin */
-        $platformAdmin = Filament::auth()->user();
-
-        return $platformAdmin;
+        /** @var User */
+        return Filament::auth()->user();
     }
 
     protected function requestOrigin(): RequestOrigin

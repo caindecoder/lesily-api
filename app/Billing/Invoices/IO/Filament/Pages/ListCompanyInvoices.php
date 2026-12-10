@@ -134,7 +134,7 @@ class ListCompanyInvoices extends Page implements HasTable
             return null;
         }
 
-        return is_scalar($rupees) && ctype_digit((string) $rupees) ? intval($rupees) * 100 : $rupees;
+        return is_string($rupees) && ctype_digit($rupees) ? intval($rupees) * 100 : $rupees;
     }
 
     /**

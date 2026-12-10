@@ -100,6 +100,20 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
 
     // Edge
     #[Test]
+    public function when_staff_clear_an_amount_box_then_the_amount_does_not_filter(): void
+    {
+        // Given one of Contoso's invoices
+        $invoice = $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
+
+        // When staff empty the minimum amount box, as the browser sends it
+        $testable = $this->filterTheInvoiceList(['amount' => ['min' => '']]);
+
+        // Then nothing is refused and the invoice is still shown
+        $testable->assertNotNotified();
+        $this->assertOnlyInvoicesShown($testable, [$invoice]);
+    }
+
+    #[Test]
     public function when_the_company_has_no_invoices_then_the_page_says_so(): void
     {
         // Given Contoso as it is made, with no invoice
@@ -161,7 +175,7 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $testable = $this->filterTheInvoiceList([
             'status' => 'paid',
             'issued' => ['from' => '2026-09-15', 'until' => '2026-10-15'],
-            'amount' => ['min' => 600, 'max' => 600],
+            'amount' => ['min' => '600', 'max' => '600'],
         ]);
 
         // Then only the matching invoice is shown, under a status filter that names the status in words
