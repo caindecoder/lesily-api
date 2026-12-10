@@ -6,14 +6,13 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Billing\Invoices\IO\Http\Resources\InvoiceAdminResource;
+use App\Billing\Invoices\UseCases\Commands\ReviewInvoiceAsAdminCommand;
 use App\Billing\Invoices\UseCases\Interactors\ReviewInvoiceAsAdminInteractor;
 
 /**
  * The platform-admin cross-tenant invoice read (UC-1-122) — behind
  * auth:sanctum + platform.admin (the staff list; 404 no-info-leak),
- * deliberately NO auth.company. The delivery layer translates and presents
- * only; the cross-tenant find + the ONE audit_trail insert live in the
- * interactor (cd-invoices §5 — s129 R8/E07).
+ * deliberately NO auth.company.
  */
 class PlatformAdminInvoicesController
 {
@@ -21,9 +20,10 @@ class PlatformAdminInvoicesController
     {
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
+        $reviewInvoiceAsAdminCommand = ReviewInvoiceAsAdminCommand::validateAndCreate(['invoice' => $invoiceId]);
 
         return new InvoiceAdminResource(
-            $reviewInvoiceAsAdminInteractor->execute($invoiceId, $platformAdmin, RequestOrigin::fromRequest($request))
+            $reviewInvoiceAsAdminInteractor->execute($reviewInvoiceAsAdminCommand, $platformAdmin, RequestOrigin::fromRequest($request))
         );
     }
 }
