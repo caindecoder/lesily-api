@@ -59,8 +59,8 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         // Given one of Contoso's invoices
         $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
 
-        // When staff filter the list from an amount below zero
-        $testable = $this->filterTheInvoiceList(['amount' => ['min' => -1]]);
+        // When staff filter the list on an issue date range with only its start
+        $testable = $this->filterTheInvoiceList(['issued' => ['from' => '2026-09-15']]);
 
         // Then the refusal is shown and no invoice is listed
         $this->assertRefusalShown($testable);
@@ -124,11 +124,11 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000405', 30000);
         $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000406', 90000);
 
-        // When staff filter to paid invoices issued 15 September to 15 October, between LKR 400 and 800
+        // When staff filter to paid invoices issued 15 September to 15 October, of exactly LKR 600
         $testable = $this->filterTheInvoiceList([
             'status' => 'paid',
             'issued' => ['from' => '2026-09-15', 'until' => '2026-10-15'],
-            'amount' => ['min' => 400, 'max' => 800],
+            'amount' => ['min' => 600, 'max' => 600],
         ]);
 
         // Then only the matching invoice is shown, under a status filter that names the status in words
@@ -199,7 +199,7 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
 
     protected function assertRefusalShown(Testable $testable): void
     {
-        $testable->assertNotified('The min amount field must be at least 0.');
+        $testable->assertNotified('The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.');
         $testable->assertCountTableRecords(0);
     }
 
@@ -242,7 +242,7 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
     {
         $response->assertOk();
         $response->assertSeeTextInOrder([
-            'Contoso',
+            'Contoso — Invoices',
             'INV-2026-000102', '2026-10-01', '2026-10-15', 'Paid', 'LKR 600.00',
             'INV-2026-000101', '2026-09-01', '2026-09-15', 'Pending', 'LKR 300.00',
         ]);

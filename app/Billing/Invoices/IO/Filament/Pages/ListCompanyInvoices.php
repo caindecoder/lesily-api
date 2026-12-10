@@ -80,7 +80,7 @@ class ListCompanyInvoices extends Page implements HasTable
                 TextColumn::make('status')->formatStateUsing(fn (Invoice $invoice): string => Str::ucfirst($invoice->status->value)),
                 TextColumn::make('amount_cents')
                     ->label('Amount')
-                    ->formatStateUsing(fn (Invoice $invoice): string => $invoice->currency.' '.number_format($invoice->amount_cents / 100, 2))
+                    ->formatStateUsing(fn (Invoice $invoice): string => $invoice->amountInCurrency($invoice->amount_cents))
                     ->sortable(),
             ])
             ->filters([
@@ -90,8 +90,8 @@ class ListCompanyInvoices extends Page implements HasTable
                     DatePicker::make('until'),
                 ]),
                 Filter::make('amount')->schema([
-                    TextInput::make('min')->label('Min amount (LKR)')->numeric(),
-                    TextInput::make('max')->label('Max amount (LKR)')->numeric(),
+                    TextInput::make('min')->label('Min amount (LKR)')->integer(),
+                    TextInput::make('max')->label('Max amount (LKR)')->integer(),
                 ]),
             ]);
     }
@@ -130,7 +130,7 @@ class ListCompanyInvoices extends Page implements HasTable
 
     protected function centsFrom(mixed $rupees): ?int
     {
-        return is_numeric($rupees) ? (int) round((float) $rupees * 100) : null;
+        return is_numeric($rupees) ? intval($rupees) * 100 : null;
     }
 
     /**

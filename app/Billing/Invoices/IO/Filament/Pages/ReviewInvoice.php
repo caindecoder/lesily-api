@@ -36,7 +36,13 @@ class ReviewInvoice extends Page
     #[Locked]
     public string $invoiceId;
 
+    /** @var array<string, int|string|null> */
+    public array $header;
+
     /** @var array<string, string|null> */
+    public array $payment;
+
+    /** @var array<string, int|string|null> */
     public array $failure;
 
     /** @var array<string, string|null> */
@@ -46,19 +52,13 @@ class ReviewInvoice extends Page
     public array $refund;
 
     /** @var array<string, string|null> */
-    public array $company;
-
-    /** @var array<string, string|null> */
-    public array $header;
-
-    /** @var array<string, string|null> */
-    public array $payment;
-
-    /** @var array<string, string|null> */
     public array $billedTo;
 
-    /** @var array<int, array<string, string|null>> */
+    /** @var array<int, array<string, int|string|null>> */
     public array $lines;
+
+    /** @var array<string, string|null> */
+    public array $company;
 
     public function mount(string $invoice): void
     {
@@ -67,61 +67,14 @@ class ReviewInvoice extends Page
             ->execute($reviewInvoiceAsAdminCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->invoiceId = $reviewedInvoice->getKey();
-        $this->header = [
-            'number' => $reviewedInvoice->invoice_number,
-            'status' => Str::ucfirst($reviewedInvoice->status->value),
-            'issuedOn' => $reviewedInvoice->issued_at->format('Y-m-d'),
-            'dueOn' => $reviewedInvoice->due_date->format('Y-m-d'),
-            'amount' => $this->amountOf($reviewedInvoice, $reviewedInvoice->amount_cents),
-            'source' => $reviewedInvoice->source,
-            'disputed' => $reviewedInvoice->has_dispute ? 'Yes' : 'No',
-        ];
-        $this->payment = [
-            'paidOn' => $reviewedInvoice->paid_at?->format('Y-m-d'),
-            'payhereTransactionId' => $reviewedInvoice->payhere_transaction_id,
-        ];
-        $this->billedTo = [
-            'name' => $reviewedInvoice->recipient_name,
-            'email' => $reviewedInvoice->recipient_email,
-            'address' => $reviewedInvoice->recipient_billing_address === null ? null : implode(', ', $reviewedInvoice->recipient_billing_address),
-        ];
-        $this->lines = $reviewedInvoice->lineItems
-            ->map(fn (InvoiceLineItem $invoiceLineItem): array => [
-                'description' => $invoiceLineItem->description,
-                'quantity' => (string) $invoiceLineItem->quantity,
-                'unitPrice' => $this->amountOf($reviewedInvoice, $invoiceLineItem->unit_price_cents),
-                'amount' => $this->amountOf($reviewedInvoice, $invoiceLineItem->amount_cents),
-                'period' => $invoiceLineItem->period_start === null ? null : $invoiceLineItem->period_start->format('Y-m-d').' – '.$invoiceLineItem->period_end?->format('Y-m-d'),
-            ])
-            ->values()
-            ->all();
-        $invoicedCompany = $reviewedInvoice->company;
-        $this->company = [
-            'id' => $invoicedCompany->getKey(),
-            'name' => $invoicedCompany->name,
-            'brNumber' => $invoicedCompany->br_number,
-            'epfNumber' => $invoicedCompany->epf_number,
-            'plan' => $invoicedCompany->current_billing_plan?->label(),
-            'status' => $invoicedCompany->status->label(),
-        ];
-        $this->failure = $reviewedInvoice->failure_count > 0 ? [
-            'failedAt' => $reviewedInvoice->failed_at?->format('Y-m-d'),
-            'failureCount' => (string) $reviewedInvoice->failure_count,
-            'lastFailureCode' => $reviewedInvoice->last_failure_code,
-        ] : [];
-        $this->void = $reviewedInvoice->voided_at === null ? [] : [
-            'voidedAt' => $reviewedInvoice->voided_at->format('Y-m-d'),
-            'voidedBy' => $reviewedInvoice->voided_by,
-            'voidReason' => $reviewedInvoice->void_reason,
-            'voidSource' => $reviewedInvoice->void_source,
-        ];
-        $this->refund = $reviewedInvoice->refunded_at === null ? [] : [
-            'refundedAt' => $reviewedInvoice->refunded_at->format('Y-m-d'),
-            'refundAmount' => $this->amountOf($reviewedInvoice, (int) $reviewedInvoice->refund_amount_cents),
-            'payhereRefundTransactionId' => $reviewedInvoice->payhere_refund_transaction_id,
-            'refundReason' => $reviewedInvoice->refund_reason,
-            'refundSource' => $reviewedInvoice->refund_source,
-        ];
+        $this->header = $this->headerOf($reviewedInvoice);
+        $this->payment = $this->paymentOf($reviewedInvoice);
+        $this->failure = $this->failureOf($reviewedInvoice);
+        $this->void = $this->voidOf($reviewedInvoice);
+        $this->refund = $this->refundOf($reviewedInvoice);
+        $this->billedTo = $this->billedToOf($reviewedInvoice);
+        $this->lines = $this->linesOf($reviewedInvoice);
+        $this->company = $this->companyOf($reviewedInvoice);
     }
 
     public function content(Schema $schema): Schema
@@ -142,7 +95,8 @@ class ReviewInvoice extends Page
                         TextEntry::make('quantity'),
                         TextEntry::make('unitPrice')->label('Unit price'),
                         TextEntry::make('amount'),
-                        TextEntry::make('period')->placeholder('—'),
+                        TextEntry::make('periodStart')->label('Period start')->placeholder('—'),
+                        TextEntry::make('periodEnd')->label('Period end')->placeholder('—'),
                     ]),
             ]),
             Section::make('Company')->schema([
@@ -161,7 +115,7 @@ class ReviewInvoice extends Page
     }
 
     /**
-     * @param  array<string, string|null>  $values
+     * @param  array<string, int|string|null>  $values
      * @param  array<string, string>  $labels
      */
     protected function sectionOf(string $heading, array $values, array $labels): Section
@@ -174,8 +128,123 @@ class ReviewInvoice extends Page
                 ->all());
     }
 
-    protected function amountOf(Invoice $invoice, int $amountCents): string
+    /**
+     * @return array<string, int|string|null>
+     */
+    protected function headerOf(Invoice $invoice): array
     {
-        return $invoice->currency.' '.number_format($amountCents / 100, 2);
+        return [
+            'number' => $invoice->invoice_number,
+            'status' => Str::ucfirst($invoice->status->value),
+            'issuedOn' => $invoice->issued_at->format('Y-m-d'),
+            'dueOn' => $invoice->due_date->format('Y-m-d'),
+            'amount' => $invoice->amountInCurrency($invoice->amount_cents),
+            'source' => $invoice->source,
+            'disputed' => $invoice->has_dispute ? 'Yes' : 'No',
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function paymentOf(Invoice $invoice): array
+    {
+        return [
+            'paidOn' => $invoice->paid_at?->format('Y-m-d'),
+            'payhereTransactionId' => $invoice->payhere_transaction_id,
+        ];
+    }
+
+    /**
+     * @return array<string, int|string|null>
+     */
+    protected function failureOf(Invoice $invoice): array
+    {
+        return $invoice->failed_at === null ? [] : [
+            'failedAt' => $invoice->failed_at->format('Y-m-d'),
+            'failureCount' => $invoice->failure_count,
+            'lastFailureCode' => $invoice->last_failure_code,
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function voidOf(Invoice $invoice): array
+    {
+        return $invoice->voided_at === null ? [] : [
+            'voidedAt' => $invoice->voided_at->format('Y-m-d'),
+            'voidedBy' => $invoice->voided_by,
+            'voidReason' => $invoice->void_reason,
+            'voidSource' => $invoice->void_source,
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function refundOf(Invoice $invoice): array
+    {
+        if ($invoice->refunded_at === null) {
+            return [];
+        }
+
+        /** @var int $refundAmountCents */
+        $refundAmountCents = $invoice->refund_amount_cents;
+
+        return [
+            'refundedAt' => $invoice->refunded_at->format('Y-m-d'),
+            'refundAmount' => $invoice->amountInCurrency($refundAmountCents),
+            'payhereRefundTransactionId' => $invoice->payhere_refund_transaction_id,
+            'refundReason' => $invoice->refund_reason,
+            'refundSource' => $invoice->refund_source,
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function billedToOf(Invoice $invoice): array
+    {
+        return [
+            'name' => $invoice->recipient_name,
+            'email' => $invoice->recipient_email,
+            'address' => $invoice->recipient_billing_address === null ? null : implode(', ', $invoice->recipient_billing_address),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, int|string|null>>
+     */
+    protected function linesOf(Invoice $invoice): array
+    {
+        return $invoice->lineItems
+            ->map(fn (InvoiceLineItem $invoiceLineItem): array => [
+                'description' => $invoiceLineItem->description,
+                'quantity' => $invoiceLineItem->quantity,
+                'unitPrice' => $invoice->amountInCurrency($invoiceLineItem->unit_price_cents),
+                'amount' => $invoice->amountInCurrency($invoiceLineItem->amount_cents),
+                'periodStart' => $invoiceLineItem->period_start?->format('Y-m-d'),
+                'periodEnd' => $invoiceLineItem->period_end?->format('Y-m-d'),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function companyOf(Invoice $invoice): array
+    {
+        $invoicedCompany = $invoice->company;
+
+        return [
+            'id' => $invoicedCompany->getKey(),
+            'name' => $invoicedCompany->name,
+            'brNumber' => $invoicedCompany->br_number,
+            'epfNumber' => $invoicedCompany->epf_number,
+            'plan' => $invoicedCompany->current_billing_plan?->label(),
+            'status' => $invoicedCompany->status->label(),
+        ];
     }
 }

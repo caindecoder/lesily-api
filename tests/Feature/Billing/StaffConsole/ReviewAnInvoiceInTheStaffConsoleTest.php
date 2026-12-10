@@ -135,9 +135,9 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
     public static function provideInvoiceSections(): array
     {
         return [
-            'failed' => ['failed', 'Payment failure', ['Voided', 'Refund']],
-            'voided' => ['voided', 'Voided', ['Payment failure', 'Refund']],
-            'refunded' => ['refunded', 'Refund', ['Payment failure', 'Voided']],
+            'failed' => ['failed', 'Failed at', ['Voided at', 'Refunded at']],
+            'voided' => ['voided', 'Voided at', ['Failed at', 'Refunded at']],
+            'refunded' => ['refunded', 'Refunded at', ['Failed at', 'Voided at']],
         ];
     }
 
@@ -166,9 +166,9 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
     protected function sectionValuesOf(InvoiceReadModel $invoice, string $section): array
     {
         return match ($section) {
-            'Payment failure' => [$invoice->failed_at?->format('Y-m-d') ?? '', (string) $invoice->failure_count, (string) $invoice->last_failure_code],
-            'Voided' => [$invoice->voided_at?->format('Y-m-d') ?? '', (string) $invoice->voided_by, (string) $invoice->void_reason, (string) $invoice->void_source],
-            default => [$invoice->refunded_at?->format('Y-m-d') ?? '', 'LKR '.number_format((int) $invoice->refund_amount_cents / 100, 2), (string) $invoice->payhere_refund_transaction_id, (string) $invoice->refund_reason, (string) $invoice->refund_source],
+            'Failed at' => [$invoice->failed_at?->format('Y-m-d') ?? '', 'Failures', (string) $invoice->failure_count, 'Last failure code', (string) $invoice->last_failure_code],
+            'Voided at' => [$invoice->voided_at?->format('Y-m-d') ?? '', 'Voided by', (string) $invoice->voided_by, 'Reason', (string) $invoice->void_reason, 'Source', (string) $invoice->void_source],
+            default => [$invoice->refunded_at?->format('Y-m-d') ?? '', 'Amount', $invoice->amountInCurrency((int) $invoice->refund_amount_cents), 'PayHere refund id', (string) $invoice->payhere_refund_transaction_id, 'Reason', (string) $invoice->refund_reason, 'Source', (string) $invoice->refund_source],
         };
     }
 
@@ -193,14 +193,34 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         $response->assertOk();
         $response->assertSeeTextInOrder(['INV-2026-000101', 'Paid', '2026-10-01', '2026-10-15', 'LKR 600.00', 'subscribe', 'No']);
         $response->assertSeeTextInOrder(['Payment', '2026-10-01', 'txn_'.$invoice->getKey()]);
+        $header = $this->reviewPageStateFrom($response)['header'][0];
+        $this->assertSame(['LKR 600.00', 'No'], [$header['amount'], $header['disputed']]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function reviewPageStateFrom(TestResponse $response): array
+    {
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $response->getContent(), $matches);
+        foreach ($matches[1] as $encodedSnapshot) {
+            $snapshot = json_decode(html_entity_decode($encodedSnapshot), true);
+            if (is_array($snapshot) && $snapshot['memo']['name'] === ReviewInvoice::class) {
+                $this->assertIsArray($snapshot['data']);
+
+                return $snapshot['data'];
+            }
+        }
+
+        $this->fail('The review page sent no state.');
     }
 
     protected function assertBilledToAndLinesShown(TestResponse $response): void
     {
         $response->assertSeeTextInOrder(['Billed to', 'ACME (Pvt) Ltd', 'billing@acme.example', '12 Galle Road, Colombo 03']);
         $response->assertSeeTextInOrder([
-            'Pro Plan — Monthly', '1', 'LKR 750.00', 'LKR 750.00', '2026-10-01 – 2026-10-31',
-            'Proration credit — unused Starter days', '-1', 'LKR 150.00', 'LKR -150.00', '2026-10-01 – 2026-10-14',
+            'Pro Plan — Monthly', '1', 'LKR 750.00', 'LKR 750.00', '2026-10-01', '2026-10-31',
+            'Proration credit — unused Starter days', '-1', 'LKR 150.00', 'LKR -150.00', '2026-10-01', '2026-10-14',
         ]);
     }
 

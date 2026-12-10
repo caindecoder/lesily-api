@@ -3,6 +3,8 @@
 namespace App\Billing\Invoices\UseCases\Interactors;
 
 use App\Models\User;
+use Carbon\CarbonPeriod;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use App\Billing\Invoices\Entities\Invoice;
 use App\Foundation\AuditTrail\Enums\AuditAction;
@@ -57,14 +59,24 @@ class ListCompanyInvoicesAsAdminInteractor
      */
     protected function filtersOf(ListCompanyInvoicesAsAdminCommand $listCompanyInvoicesAsAdminCommand): array
     {
-        $carbonPeriod = $listCompanyInvoicesAsAdminCommand->within;
-
         return array_filter([
             'status' => $listCompanyInvoicesAsAdminCommand->status?->value,
-            'within' => $carbonPeriod === null ? null : $carbonPeriod->getStartDate()->format('Y-m-d').','.$carbonPeriod->getEndDate()?->format('Y-m-d'),
+            'within' => $this->withinOf($listCompanyInvoicesAsAdminCommand->within),
             'min_amount' => $listCompanyInvoicesAsAdminCommand->minAmount,
             'max_amount' => $listCompanyInvoicesAsAdminCommand->maxAmount,
             'sort' => $listCompanyInvoicesAsAdminCommand->sort,
         ], fn (int|string|null $value): bool => $value !== null);
+    }
+
+    protected function withinOf(?CarbonPeriod $carbonPeriod): ?string
+    {
+        if ($carbonPeriod === null) {
+            return null;
+        }
+
+        /** @var CarbonInterface $endDate */
+        $endDate = $carbonPeriod->getEndDate();
+
+        return $carbonPeriod->getStartDate()->format('Y-m-d').','.$endDate->format('Y-m-d');
     }
 }
