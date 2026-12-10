@@ -23,12 +23,37 @@ abstract class BillingStaffConsoleTestCase extends PlatformAdminTestCase
     protected function anInvoiceIssuedOn(string $issuedOn, string $invoiceNumber, int $amountCents): InvoiceReadModel
     {
         $this->travelTo($issuedOn);
-        $invoice = $this->anIssuedInvoiceFor($this->company, $this->subscriptionOf($this->company), [
-            'invoiceNumber' => $invoiceNumber,
-            'amountCents' => $amountCents,
-        ]);
+        $invoice = $this->anIssuedInvoiceFor($this->company, $this->subscriptionOf($this->company), $this->invoiceOf($invoiceNumber, $amountCents));
         $this->travelBack();
 
         return $invoice;
+    }
+
+    protected function aPaidInvoiceIssuedOn(string $issuedOn, string $invoiceNumber, int $amountCents): InvoiceReadModel
+    {
+        $this->travelTo($issuedOn);
+        $invoice = $this->aPaidInvoiceFor($this->company, $this->subscriptionOf($this->company), $this->invoiceOf($invoiceNumber, $amountCents));
+        $this->travelBack();
+
+        return $invoice;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function invoiceOf(string $invoiceNumber, int $amountCents): array
+    {
+        return [
+            'invoiceNumber' => $invoiceNumber,
+            'amountCents' => $amountCents,
+            'lineItems' => [[
+                'description' => 'Pro Plan — Monthly',
+                'quantity' => 1,
+                'unitPriceCents' => $amountCents,
+                'amountCents' => $amountCents,
+                'lineType' => 'plan_subscription',
+                'sortOrder' => 0,
+            ]],
+        ];
     }
 }

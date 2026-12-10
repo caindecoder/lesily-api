@@ -4,22 +4,27 @@ namespace App\Billing\Invoices\UseCases\Interactors;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Pagination\LengthAwarePaginator;
+use App\Billing\Invoices\Entities\Invoice;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Billing\Invoices\UseCases\Repositories\InvoiceRepositoryInterface;
 use App\Billing\Invoices\UseCases\Commands\ListCompanyInvoicesAsAdminCommand;
 
 class ListCompanyInvoicesAsAdminInteractor
 {
+    public function __construct(private readonly InvoiceRepositoryInterface $invoiceRepository) {}
+
     /**
-     * @return LengthAwarePaginator<int, mixed>
+     * @return LengthAwarePaginator<int, Invoice>
      */
     public function execute(ListCompanyInvoicesAsAdminCommand $listCompanyInvoicesAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): LengthAwarePaginator
     {
         return DB::transaction(function () use ($listCompanyInvoicesAsAdminCommand, $platformAdmin, $requestOrigin): LengthAwarePaginator {
             $company = $listCompanyInvoicesAsAdminCommand->company;
+            $invoices = $this->invoiceRepository->listForCompany($company->getKey(), $listCompanyInvoicesAsAdminCommand);
 
             AuditEntry::query()->create([
                 'company_id' => $company->getKey(),
@@ -34,11 +39,32 @@ class ListCompanyInvoicesAsAdminInteractor
                 'ip_address' => $requestOrigin->ip,
                 'user_agent' => $requestOrigin->boundedUserAgent(),
                 'request_id' => $requestOrigin->boundedRequestId(),
+                'metadata' => [
+                    'filters' => $this->filtersOf($listCompanyInvoicesAsAdminCommand),
+                    'result_count' => count($invoices->items()),
+                    'page' => $invoices->currentPage(),
+                ],
                 'severity' => 'info',
                 'recorded_at' => now(),
             ]);
 
-            return new LengthAwarePaginator([], 0, 15);
+            return $invoices;
         });
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    protected function filtersOf(ListCompanyInvoicesAsAdminCommand $listCompanyInvoicesAsAdminCommand): array
+    {
+        $carbonPeriod = $listCompanyInvoicesAsAdminCommand->within;
+
+        return array_filter([
+            'status' => $listCompanyInvoicesAsAdminCommand->status?->value,
+            'within' => $carbonPeriod === null ? null : $carbonPeriod->getStartDate()->format('Y-m-d').','.$carbonPeriod->getEndDate()?->format('Y-m-d'),
+            'min_amount' => $listCompanyInvoicesAsAdminCommand->minAmount,
+            'max_amount' => $listCompanyInvoicesAsAdminCommand->maxAmount,
+            'sort' => $listCompanyInvoicesAsAdminCommand->sort,
+        ], fn (int|string|null $value): bool => $value !== null);
     }
 }
