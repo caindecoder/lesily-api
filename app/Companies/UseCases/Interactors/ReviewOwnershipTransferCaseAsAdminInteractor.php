@@ -23,7 +23,7 @@ class ReviewOwnershipTransferCaseAsAdminInteractor
     public function execute(ReviewOwnershipTransferCaseAsAdminCommand $reviewOwnershipTransferCaseAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
         return DB::transaction(function () use ($reviewOwnershipTransferCaseAsAdminCommand, $platformAdmin, $requestOrigin): OwnershipTransferCase {
-            $ownershipTransferCase = $reviewOwnershipTransferCaseAsAdminCommand->case;
+            $ownershipTransferCase = $reviewOwnershipTransferCaseAsAdminCommand->case->load('company.memberships.user:id,name');
 
             $this->recordCaseRead($ownershipTransferCase, $platformAdmin, $requestOrigin);
 

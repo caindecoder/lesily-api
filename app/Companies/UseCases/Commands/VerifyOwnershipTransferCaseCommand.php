@@ -21,6 +21,8 @@ use Spatie\LaravelData\Support\Validation\ValidationContext;
  */
 class VerifyOwnershipTransferCaseCommand extends Data
 {
+    public const string CAPTURED_AT_FORMAT = VerificationArtefact::CAPTURED_AT_FORMAT;
+
     #[OpaqueString('the case is read once, locked, inside the transaction')]
     public string $caseId;
 
