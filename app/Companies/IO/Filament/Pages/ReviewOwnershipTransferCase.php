@@ -15,12 +15,18 @@ use Filament\Infolists\Components\TextEntry;
 use Illuminate\Validation\ValidationException;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
+use App\Companies\Exceptions\StaleOwnershipException;
+use App\Companies\Exceptions\TargetNotMemberException;
+use App\Companies\Exceptions\SelfTransferBlockedException;
 use App\Companies\Exceptions\OwnershipTransferContentionException;
+use App\Companies\Exceptions\OwnershipTransferCaseNotVerifiedException;
 use App\Companies\UseCases\Commands\RejectOwnershipTransferCaseCommand;
+use App\Companies\UseCases\Commands\ExecuteOwnershipTransferCaseCommand;
 use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Companies\UseCases\Interactors\RejectOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
+use App\Companies\UseCases\Interactors\ExecuteOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInteractor;
 
 class ReviewOwnershipTransferCase extends Page
@@ -82,7 +88,9 @@ class ReviewOwnershipTransferCase extends Page
                 ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Open->value),
             Action::make('execute')
                 ->label('Carry out transfer')
-                ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Verified->value),
+                ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Verified->value)
+                ->requiresConfirmation()
+                ->action(fn () => $this->carryOutTransfer()),
             Action::make('reject')
                 ->label('Turn down')
                 ->visible(fn (): bool => $this->status !== OwnershipTransferCaseStatus::Closed->value)
@@ -93,6 +101,26 @@ class ReviewOwnershipTransferCase extends Page
                 ])
                 ->action(fn (array $data) => $this->reject($data)),
         ];
+    }
+
+    protected function carryOutTransfer(): void
+    {
+        $executeOwnershipTransferCaseCommand = ExecuteOwnershipTransferCaseCommand::validateAndCreate(['caseId' => $this->caseId]);
+
+        try {
+            $this->show(app(ExecuteOwnershipTransferCaseInteractor::class)
+                ->execute($executeOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
+        } catch (OwnershipTransferCaseNotVerifiedException|TargetNotMemberException|StaleOwnershipException|SelfTransferBlockedException $refusal) {
+            $this->notifyRefusal($refusal->getMessage());
+
+            return;
+        } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
+            $this->refuseLockFight($ownershipTransferContentionException);
+
+            return;
+        }
+
+        $this->notifySuccess('The transfer is carried out.');
     }
 
     /**
