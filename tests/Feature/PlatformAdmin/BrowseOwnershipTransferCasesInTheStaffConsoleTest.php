@@ -103,10 +103,10 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         OwnershipTransferCase::factory()->count(self::PAGE_SIZE)->create();
 
         // When staff open the case queue
-        $companyReads = $this->companyReadsWhileBrowsing();
+        [$testable, $companyReads] = $this->browseTheCaseQueueCountingCompanyReads();
 
-        // Then the companies are read in fewer queries than there are rows
-        $this->assertLessThan(self::PAGE_SIZE, $companyReads);
+        // Then the page lists every case, its companies read in fewer queries than there are rows
+        $this->assertNamesReadTogether($testable, $companyReads);
     }
 
     // Happy
@@ -218,17 +218,26 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         $this->assertCount(1, $ownershipTransferCases->items());
     }
 
-    protected function companyReadsWhileBrowsing(): int
+    /**
+     * @return array{0: Testable, 1: int}
+     */
+    protected function browseTheCaseQueueCountingCompanyReads(): array
     {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $this->browseTheCaseQueue()->assertCountTableRecords(self::PAGE_SIZE);
+        $testable = $this->browseTheCaseQueue();
         $companyReads = collect(DB::getQueryLog())
             ->filter(fn (array $loggedQuery): bool => str_contains($loggedQuery['query'], 'from `companies`'))
             ->count();
         DB::disableQueryLog();
 
-        return $companyReads;
+        return [$testable, $companyReads];
+    }
+
+    protected function assertNamesReadTogether(Testable $testable, int $companyReads): void
+    {
+        $testable->assertCountTableRecords(self::PAGE_SIZE);
+        $this->assertLessThan(self::PAGE_SIZE, $companyReads);
     }
 
     protected function oneCaseInEachStatus(): OwnershipTransferCase

@@ -32,6 +32,8 @@ class ListOwnershipTransferCases extends Page implements HasTable
 
     protected static ?string $title = 'Ownership-transfer cases';
 
+    protected static ?string $navigationLabel = 'Ownership transfers';
+
     #[Url(as: 'company')]
     #[Locked]
     public ?string $companyId = null;

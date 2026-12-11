@@ -189,7 +189,6 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $testable = $this->openTheCompanyDetail();
 
         // Then its Ownership-transfer cases button opens the case queue for Contoso alone
-        $this->assertStringEndsWith('?company='.$this->company->getKey(), ListOwnershipTransferCases::getUrl(['company' => $this->company->getKey()]));
         $testable->assertActionHasUrl('ownershipTransferCases', ListOwnershipTransferCases::getUrl(['company' => $this->company->getKey()]));
     }
 

@@ -163,7 +163,7 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     protected function assertStateShown(Testable $testable, string $state): void
     {
         $testable->assertSeeTextInOrder(match ($state) {
-            'open' => ['Open', '—', 'What was asked'],
+            'open' => ['Open', '—', 'What was asked', 'Verified by', '—', 'Carried out by', '—'],
             'verified' => ['Verified', 'Verified by', self::VERIFIED_BY, self::VERIFIED_ON, 'Carried out by', '—'],
             'carried out' => ['Closed', 'Carried out', 'Carried out by', self::EXECUTED_BY, self::CARRIED_OUT_ON],
             default => ['Closed', 'Turned down', 'Identity could not be confirmed'],

@@ -4,7 +4,6 @@ namespace App\Companies\IO\Filament\Pages;
 
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
-use Livewire\Attributes\Locked;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
 use App\Companies\Entities\OwnershipTransferCase;
@@ -22,9 +21,6 @@ class ReviewOwnershipTransferCase extends Page
 
     protected static ?string $title = 'Ownership-transfer case';
 
-    #[Locked]
-    public string $caseId;
-
     /** @var array<string, string|null> */
     public array $details;
 
@@ -40,7 +36,6 @@ class ReviewOwnershipTransferCase extends Page
         $reviewedOwnershipTransferCase = app(ReviewOwnershipTransferCaseAsAdminInteractor::class)
             ->execute($reviewOwnershipTransferCaseAsAdminCommand, $this->platformAdmin(), $this->requestOrigin());
 
-        $this->caseId = $reviewedOwnershipTransferCase->getKey();
         $this->details = $this->detailsOf($reviewedOwnershipTransferCase);
         $this->company = ['id' => $reviewedOwnershipTransferCase->company->getKey(), 'name' => $reviewedOwnershipTransferCase->company->name];
         $this->people = $this->peopleOf($reviewedOwnershipTransferCase);
