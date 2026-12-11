@@ -17,6 +17,7 @@ use App\Companies\UseCases\Interactors\OpenOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseQueueCommand;
 use App\Companies\UseCases\Interactors\RejectOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Interactors\VerifyOwnershipTransferCaseInteractor;
+use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
 use App\Companies\UseCases\Interactors\ExecuteOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseQueueInteractor;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInteractor;
@@ -49,8 +50,10 @@ class PlatformAdminOwnershipTransferCasesController
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
+        $reviewOwnershipTransferCaseAsAdminCommand = ReviewOwnershipTransferCaseAsAdminCommand::validateAndCreate(['case' => $caseId]);
+
         return new OwnershipTransferCaseAdminResource($reviewOwnershipTransferCaseAsAdminInteractor->execute(
-            $caseId,
+            $reviewOwnershipTransferCaseAsAdminCommand,
             $platformAdmin,
             RequestOrigin::fromRequest($request),
         ));

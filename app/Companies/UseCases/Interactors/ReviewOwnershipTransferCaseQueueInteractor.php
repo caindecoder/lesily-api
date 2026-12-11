@@ -79,6 +79,7 @@ class ReviewOwnershipTransferCaseQueueInteractor
             'user_agent' => $requestOrigin->boundedUserAgent(),
             'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => $queryContext,
+            'severity' => 'info',
             'recorded_at' => now(),
         ]);
     }

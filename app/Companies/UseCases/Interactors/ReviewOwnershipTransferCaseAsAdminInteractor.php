@@ -9,20 +9,21 @@ use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
+use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
 
 /**
  * The admin case detail read (UC-1-127): one cross-tenant case plus ONE
  * audit row, written in the same transaction as the read — an audit failure
- * vetoes the read (no read without evidence, slice-11R spec §4). The find
- * precedes the audit write: no evidence row for a read that didn't happen
- * (ReviewInvoiceAsAdminInteractor ordering).
+ * vetoes the read (no read without evidence, slice-11R spec §4). The command's
+ * cast loads the case before the transaction: an unknown id writes no row
+ * (the ReviewInvoiceAsAdminInteractor shape).
  */
 class ReviewOwnershipTransferCaseAsAdminInteractor
 {
-    public function execute(string $caseId, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
+    public function execute(ReviewOwnershipTransferCaseAsAdminCommand $reviewOwnershipTransferCaseAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): OwnershipTransferCase
     {
-        return DB::transaction(function () use ($caseId, $platformAdmin, $requestOrigin): OwnershipTransferCase {
-            $ownershipTransferCase = OwnershipTransferCase::query()->findOrFail($caseId);
+        return DB::transaction(function () use ($reviewOwnershipTransferCaseAsAdminCommand, $platformAdmin, $requestOrigin): OwnershipTransferCase {
+            $ownershipTransferCase = $reviewOwnershipTransferCaseAsAdminCommand->case;
 
             $this->recordCaseRead($ownershipTransferCase, $platformAdmin, $requestOrigin);
 
@@ -48,6 +49,7 @@ class ReviewOwnershipTransferCaseAsAdminInteractor
             'user_agent' => $requestOrigin->boundedUserAgent(),
             'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
+            'severity' => 'info',
             'recorded_at' => now(),
         ]);
     }
