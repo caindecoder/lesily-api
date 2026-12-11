@@ -195,6 +195,11 @@
                 "App\\Billing\\Invoices\\Entities\\Invoice::company",
                 "App\\Companies\\Entities\\Company::settings",
                 "App\\Companies\\Entities\\CompanySettings::country",
+                // The case page's three people (SLICE-platform-admin-inc-7, PA59): read off one
+                // case by property only. REMOVE WHEN a with()/load() names one of them.
+                "App\\Companies\\Entities\\OwnershipTransferCase::newOwner",
+                "App\\Companies\\Entities\\OwnershipTransferCase::verifier",
+                "App\\Companies\\Entities\\OwnershipTransferCase::executor",
                 // OQ-1-172 PR-0 L-SCOPE: each is invoked from a scope that reaches
                 // protected - envelope() by the parent Mailable, forCompany() by the
                 // AggregateRoot subclasses, scopeWhereForCompany() via Model::callNamedScope.

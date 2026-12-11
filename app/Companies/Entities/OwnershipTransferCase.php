@@ -3,6 +3,7 @@
 namespace App\Companies\Entities;
 
 use Carbon\Carbon;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
 use Database\Factories\OwnershipTransferCaseFactory;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 /**
@@ -37,6 +39,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?int $transfer_event_id
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
+ * @property-read Company $company
+ * @property-read ?User $newOwner
+ * @property-read ?User $verifier
+ * @property-read ?User $executor
  */
 class OwnershipTransferCase extends Model
 {
@@ -70,6 +76,38 @@ class OwnershipTransferCase extends Model
         'verified_at' => 'immutable_datetime',
         'executed_at' => 'immutable_datetime',
     ];
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function newOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'new_owner_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function executor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'executed_by');
+    }
 
     protected static function newFactory(): OwnershipTransferCaseFactory
     {
