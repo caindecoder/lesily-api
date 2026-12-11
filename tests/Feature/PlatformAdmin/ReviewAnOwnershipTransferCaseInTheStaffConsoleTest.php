@@ -3,7 +3,6 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
-use Livewire\Livewire;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -14,10 +13,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
-use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
 {
+    protected const array CASE_ACTIONS = ['verify', 'execute', 'reject'];
+
     protected const string ASKED_CONTEXT = 'The owner has left the country; the board named the new owner.';
 
     protected const string OPENED_ON = '2026-11-02';
@@ -72,6 +73,24 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
+    #[Test]
+    public function when_the_case_the_page_acts_on_is_changed_from_the_page_then_the_change_is_refused(): void
+    {
+        // Given Contoso's open case is on the page, and another open case
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+        $otherOwnershipTransferCase = $this->anOpenCaseFor($this->company);
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // When a client changes the case the page acts on
+        try {
+            $testable->set('caseId', $otherOwnershipTransferCase->getKey());
+            $this->fail('the case id was changed');
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, and the page still acts on its own case
+            $testable->assertSet('caseId', $ownershipTransferCase->getKey());
+        }
+    }
+
     // Edge
     #[Test]
     #[DataProvider('provideCaseStates')]
@@ -85,6 +104,23 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
 
         // Then the page shows that state's fields, in order, and a dash for what the state has not reached
         $this->assertStateShown($testable, $state);
+    }
+
+    /**
+     * @param  list<string>  $offeredActions
+     */
+    #[Test]
+    #[DataProvider('provideActionsByState')]
+    public function when_the_case_is_in_a_given_state_then_only_its_actions_are_offered(string $state, array $offeredActions): void
+    {
+        // Given a case on Contoso in that state
+        $ownershipTransferCase = $this->aCaseIn($state);
+
+        // When staff open the case's page
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // Then only the actions that state allows are offered
+        $this->assertActionsOffered($testable, $offeredActions);
     }
 
     // Happy
@@ -153,13 +189,6 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         };
     }
 
-    protected function reviewTheCase(OwnershipTransferCase $ownershipTransferCase): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ReviewOwnershipTransferCase::class, ['case' => $ownershipTransferCase->getKey()]);
-    }
-
     protected function assertStateShown(Testable $testable, string $state): void
     {
         $testable->assertSeeTextInOrder(match ($state) {
@@ -168,6 +197,31 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
             'carried out' => ['Closed', 'Carried out', 'Carried out by', self::EXECUTED_BY, self::CARRIED_OUT_ON],
             default => ['Closed', 'Turned down', 'Identity could not be confirmed'],
         });
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: list<string>}>
+     */
+    public static function provideActionsByState(): array
+    {
+        return [
+            'open' => ['open', ['verify', 'reject']],
+            'verified' => ['verified', ['execute', 'reject']],
+            'carried out' => ['carried out', []],
+            'turned down' => ['turned down', []],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $offeredActions
+     */
+    protected function assertActionsOffered(Testable $testable, array $offeredActions): void
+    {
+        foreach (self::CASE_ACTIONS as $caseAction) {
+            in_array($caseAction, $offeredActions, true)
+                ? $testable->assertActionVisible($caseAction)
+                : $testable->assertActionHidden($caseAction);
+        }
     }
 
     protected function aCarriedOutCase(): OwnershipTransferCase

@@ -3,6 +3,7 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
+use Livewire\Livewire;
 use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
@@ -14,6 +15,7 @@ use Tests\Concerns\AssertsMembershipAuditRows;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 
 abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 {
@@ -184,5 +186,12 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
     {
         $testable->assertNotified(Notification::make()->title($title)->success());
         $testable->assertHasNoActionErrors();
+    }
+
+    protected function reviewTheCase(OwnershipTransferCase $ownershipTransferCase): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewOwnershipTransferCase::class, ['case' => $ownershipTransferCase->getKey()]);
     }
 }

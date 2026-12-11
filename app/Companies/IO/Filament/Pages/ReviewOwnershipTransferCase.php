@@ -3,10 +3,13 @@
 namespace App\Companies\IO\Filament\Pages;
 
 use Filament\Pages\Page;
+use Filament\Actions\Action;
 use Filament\Schemas\Schema;
+use Livewire\Attributes\Locked;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInteractor;
@@ -20,6 +23,12 @@ class ReviewOwnershipTransferCase extends Page
     protected static bool $shouldRegisterNavigation = false;
 
     protected static ?string $title = 'Ownership-transfer case';
+
+    #[Locked]
+    public string $caseId;
+
+    #[Locked]
+    public string $status;
 
     /** @var array<string, string|null> */
     public array $details;
@@ -36,9 +45,28 @@ class ReviewOwnershipTransferCase extends Page
         $reviewedOwnershipTransferCase = app(ReviewOwnershipTransferCaseAsAdminInteractor::class)
             ->execute($reviewOwnershipTransferCaseAsAdminCommand, $this->platformAdmin(), $this->requestOrigin());
 
+        $this->caseId = $reviewedOwnershipTransferCase->getKey();
+        $this->status = $reviewedOwnershipTransferCase->status->value;
         $this->details = $this->detailsOf($reviewedOwnershipTransferCase);
         $this->company = ['id' => $reviewedOwnershipTransferCase->company->getKey(), 'name' => $reviewedOwnershipTransferCase->company->name];
         $this->people = $this->peopleOf($reviewedOwnershipTransferCase);
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('verify')
+                ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Open->value),
+            Action::make('execute')
+                ->label('Carry out transfer')
+                ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Verified->value),
+            Action::make('reject')
+                ->label('Turn down')
+                ->visible(fn (): bool => $this->status !== OwnershipTransferCaseStatus::Closed->value),
+        ];
     }
 
     public function content(Schema $schema): Schema
