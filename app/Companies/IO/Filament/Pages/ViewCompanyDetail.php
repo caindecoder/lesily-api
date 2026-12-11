@@ -113,6 +113,9 @@ class ViewCompanyDetail extends Page
         return [
             Action::make('invoices')
                 ->url(fn (): string => ListCompanyInvoices::getUrl(['company' => $this->companyId])),
+            Action::make('ownershipTransferCases')
+                ->label('Ownership-transfer cases')
+                ->url(fn (): string => ListOwnershipTransferCases::getUrl(['company' => $this->companyId])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)

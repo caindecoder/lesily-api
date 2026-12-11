@@ -16,6 +16,7 @@ use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
+use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
@@ -177,6 +178,19 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then its Invoices button opens Contoso's invoice list
         $testable->assertActionHasUrl('invoices', ListCompanyInvoices::getUrl(['company' => $this->company->getKey()]));
+    }
+
+    #[Test]
+    public function when_staff_click_ownership_transfer_cases_then_the_companys_cases_open(): void
+    {
+        // Given Contoso
+
+        // When staff open its page in the console
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its Ownership-transfer cases button opens the case queue for Contoso alone
+        $this->assertStringEndsWith('?company='.$this->company->getKey(), ListOwnershipTransferCases::getUrl(['company' => $this->company->getKey()]));
+        $testable->assertActionHasUrl('ownershipTransferCases', ListOwnershipTransferCases::getUrl(['company' => $this->company->getKey()]));
     }
 
     #[Test]
