@@ -2,15 +2,24 @@
 
 namespace App\Companies\IO\Filament\Pages;
 
+use Closure;
 use Filament\Pages\Page;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Section;
+use App\Companies\Enums\RejectionReasonCode;
 use Filament\Infolists\Components\TextEntry;
+use Illuminate\Validation\ValidationException;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
+use App\Companies\Exceptions\OwnershipTransferContentionException;
+use App\Companies\UseCases\Commands\RejectOwnershipTransferCaseCommand;
+use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
+use App\Companies\UseCases\Interactors\RejectOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInteractor;
 
@@ -45,11 +54,22 @@ class ReviewOwnershipTransferCase extends Page
         $reviewedOwnershipTransferCase = app(ReviewOwnershipTransferCaseAsAdminInteractor::class)
             ->execute($reviewOwnershipTransferCaseAsAdminCommand, $this->platformAdmin(), $this->requestOrigin());
 
-        $this->caseId = $reviewedOwnershipTransferCase->getKey();
-        $this->status = $reviewedOwnershipTransferCase->status->value;
-        $this->details = $this->detailsOf($reviewedOwnershipTransferCase);
-        $this->company = ['id' => $reviewedOwnershipTransferCase->company->getKey(), 'name' => $reviewedOwnershipTransferCase->company->name];
-        $this->people = $this->peopleOf($reviewedOwnershipTransferCase);
+        $this->show($reviewedOwnershipTransferCase);
+    }
+
+    protected function refuseLockFight(OwnershipTransferContentionException $ownershipTransferContentionException): void
+    {
+        report($ownershipTransferContentionException);
+        $this->notifyRefusal($ownershipTransferContentionException->getMessage());
+    }
+
+    protected function show(OwnershipTransferCase $ownershipTransferCase): void
+    {
+        $this->caseId = $ownershipTransferCase->getKey();
+        $this->status = $ownershipTransferCase->status->value;
+        $this->details = $this->detailsOf($ownershipTransferCase);
+        $this->company = ['id' => $ownershipTransferCase->company->getKey(), 'name' => $ownershipTransferCase->company->name];
+        $this->people = $this->peopleOf($ownershipTransferCase);
     }
 
     /**
@@ -65,31 +85,64 @@ class ReviewOwnershipTransferCase extends Page
                 ->visible(fn (): bool => $this->status === OwnershipTransferCaseStatus::Verified->value),
             Action::make('reject')
                 ->label('Turn down')
-                ->visible(fn (): bool => $this->status !== OwnershipTransferCaseStatus::Closed->value),
+                ->visible(fn (): bool => $this->status !== OwnershipTransferCaseStatus::Closed->value)
+                ->requiresConfirmation()
+                ->schema([
+                    Select::make('reasonCode')->label('Reason')->options(collect(RejectionReasonCode::cases())->mapWithKeys(fn (RejectionReasonCode $rejectionReasonCode): array => [$rejectionReasonCode->value => $this->wordFor('rejection_reason_code', $rejectionReasonCode->value)])->all()),
+                    Textarea::make('reason')->label('Why'),
+                ])
+                ->action(fn (array $data) => $this->reject($data)),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function reject(array $data): void
+    {
+        try {
+            $rejectOwnershipTransferCaseCommand = RejectOwnershipTransferCaseCommand::validateAndCreate(['caseId' => $this->caseId, ...$data]);
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
+        }
+
+        try {
+            $this->show(app(RejectOwnershipTransferCaseInteractor::class)
+                ->execute($rejectOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
+        } catch (OwnershipTransferCaseAlreadyClosedException $ownershipTransferCaseAlreadyClosedException) {
+            $this->notifyRefusal($ownershipTransferCaseAlreadyClosedException->getMessage());
+
+            return;
+        } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
+            $this->refuseLockFight($ownershipTransferContentionException);
+
+            return;
+        }
+
+        $this->notifySuccess('The case is turned down.');
     }
 
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            $this->sectionOf('Case', $this->details, ['id' => 'Case', 'status' => 'Status', 'outcome' => 'Outcome', 'rejectionReason' => 'Reason it was turned down', 'requestedContext' => 'What was asked', 'openedOn' => 'Opened']),
+            $this->sectionOf('Case', fn (): array => $this->details, ['id' => 'Case', 'status' => 'Status', 'outcome' => 'Outcome', 'rejectionReason' => 'Reason it was turned down', 'requestedContext' => 'What was asked', 'openedOn' => 'Opened']),
             Section::make('Company')->schema([
                 TextEntry::make('companyName')->label('Name')->state($this->company['name'])
                     ->url(ViewCompanyDetail::getUrl(['company' => $this->company['id']])),
             ]),
-            $this->sectionOf('People', $this->people, ['newOwner' => 'New owner', 'verifiedBy' => 'Verified by', 'verifiedOn' => 'Verified', 'executedBy' => 'Carried out by', 'executedOn' => 'Carried out']),
+            $this->sectionOf('People', fn (): array => $this->people, ['newOwner' => 'New owner', 'verifiedBy' => 'Verified by', 'verifiedOn' => 'Verified', 'executedBy' => 'Carried out by', 'executedOn' => 'Carried out']),
         ]);
     }
 
     /**
-     * @param  array<string, string|null>  $values
+     * @param  Closure(): array<string, string|null>  $values
      * @param  array<string, string>  $labels
      */
-    protected function sectionOf(string $heading, array $values, array $labels): Section
+    protected function sectionOf(string $heading, Closure $values, array $labels): Section
     {
         return Section::make($heading)
             ->schema(collect($labels)
-                ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state($values[$key])->placeholder('—'))
+                ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state(fn (): ?string => $values()[$key])->placeholder('—'))
                 ->values()
                 ->all());
     }
