@@ -60,6 +60,11 @@ class OwnershipTransferCaseFactory extends Factory
         ]);
     }
 
+    public function withRequestedContext(string $requestedContext): static
+    {
+        return $this->state(['requested_context' => $requestedContext]);
+    }
+
     public function verifiedBy(User $platformAdmin, CarbonInterface $verifiedAt): static
     {
         return $this->state(['verified_by' => $platformAdmin->getKey(), 'verified_at' => $verifiedAt]);

@@ -175,11 +175,12 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $this->travelTo(self::OPENED_ON);
         $ownershipTransferCase = OwnershipTransferCase::factory()
             ->forCompany($this->company)
+            ->withRequestedContext(self::ASKED_CONTEXT)
             ->proposedOwner($this->member)
             ->closedExecuted()
             ->verifiedBy($this->verifiedBy, CarbonImmutable::parse(self::VERIFIED_ON))
             ->executedBy($this->executedBy, CarbonImmutable::parse(self::CARRIED_OUT_ON))
-            ->create(['requested_context' => self::ASKED_CONTEXT]);
+            ->create();
         $this->travelBack();
 
         return $ownershipTransferCase;
