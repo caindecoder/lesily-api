@@ -8,6 +8,8 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\AssertsAuditTrail;
+use Filament\Notifications\Notification;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\Concerns\AssertsMembershipAuditRows;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
@@ -176,5 +178,11 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
         $this->assertEquals($expectedMetadata, $auditEntry->metadata);
         $this->assertSame('Symfony', $auditEntry->user_agent);
+    }
+
+    protected function assertCaseActionSucceeded(Testable $testable, string $title): void
+    {
+        $testable->assertNotified(Notification::make()->title($title)->success());
+        $testable->assertHasNoActionErrors();
     }
 }

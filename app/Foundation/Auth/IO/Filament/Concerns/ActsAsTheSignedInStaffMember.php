@@ -5,6 +5,7 @@ namespace App\Foundation\Auth\IO\Filament\Concerns;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 
 trait ActsAsTheSignedInStaffMember
@@ -23,5 +24,19 @@ trait ActsAsTheSignedInStaffMember
     protected function notifyRefusal(string $message): void
     {
         Notification::make()->title($message)->danger()->send();
+    }
+
+    protected function notifySuccess(string $title): void
+    {
+        Notification::make()->title($title)->success()->send();
+    }
+
+    protected function onTheActionForm(ValidationException $validationException): ValidationException
+    {
+        $statePath = $this->getMountedActionSchema()?->getStatePath();
+
+        return ValidationException::withMessages(collect($validationException->errors())
+            ->mapWithKeys(fn (array $messages, string $key): array => [$statePath.'.'.$key => $messages])
+            ->all());
     }
 }

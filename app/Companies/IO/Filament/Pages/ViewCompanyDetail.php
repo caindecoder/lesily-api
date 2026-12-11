@@ -7,17 +7,22 @@ use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
+use Filament\Forms\Components\Select;
 use App\Companies\Entities\CompanyUser;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
+use Illuminate\Validation\ValidationException;
 use Filament\Infolists\Components\RepeatableEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
+use App\Companies\UseCases\Commands\OpenOwnershipTransferCaseCommand;
 use App\Companies\UseCases\Commands\RevealOwnerEmergencyContactCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
+use App\Companies\UseCases\Interactors\OpenOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Interactors\RevealOwnerEmergencyContactInteractor;
 
 class ViewCompanyDetail extends Page
@@ -37,7 +42,7 @@ class ViewCompanyDetail extends Page
     /** @var array{name: string, email: string} */
     public array $owner;
 
-    /** @var array<int, array{name: string, role: string}> */
+    /** @var array<int, array{id: string, name: string, role: string}> */
     public array $members;
 
     public bool $ownerHasEmergencyContact;
@@ -67,7 +72,7 @@ class ViewCompanyDetail extends Page
         $companyUser = $this->ownerMembershipOf($viewedCompany);
         $this->owner = ['name' => $companyUser->user->name, 'email' => $companyUser->user->email];
         $this->members = $viewedCompany->memberships
-            ->map(fn (CompanyUser $companyUser): array => ['name' => $companyUser->user->name, 'role' => $companyUser->role->name])
+            ->map(fn (CompanyUser $companyUser): array => ['id' => $companyUser->user_id, 'name' => $companyUser->user->name, 'role' => $companyUser->role->name])
             ->values()
             ->all();
         $this->status = $viewedCompany->status->label();
@@ -120,7 +125,31 @@ class ViewCompanyDetail extends Page
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)
                 ->action(fn () => $this->showEmergencyContact()),
+            Action::make('openOwnershipTransferCase')
+                ->label('Open ownership-transfer case')
+                ->schema([
+                    Textarea::make('requestedContext')->label('What was asked'),
+                    Select::make('newOwnerUserId')->label('Incoming owner')->options(fn (): array => array_column($this->members, 'name', 'id')),
+                ])
+                ->action(fn (array $data) => $this->openOwnershipTransferCase($data)),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function openOwnershipTransferCase(array $data): void
+    {
+        try {
+            $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate(['companyId' => $this->companyId, ...$data]);
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
+        }
+
+        $ownershipTransferCase = app(OpenOwnershipTransferCaseInteractor::class)
+            ->execute($openOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin());
+        $this->notifySuccess('The ownership-transfer case is open.');
+        $this->redirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
     }
 
     protected function showEmergencyContact(): void

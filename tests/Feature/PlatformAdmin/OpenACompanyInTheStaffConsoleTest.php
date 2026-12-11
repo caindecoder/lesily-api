@@ -3,7 +3,6 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
-use Livewire\Livewire;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -14,7 +13,6 @@ use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
-use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -213,13 +211,6 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->actingAs($user);
 
         return $this->get($this->consoleUrl('/companies/'.$companyId));
-    }
-
-    protected function openTheCompanyDetail(): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ViewCompanyDetail::class, ['company' => $this->company->getKey()]);
     }
 
     protected function assertNoContactOffered(Testable $testable): void
