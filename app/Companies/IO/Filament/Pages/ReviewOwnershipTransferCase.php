@@ -68,7 +68,7 @@ class ReviewOwnershipTransferCase extends Page
     public array $memberChoices;
 
     #[Locked]
-    public ?string $newOwnerId;
+    public ?string $newOwnerId = null;
 
     /** @var array<string, string|null> */
     public array $details;
@@ -123,7 +123,7 @@ class ReviewOwnershipTransferCase extends Page
                     Repeater::make('artefacts')->label('Proof')->schema([
                         Select::make('type')->options(self::ARTEFACT_TYPES),
                         TextInput::make('reference'),
-                        DateTimePicker::make('capturedAt')->label('Captured')->seconds(false),
+                        DateTimePicker::make('capturedAt')->label('Captured'),
                     ]),
                 ])
                 ->action(fn (array $data) => $this->verify($data)),
@@ -137,11 +137,23 @@ class ReviewOwnershipTransferCase extends Page
                 ->visible(fn (): bool => $this->status !== OwnershipTransferCaseStatus::Closed->value)
                 ->requiresConfirmation()
                 ->schema([
-                    Select::make('reasonCode')->label('Reason')->options(collect(RejectionReasonCode::cases())->mapWithKeys(fn (RejectionReasonCode $rejectionReasonCode): array => [$rejectionReasonCode->value => $this->wordFor('rejection_reason_code', $rejectionReasonCode->value)])->all()),
+                    Select::make('reasonCode')->label('Reason')->options($this->rejectionReasonChoices()),
                     Textarea::make('reason')->label('Why'),
                 ])
                 ->action(fn (array $data) => $this->reject($data)),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function rejectionReasonChoices(): array
+    {
+        return collect(RejectionReasonCode::cases())
+            ->mapWithKeys(fn (RejectionReasonCode $rejectionReasonCode): array => [
+                $rejectionReasonCode->value => $this->wordFor('rejection_reason_code', $rejectionReasonCode->value),
+            ])
+            ->all();
     }
 
     /**
@@ -150,7 +162,11 @@ class ReviewOwnershipTransferCase extends Page
     protected function verify(array $data): void
     {
         try {
-            $verifyOwnershipTransferCaseCommand = VerifyOwnershipTransferCaseCommand::validateAndCreate(['caseId' => $this->caseId, ...$data, 'artefacts' => $this->artefactsFrom($data)]);
+            $verifyOwnershipTransferCaseCommand = VerifyOwnershipTransferCaseCommand::validateAndCreate([
+                'caseId' => $this->caseId,
+                ...$data,
+                'artefacts' => $this->artefactsFrom($data),
+            ]);
         } catch (ValidationException $validationException) {
             throw $this->onTheActionForm($validationException);
         }
@@ -158,32 +174,29 @@ class ReviewOwnershipTransferCase extends Page
         try {
             $this->show(app(VerifyOwnershipTransferCaseInteractor::class)
                 ->execute($verifyOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
+            $this->notifySuccess('The case is verified.');
         } catch (OwnershipTransferCaseNotOpenException|TargetNotMemberException $refusal) {
             $this->notifyRefusal($refusal->getMessage());
-
-            return;
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
-
-            return;
         }
-
-        $this->notifySuccess('The case is verified.');
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return list<array<string, mixed>>
+     * @return array<array-key, array<string, mixed>>
      */
     protected function artefactsFrom(array $data): array
     {
         /** @var array<array-key, array<string, mixed>> $artefacts */
         $artefacts = $data['artefacts'];
 
-        return array_values(array_map(fn (array $artefact): array => [
+        return array_map(fn (array $artefact): array => [
             ...$artefact,
-            'capturedAt' => is_string($artefact['capturedAt'] ?? null) ? CarbonImmutable::parse($artefact['capturedAt'])->format(VerifyOwnershipTransferCaseCommand::CAPTURED_AT_FORMAT) : null,
-        ], $artefacts));
+            'capturedAt' => is_string($artefact['capturedAt'] ?? null)
+                ? CarbonImmutable::parse($artefact['capturedAt'])->format(VerifyOwnershipTransferCaseCommand::CAPTURED_AT_FORMAT)
+                : null,
+        ], $artefacts);
     }
 
     protected function carryOutTransfer(): void
@@ -193,17 +206,12 @@ class ReviewOwnershipTransferCase extends Page
         try {
             $this->show(app(ExecuteOwnershipTransferCaseInteractor::class)
                 ->execute($executeOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
+            $this->notifySuccess('The transfer is carried out.');
         } catch (OwnershipTransferCaseNotVerifiedException|TargetNotMemberException|StaleOwnershipException|SelfTransferBlockedException $refusal) {
             $this->notifyRefusal($refusal->getMessage());
-
-            return;
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
-
-            return;
         }
-
-        $this->notifySuccess('The transfer is carried out.');
     }
 
     /**
@@ -220,17 +228,12 @@ class ReviewOwnershipTransferCase extends Page
         try {
             $this->show(app(RejectOwnershipTransferCaseInteractor::class)
                 ->execute($rejectOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
+            $this->notifySuccess('The case is turned down.');
         } catch (OwnershipTransferCaseAlreadyClosedException $ownershipTransferCaseAlreadyClosedException) {
             $this->notifyRefusal($ownershipTransferCaseAlreadyClosedException->getMessage());
-
-            return;
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
-
-            return;
         }
-
-        $this->notifySuccess('The case is turned down.');
     }
 
     public function content(Schema $schema): Schema

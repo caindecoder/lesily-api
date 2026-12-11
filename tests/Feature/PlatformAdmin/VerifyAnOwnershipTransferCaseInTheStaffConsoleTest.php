@@ -6,10 +6,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\URL;
 use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Companies\Enums\VerificationArtefactType;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Companies\Exceptions\OwnershipTransferContentionException;
@@ -115,6 +117,19 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     }
 
     #[Test]
+    public function when_staff_open_verify_then_every_kind_of_proof_is_offered_in_words(): void
+    {
+        // Given Contoso's open case is on the page
+        $testable = $this->reviewTheCase($this->anOpenCaseFor($this->company));
+
+        // When staff open the verify form
+        $testable->mountAction('verify');
+
+        // Then every kind of proof is offered, each in its words
+        $this->assertProofKindsOffered($testable);
+    }
+
+    #[Test]
     public function when_staff_verify_a_case_then_it_is_verified_and_the_page_shows_it(): void
     {
         // Given the clock on 20 November 2026, and Contoso's open case naming the member on the page
@@ -122,10 +137,10 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
-        // When staff verify it with two proof items
+        // When staff verify it with two proof items, keyed as the form keys them
         $testable->callAction('verify', data: ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => [
-            ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04 10:30:00'],
-            ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05 16:45:00'],
+            'a4f0c1de-first-item' => ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04 10:30:00'],
+            'b7e2d3fa-second-item' => ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05 16:45:00'],
         ]]);
 
         // Then the success is shown, the case is verified with its proof, and the page offers carrying it out
@@ -154,6 +169,28 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         };
 
         return $ownershipTransferCase->refresh();
+    }
+
+    protected function assertProofKindsOffered(Testable $testable): void
+    {
+        $offeredKinds = [];
+        $testable->assertFormFieldExists('artefacts', function (Repeater $repeater) use (&$offeredKinds): bool {
+            $kindField = collect($repeater->getChildComponents())->first(fn (object $component): bool => $component instanceof Select && $component->getName() === 'type');
+            $offeredKinds = $kindField instanceof Select ? $kindField->getOptions() : [];
+
+            return true;
+        });
+
+        $this->assertSame([
+            'email_confirmation' => 'Email confirmation',
+            'id_document' => 'ID document',
+            'video_call' => 'Video call',
+            'death_certificate' => 'Death certificate',
+            'poa' => 'Power of attorney',
+            'court_order' => 'Court order',
+            'other' => 'Other',
+        ], $offeredKinds);
+        $this->assertSame(array_column(VerificationArtefactType::cases(), 'value'), array_keys($offeredKinds));
     }
 
     protected function assertVerifiedFromThePage(OwnershipTransferCase $ownershipTransferCase, Testable $testable): void

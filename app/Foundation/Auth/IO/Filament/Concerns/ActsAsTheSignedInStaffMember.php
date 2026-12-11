@@ -3,6 +3,7 @@
 namespace App\Foundation\Auth\IO\Filament\Concerns;
 
 use App\Models\User;
+use Filament\Schemas\Schema;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +34,9 @@ trait ActsAsTheSignedInStaffMember
 
     protected function onTheActionForm(ValidationException $validationException): ValidationException
     {
-        $statePath = $this->getMountedActionSchema()?->getStatePath();
+        /** @var Schema $schema */
+        $schema = $this->getMountedActionSchema();
+        $statePath = $schema->getStatePath();
 
         return ValidationException::withMessages(collect($validationException->errors())
             ->mapWithKeys(fn (array $messages, string $key): array => [$statePath.'.'.$key => $messages])

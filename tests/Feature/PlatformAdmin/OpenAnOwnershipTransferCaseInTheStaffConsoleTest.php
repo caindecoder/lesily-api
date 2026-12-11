@@ -48,11 +48,11 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
     #[Test]
     public function when_the_same_open_form_is_submitted_twice_then_the_second_is_refused_and_one_case_is_opened(): void
     {
-        // Given the open-case form is open on Contoso's page
+        // Given the open-case form is open on Contoso's page, and was submitted once
         $snapshot = $this->theOpenCaseFormOnTheConsole();
-
-        // When staff submit the same form twice
         $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // When staff submit the same form again
         $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
 
         // Then the second is refused, and one case is opened
