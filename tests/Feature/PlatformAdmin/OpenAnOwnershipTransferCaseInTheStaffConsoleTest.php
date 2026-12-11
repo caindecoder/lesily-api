@@ -4,10 +4,13 @@ namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
+use Filament\Notifications\NotificationMailbox;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 
 class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
@@ -15,6 +18,8 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
     protected const string ASKED_CONTEXT = 'The owner has died; the family sent the death certificate and named the admin.';
 
     protected const string CASE_OPENED = 'The ownership-transfer case is open.';
+
+    protected const string ALREADY_SUBMITTED = 'This form was already submitted.';
 
     protected function setUp(): void
     {
@@ -38,6 +43,36 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         // Then the field shows why, and nothing beyond the page's view is recorded
         $testable->assertHasActionErrors(['requestedContext' => 'The requested context field is required.']);
         $this->assertNoCaseOpened();
+    }
+
+    #[Test]
+    public function when_the_same_open_form_is_submitted_twice_then_the_second_is_refused_and_one_case_is_opened(): void
+    {
+        // Given the open-case form is open on Contoso's page
+        $snapshot = $this->theOpenCaseFormOnTheConsole();
+
+        // When staff submit the same form twice
+        $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+        $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // Then the second is refused, and one case is opened
+        $this->assertRefusalSentWith($response, self::ALREADY_SUBMITTED);
+        $this->assertOneCaseOpened();
+    }
+
+    // Edge
+    #[Test]
+    public function when_staff_correct_a_refused_open_form_and_submit_it_again_then_the_case_is_opened(): void
+    {
+        // Given the open-case form is open on Contoso's page, and was submitted once without saying what was asked
+        $snapshot = $this->theOpenCaseFormOnTheConsole();
+        $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => ''], 'callMountedAction');
+
+        // When staff submit the same form again with what was asked
+        $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // Then the case is opened
+        $this->assertOneCaseOpened();
     }
 
     // Happy
@@ -73,6 +108,58 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
     {
         $this->assertDatabaseCount('ownership_transfer_cases', 0);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
+    protected function theOpenCaseFormOnTheConsole(): string
+    {
+        $pageSnapshot = $this->companyPageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()));
+
+        return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'openOwnershipTransferCase'));
+    }
+
+    protected function companyPageSnapshotFrom(TestResponse $pageResponse): string
+    {
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
+        $pageName = app('livewire')->new(ViewCompanyDetail::class)->getName();
+        $snapshots = array_values(array_filter(
+            array_map(fn (string $encodedSnapshot): string => html_entity_decode($encodedSnapshot), $matches[1]),
+            fn (string $snapshot): bool => json_decode($snapshot, true)['memo']['name'] === $pageName,
+        ));
+        $this->assertCount(1, $snapshots);
+
+        return $snapshots[0];
+    }
+
+    protected function updateSnapshotFrom(TestResponse $updateResponse): string
+    {
+        $snapshot = $updateResponse->json('components.0.snapshot');
+        $this->assertIsString($snapshot);
+
+        return $snapshot;
+    }
+
+    protected function mountOnTheConsole(string $snapshot, string $actionName): TestResponse
+    {
+        return $this->postJson(
+            $this->consoleUrl(app('livewire')->getUpdateUri()),
+            ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
+            ['X-Livewire' => 'true'],
+        );
+    }
+
+    protected function assertRefusalSentWith(TestResponse $response, string $message): void
+    {
+        $batch = $response->headers->get('X-Filament-Notifications');
+        $this->assertIsString($batch);
+
+        $notifications = app(NotificationMailbox::class)->pull([$batch]);
+        $this->assertSame([[$message, 'danger']], array_map(fn (array $notification): array => [$notification['title'], $notification['status']], $notifications));
+    }
+
+    protected function assertOneCaseOpened(): void
+    {
+        $this->assertDatabaseCount('ownership_transfer_cases', 1);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
     }
 
     /**

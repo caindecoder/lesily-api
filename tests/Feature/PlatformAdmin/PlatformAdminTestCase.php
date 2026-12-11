@@ -171,6 +171,13 @@ abstract class PlatformAdminTestCase extends TestCase
         return $this->get($this->consoleUrl('/'));
     }
 
+    protected function openTheCompanyDetailAs(User $user, string $companyId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/companies/'.$companyId));
+    }
+
     protected function openTheCompanyDetail(): Testable
     {
         $this->actingAs($this->platformAdmin);

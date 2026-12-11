@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -204,13 +203,6 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
         $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
-    }
-
-    protected function openTheCompanyDetailAs(User $user, string $companyId): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/companies/'.$companyId));
     }
 
     protected function assertNoContactOffered(Testable $testable): void

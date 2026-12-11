@@ -3,11 +3,13 @@
 namespace App\Companies\IO\Filament\Pages;
 
 use Filament\Pages\Page;
+use Illuminate\Support\Str;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
 use Filament\Forms\Components\Select;
+use Illuminate\Support\Facades\Cache;
 use App\Companies\Entities\CompanyUser;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -54,6 +56,9 @@ class ViewCompanyDetail extends Page
     public ?string $trialEndsOn = null;
 
     public ?string $emergencyContact = null;
+
+    #[Locked]
+    public ?string $openCaseToken = null;
 
     public function mount(string $company): void
     {
@@ -127,6 +132,10 @@ class ViewCompanyDetail extends Page
                 ->action(fn () => $this->showEmergencyContact()),
             Action::make('openOwnershipTransferCase')
                 ->label('Open ownership-transfer case')
+                ->mountUsing(function (Schema $schema): void {
+                    $this->openCaseToken = Str::uuid()->toString();
+                    $schema->fill();
+                })
                 ->schema([
                     Textarea::make('requestedContext')->label('What was asked'),
                     Select::make('newOwnerUserId')->label('Incoming owner')->options(fn (): array => array_column($this->members, 'name', 'id')),
@@ -140,9 +149,17 @@ class ViewCompanyDetail extends Page
      */
     protected function openOwnershipTransferCase(array $data): void
     {
+        if (! Cache::add($this->openCaseTokenKey(), true, now()->addHour())) {
+            $this->notifyRefusal('This form was already submitted.');
+
+            return;
+        }
+
         try {
             $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate(['companyId' => $this->companyId, ...$data]);
         } catch (ValidationException $validationException) {
+            Cache::forget($this->openCaseTokenKey());
+
             throw $this->onTheActionForm($validationException);
         }
 
@@ -168,6 +185,11 @@ class ViewCompanyDetail extends Page
         } catch (ModelNotFoundException) {
             Notification::make()->title('No emergency contact is set.')->danger()->send();
         }
+    }
+
+    protected function openCaseTokenKey(): string
+    {
+        return 'staff-console:open-ownership-transfer-case:'.$this->openCaseToken;
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser
