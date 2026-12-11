@@ -31,6 +31,7 @@ class ReviewOwnershipTransferCaseQueueInteractor
     {
         return DB::transaction(function () use ($reviewOwnershipTransferCaseQueueCommand, $platformAdmin, $requestOrigin): LengthAwarePaginator {
             $ownershipTransferCases = OwnershipTransferCase::query()
+                ->with('company:id,name')
                 ->when($reviewOwnershipTransferCaseQueueCommand->status, fn ($query, OwnershipTransferCaseStatus $ownershipTransferCaseStatus) => $query->withStatus($ownershipTransferCaseStatus))
                 ->when($reviewOwnershipTransferCaseQueueCommand->companyId, fn ($query, string $companyId) => $query->forCompanyId($companyId))
                 ->newestFirst()

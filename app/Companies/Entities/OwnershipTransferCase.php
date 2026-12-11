@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
 use Database\Factories\OwnershipTransferCaseFactory;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 /**
@@ -37,6 +38,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?int $transfer_event_id
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
+ * @property-read Company $company
  */
 class OwnershipTransferCase extends Model
 {
@@ -70,6 +72,14 @@ class OwnershipTransferCase extends Model
         'verified_at' => 'immutable_datetime',
         'executed_at' => 'immutable_datetime',
     ];
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     protected static function newFactory(): OwnershipTransferCaseFactory
     {

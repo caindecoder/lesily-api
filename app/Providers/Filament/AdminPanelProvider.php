@@ -23,6 +23,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
+use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use App\Foundation\Auth\IO\Filament\Pages\SignInToTheStaffConsole;
 
@@ -62,6 +63,7 @@ class AdminPanelProvider extends PanelProvider
                 ViewCompanyDetail::class,
                 ListCompanyInvoices::class,
                 ReviewInvoice::class,
+                ListOwnershipTransferCases::class,
             ])
             ->middleware([
                 EncryptCookies::class,
