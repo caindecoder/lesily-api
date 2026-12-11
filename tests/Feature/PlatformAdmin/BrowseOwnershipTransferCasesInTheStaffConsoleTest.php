@@ -4,14 +4,18 @@ namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
 use Livewire\Livewire;
+use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
@@ -79,7 +83,46 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         $this->assertNothingQueued($testable);
     }
 
+    #[Test]
+    public function when_staff_turn_to_the_second_page_then_the_older_cases_are_shown(): void
+    {
+        // Given a page's worth of Contoso's cases opened today and one opened three days ago
+        $oldestCase = $this->aPageOfCasesAndAnOlderOne();
+
+        // When staff turn to the second page
+        $testable = $this->browseTheCaseQueue()->call('gotoPage', 2);
+
+        // Then only the oldest case is shown
+        $this->assertPageShowsOnly($testable, $oldestCase);
+    }
+
+    #[Test]
+    public function when_the_queue_lists_many_companies_cases_then_their_names_are_read_in_fewer_queries_than_rows(): void
+    {
+        // Given a page's worth of cases, each on a company of its own
+        OwnershipTransferCase::factory()->count(self::PAGE_SIZE)->create();
+
+        // When staff open the case queue
+        $companyReads = $this->companyReadsWhileBrowsing();
+
+        // Then the companies are read in fewer queries than there are rows
+        $this->assertLessThan(self::PAGE_SIZE, $companyReads);
+    }
+
     // Happy
+    #[Test]
+    public function when_staff_filter_by_status_then_only_those_cases_are_shown(): void
+    {
+        // Given an open, a verified and a turned-down case on Contoso
+        $verifiedCase = $this->oneCaseInEachStatus();
+
+        // When staff filter the queue to verified cases
+        $testable = $this->browseTheCaseQueue()->filterTable('status', 'verified');
+
+        // Then the filter offers each status by its word, and only the verified case is shown
+        $this->assertFilteredTo($testable, $verifiedCase);
+    }
+
     #[Test]
     public function when_the_queue_is_opened_for_one_company_then_only_its_cases_are_shown(): void
     {
@@ -92,6 +135,19 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
 
         // Then only Contoso's case is shown
         $this->assertOnlyCaseShown($testable, $contososCase, $otherCompanysCase);
+    }
+
+    #[Test]
+    public function when_staff_click_a_case_then_its_page_opens(): void
+    {
+        // Given an open case on Contoso
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+
+        // When staff click the case's row
+        $recordUrl = $this->caseRowLinkOf($ownershipTransferCase);
+
+        // Then it leads to the case's page
+        $this->assertSame(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]), $recordUrl);
     }
 
     #[Test]
@@ -142,11 +198,69 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         $testable->assertCountTableRecords(0);
     }
 
+    protected function companyReadsWhileBrowsing(): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->browseTheCaseQueue()->assertCountTableRecords(self::PAGE_SIZE);
+        $companyReads = collect(DB::getQueryLog())
+            ->filter(fn (array $loggedQuery): bool => str_contains($loggedQuery['query'], 'from `companies`'))
+            ->count();
+        DB::disableQueryLog();
+
+        return $companyReads;
+    }
+
+    protected function aPageOfCasesAndAnOlderOne(): OwnershipTransferCase
+    {
+        $this->travelTo(now()->subDays(3));
+        $oldestCase = $this->anOpenCaseFor($this->company);
+        $this->travelBack();
+        OwnershipTransferCase::factory()->forCompany($this->company)->count(self::PAGE_SIZE)->create();
+
+        return $oldestCase;
+    }
+
+    protected function assertPageShowsOnly(Testable $testable, OwnershipTransferCase $shownCase): void
+    {
+        $testable->assertCanSeeTableRecords([$shownCase]);
+        $component = $testable->instance();
+        $this->assertInstanceOf(ListOwnershipTransferCases::class, $component);
+        $ownershipTransferCases = $component->getTableRecords();
+        $this->assertInstanceOf(LengthAwarePaginator::class, $ownershipTransferCases);
+        $this->assertCount(1, $ownershipTransferCases->items());
+    }
+
+    protected function oneCaseInEachStatus(): OwnershipTransferCase
+    {
+        $this->anOpenCaseFor($this->company);
+        $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
+
+        return $this->aVerifiedCaseFor($this->company);
+    }
+
+    protected function assertFilteredTo(Testable $testable, OwnershipTransferCase $shownCase): void
+    {
+        $testable->assertTableFilterExists('status', fn (SelectFilter $selectFilter): bool => $selectFilter->getOptions() === ['open' => 'Open', 'verified' => 'Verified', 'closed' => 'Closed']);
+        $testable->assertCanSeeTableRecords([$shownCase]);
+        $testable->assertCountTableRecords(1);
+    }
+
     protected function assertOnlyCaseShown(Testable $testable, OwnershipTransferCase $shownCase, OwnershipTransferCase $hiddenCase): void
     {
         $testable->assertCanSeeTableRecords([$shownCase]);
         $testable->assertCanNotSeeTableRecords([$hiddenCase]);
         $testable->assertCountTableRecords(1);
+    }
+
+    protected function caseRowLinkOf(OwnershipTransferCase $ownershipTransferCase): ?string
+    {
+        $component = $this->browseTheCaseQueue()->instance();
+        if (! $component instanceof ListOwnershipTransferCases) {
+            $this->fail('The case queue page is not the case list.');
+        }
+
+        return $component->getTable()->getRecordUrl($ownershipTransferCase);
     }
 
     protected function anOlderTurnedDownCaseBesideContosos(): Company

@@ -10,11 +10,13 @@ use Livewire\Attributes\Locked;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Notifications\Notification;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Schemas\Components\EmbeddedTable;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseQueueCommand;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseQueueInteractor;
@@ -42,8 +44,14 @@ class ListOwnershipTransferCases extends Page implements HasTable
     protected function table(Table $table): Table
     {
         return $table
-            ->records(fn (int $page): LengthAwarePaginator => $this->ownershipTransferCases(['company_id' => $this->companyId, 'page' => $page]))
+            ->records(fn (array $filters, int $page): LengthAwarePaginator => $this->ownershipTransferCases([
+                'status' => $filters['status']['value'] ?? null,
+                'company_id' => $this->companyId,
+                'page' => $page,
+            ]))
+            ->paginated([self::PAGE_SIZE])
             ->emptyStateHeading('No ownership-transfer cases')
+            ->recordUrl(fn (OwnershipTransferCase $ownershipTransferCase): string => ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]))
             ->columns([
                 TextColumn::make('company.name')->label('Company'),
                 TextColumn::make('status')
@@ -52,7 +60,20 @@ class ListOwnershipTransferCases extends Page implements HasTable
                     ->state(fn (OwnershipTransferCase $ownershipTransferCase): ?string => $ownershipTransferCase->closed_outcome === null ? null : $this->wordFor('outcome', $ownershipTransferCase->closed_outcome->value))
                     ->placeholder('—'),
                 TextColumn::make('created_at')->label('Opened')->date('Y-m-d'),
+            ])
+            ->filters([
+                SelectFilter::make('status')->options($this->statusWords()),
             ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function statusWords(): array
+    {
+        return collect(OwnershipTransferCaseStatus::cases())
+            ->mapWithKeys(fn (OwnershipTransferCaseStatus $ownershipTransferCaseStatus): array => [$ownershipTransferCaseStatus->value => $this->wordFor('status', $ownershipTransferCaseStatus->value)])
+            ->all();
     }
 
     protected function wordFor(string $field, string $code): string
