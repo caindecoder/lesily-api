@@ -9,7 +9,6 @@ use App\Companies\Entities\Company;
 use App\Companies\Enums\CompanyStatus;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
-use Filament\Notifications\Notification;
 use Filament\Tables\Filters\SelectFilter;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -97,7 +96,7 @@ class ListAllCompanies extends Page implements HasTable
         try {
             $listAllCompaniesCommand = ListAllCompaniesCommand::validateAndCreate(array_filter($input, fn (mixed $value): bool => $value !== null));
         } catch (ValidationException $validationException) {
-            Notification::make()->title($validationException->getMessage())->danger()->send();
+            $this->notifyRefusal($validationException->getMessage());
 
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }

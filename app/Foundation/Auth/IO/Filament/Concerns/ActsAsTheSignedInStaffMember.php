@@ -4,6 +4,7 @@ namespace App\Foundation\Auth\IO\Filament\Concerns;
 
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 
 trait ActsAsTheSignedInStaffMember
@@ -17,5 +18,10 @@ trait ActsAsTheSignedInStaffMember
     protected function requestOrigin(): RequestOrigin
     {
         return RequestOrigin::fromRequest(request());
+    }
+
+    protected function notifyRefusal(string $message): void
+    {
+        Notification::make()->title($message)->danger()->send();
     }
 }

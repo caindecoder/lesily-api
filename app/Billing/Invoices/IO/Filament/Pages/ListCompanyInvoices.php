@@ -11,7 +11,6 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Forms\Components\TextInput;
-use Filament\Notifications\Notification;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Filters\SelectFilter;
 use App\Billing\Invoices\Entities\Invoice;
@@ -149,7 +148,7 @@ class ListCompanyInvoices extends Page implements HasTable
                 ...array_filter($input, fn (mixed $value): bool => $value !== null),
             ]);
         } catch (ValidationException $validationException) {
-            Notification::make()->title($validationException->getMessage())->danger()->send();
+            $this->notifyRefusal($validationException->getMessage());
 
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
