@@ -3,6 +3,7 @@
 namespace App\Companies\Entities;
 
 use Carbon\Carbon;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,6 +40,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Company $company
+ * @property-read ?User $newOwner
+ * @property-read ?User $verifier
+ * @property-read ?User $executor
  */
 class OwnershipTransferCase extends Model
 {
@@ -79,6 +83,30 @@ class OwnershipTransferCase extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function newOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'new_owner_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function executor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'executed_by');
     }
 
     protected static function newFactory(): OwnershipTransferCaseFactory

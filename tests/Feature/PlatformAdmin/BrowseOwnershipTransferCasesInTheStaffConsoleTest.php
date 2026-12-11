@@ -87,13 +87,13 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
     public function when_staff_turn_to_the_second_page_then_the_older_cases_are_shown(): void
     {
         // Given a page's worth of Contoso's cases opened today and one opened three days ago
-        $oldestCase = $this->aPageOfCasesAndAnOlderOne();
+        $oldestOwnershipTransferCase = $this->aPageOfCasesAndAnOlderOne();
 
         // When staff turn to the second page
         $testable = $this->browseTheCaseQueue()->call('gotoPage', 2);
 
         // Then only the oldest case is shown
-        $this->assertPageShowsOnly($testable, $oldestCase);
+        $this->assertPageShowsOnly($testable, $oldestOwnershipTransferCase);
     }
 
     #[Test]
@@ -114,27 +114,27 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
     public function when_staff_filter_by_status_then_only_those_cases_are_shown(): void
     {
         // Given an open, a verified and a turned-down case on Contoso
-        $verifiedCase = $this->oneCaseInEachStatus();
+        $verifiedOwnershipTransferCase = $this->oneCaseInEachStatus();
 
         // When staff filter the queue to verified cases
         $testable = $this->browseTheCaseQueue()->filterTable('status', 'verified');
 
         // Then the filter offers each status by its word, and only the verified case is shown
-        $this->assertFilteredTo($testable, $verifiedCase);
+        $this->assertFilteredTo($testable, $verifiedOwnershipTransferCase);
     }
 
     #[Test]
     public function when_the_queue_is_opened_for_one_company_then_only_its_cases_are_shown(): void
     {
         // Given an open case on Contoso and one on a company the ready-made admin owns
-        $contososCase = $this->anOpenCaseFor($this->company);
-        $otherCompanysCase = $this->anOpenCaseFor($this->aCompanyOwnedByTheAdmin());
+        $contososOwnershipTransferCase = $this->anOpenCaseFor($this->company);
+        $otherOwnershipTransferCase = $this->anOpenCaseFor($this->aCompanyOwnedByTheAdmin());
 
         // When staff open the queue for Contoso
         $testable = $this->browseTheCaseQueue($this->company->getKey());
 
         // Then only Contoso's case is shown
-        $this->assertOnlyCaseShown($testable, $contososCase, $otherCompanysCase);
+        $this->assertOnlyCaseShown($testable, $contososOwnershipTransferCase, $otherOwnershipTransferCase);
     }
 
     #[Test]
@@ -177,13 +177,6 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         $this->assertDatabaseMissing('audit_trail', ['action' => 'case_queue_viewed']);
     }
 
-    protected function assertRefusalShown(Testable $testable): void
-    {
-        $testable->assertNotified('The company id field must be a valid UUID.');
-        $testable->assertCountTableRecords(0);
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'case_queue_viewed']);
-    }
-
     protected function browseTheCaseQueue(?string $companyId = null): Testable
     {
         $this->actingAs($this->platformAdmin);
@@ -192,10 +185,37 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
             ->test(ListOwnershipTransferCases::class);
     }
 
+    protected function assertRefusalShown(Testable $testable): void
+    {
+        $testable->assertNotified('The company id field must be a valid UUID.');
+        $testable->assertCountTableRecords(0);
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'case_queue_viewed']);
+    }
+
     protected function assertNothingQueued(Testable $testable): void
     {
         $testable->assertSeeText('No ownership-transfer cases');
         $testable->assertCountTableRecords(0);
+    }
+
+    protected function aPageOfCasesAndAnOlderOne(): OwnershipTransferCase
+    {
+        $this->travelTo(now()->subDays(3));
+        $oldestOwnershipTransferCase = $this->anOpenCaseFor($this->company);
+        $this->travelBack();
+        OwnershipTransferCase::factory()->forCompany($this->company)->count(self::PAGE_SIZE)->create();
+
+        return $oldestOwnershipTransferCase;
+    }
+
+    protected function assertPageShowsOnly(Testable $testable, OwnershipTransferCase $shownOwnershipTransferCase): void
+    {
+        $testable->assertCanSeeTableRecords([$shownOwnershipTransferCase]);
+        $component = $testable->instance();
+        $this->assertInstanceOf(ListOwnershipTransferCases::class, $component);
+        $ownershipTransferCases = $component->getTableRecords();
+        $this->assertInstanceOf(LengthAwarePaginator::class, $ownershipTransferCases);
+        $this->assertCount(1, $ownershipTransferCases->items());
     }
 
     protected function companyReadsWhileBrowsing(): int
@@ -211,26 +231,6 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         return $companyReads;
     }
 
-    protected function aPageOfCasesAndAnOlderOne(): OwnershipTransferCase
-    {
-        $this->travelTo(now()->subDays(3));
-        $oldestCase = $this->anOpenCaseFor($this->company);
-        $this->travelBack();
-        OwnershipTransferCase::factory()->forCompany($this->company)->count(self::PAGE_SIZE)->create();
-
-        return $oldestCase;
-    }
-
-    protected function assertPageShowsOnly(Testable $testable, OwnershipTransferCase $shownCase): void
-    {
-        $testable->assertCanSeeTableRecords([$shownCase]);
-        $component = $testable->instance();
-        $this->assertInstanceOf(ListOwnershipTransferCases::class, $component);
-        $ownershipTransferCases = $component->getTableRecords();
-        $this->assertInstanceOf(LengthAwarePaginator::class, $ownershipTransferCases);
-        $this->assertCount(1, $ownershipTransferCases->items());
-    }
-
     protected function oneCaseInEachStatus(): OwnershipTransferCase
     {
         $this->anOpenCaseFor($this->company);
@@ -239,17 +239,17 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         return $this->aVerifiedCaseFor($this->company);
     }
 
-    protected function assertFilteredTo(Testable $testable, OwnershipTransferCase $shownCase): void
+    protected function assertFilteredTo(Testable $testable, OwnershipTransferCase $shownOwnershipTransferCase): void
     {
         $testable->assertTableFilterExists('status', fn (SelectFilter $selectFilter): bool => $selectFilter->getOptions() === ['open' => 'Open', 'verified' => 'Verified', 'closed' => 'Closed']);
-        $testable->assertCanSeeTableRecords([$shownCase]);
+        $testable->assertCanSeeTableRecords([$shownOwnershipTransferCase]);
         $testable->assertCountTableRecords(1);
     }
 
-    protected function assertOnlyCaseShown(Testable $testable, OwnershipTransferCase $shownCase, OwnershipTransferCase $hiddenCase): void
+    protected function assertOnlyCaseShown(Testable $testable, OwnershipTransferCase $shownOwnershipTransferCase, OwnershipTransferCase $hiddenOwnershipTransferCase): void
     {
-        $testable->assertCanSeeTableRecords([$shownCase]);
-        $testable->assertCanNotSeeTableRecords([$hiddenCase]);
+        $testable->assertCanSeeTableRecords([$shownOwnershipTransferCase]);
+        $testable->assertCanNotSeeTableRecords([$hiddenOwnershipTransferCase]);
         $testable->assertCountTableRecords(1);
     }
 

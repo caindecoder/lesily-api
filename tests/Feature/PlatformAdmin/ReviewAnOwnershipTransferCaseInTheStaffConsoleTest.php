@@ -1,0 +1,197 @@
+<?php
+
+namespace Tests\Feature\PlatformAdmin;
+
+use App\Models\User;
+use Livewire\Livewire;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\Test;
+use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use App\Companies\Entities\OwnershipTransferCase;
+use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
+
+class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
+{
+    protected const string ASKED_CONTEXT = 'The owner has left the country; the board named the new owner.';
+
+    protected const string OPENED_ON = '2026-11-02';
+
+    protected const string VERIFIED_ON = '2026-11-05';
+
+    protected const string CARRIED_OUT_ON = '2026-11-09';
+
+    protected const string VERIFIED_BY = 'Vera Verifier';
+
+    protected const string EXECUTED_BY = 'Ezra Executor';
+
+    protected User $verifiedBy;
+
+    protected User $executedBy;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['app.debug' => false]);
+        URL::forceRootUrl('http://'.config('platform.panel_domain'));
+        $this->platformAdmin = $this->aPlatformAdminWithTwoStep();
+        $this->verifiedBy = User::factory()->named(self::VERIFIED_BY)->create();
+        $this->executedBy = User::factory()->named(self::EXECUTED_BY)->create();
+        $this->allowlist([$this->platformAdmin->getKey(), $this->verifiedBy->getKey(), $this->executedBy->getKey()]);
+    }
+
+    // Sad
+    #[Test]
+    public function when_a_signed_in_person_who_is_not_staff_opens_a_case_then_nothing_is_found(): void
+    {
+        // Given an open case on Contoso, and Contoso's owner, who is not on the staff list
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+
+        // When they open the case's page
+        $response = $this->openTheCasePageAs($this->owner, $ownershipTransferCase->getKey());
+
+        // Then nothing is found, and no view is recorded
+        $this->assertCasePageRefused($response);
+    }
+
+    #[Test]
+    public function when_staff_open_an_unknown_case_then_nothing_is_found_and_no_view_is_recorded(): void
+    {
+        // Given no case with the id staff open
+        // When staff open the page of a case that does not exist
+        $response = $this->openTheCasePageAs($this->platformAdmin, (string) Str::uuid());
+
+        // Then nothing is found, and only the ready-made company's rows are in the trail
+        $this->assertCasePageRefused($response);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    // Edge
+    #[Test]
+    #[DataProvider('provideCaseStates')]
+    public function when_the_case_is_in_a_given_state_then_the_page_shows_that_states_fields(string $state): void
+    {
+        // Given a case on Contoso in that state
+        $ownershipTransferCase = $this->aCaseIn($state);
+
+        // When staff open the case's page
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // Then the page shows that state's fields, in order, and a dash for what the state has not reached
+        $this->assertStateShown($testable, $state);
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_click_the_company_then_its_page_opens(): void
+    {
+        // Given an open case on Contoso
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+
+        // When staff open the case's page
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // Then the company's name leads to its company page
+        $testable->assertSeeHtml('href="'.ViewCompanyDetail::getUrl(['company' => $this->company->getKey()]).'"');
+    }
+
+    #[Test]
+    public function when_staff_open_a_case_then_its_details_are_shown_and_the_view_is_recorded(): void
+    {
+        // Given a case on Contoso, opened, verified by one staff member and carried out by another on three different days, naming Contoso's member as the new owner
+        $ownershipTransferCase = $this->aCarriedOutCase();
+
+        // When staff open the case's page
+        $response = $this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey());
+
+        // Then every detail of the case is shown, and the view is recorded
+        $this->assertCaseShown($response, $ownershipTransferCase);
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
+    }
+
+    protected function openTheCasePageAs(User $user, string $caseId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/ownership-transfer-cases/'.$caseId));
+    }
+
+    protected function assertCasePageRefused(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'case_viewed']);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function provideCaseStates(): array
+    {
+        return [
+            'open' => ['open'],
+            'verified' => ['verified'],
+            'carried out' => ['carried out'],
+            'turned down' => ['turned down'],
+        ];
+    }
+
+    protected function aCaseIn(string $state): OwnershipTransferCase
+    {
+        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($this->company);
+
+        return match ($state) {
+            'open' => $ownershipTransferCaseFactory->create(),
+            'verified' => $ownershipTransferCaseFactory->verified()->verifiedBy($this->verifiedBy, CarbonImmutable::parse(self::VERIFIED_ON))->create(),
+            'carried out' => $ownershipTransferCaseFactory->closedExecuted()->executedBy($this->executedBy, CarbonImmutable::parse(self::CARRIED_OUT_ON))->create(),
+            default => $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected),
+        };
+    }
+
+    protected function reviewTheCase(OwnershipTransferCase $ownershipTransferCase): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewOwnershipTransferCase::class, ['case' => $ownershipTransferCase->getKey()]);
+    }
+
+    protected function assertStateShown(Testable $testable, string $state): void
+    {
+        $testable->assertSeeTextInOrder(match ($state) {
+            'open' => ['Open', '—', 'What was asked'],
+            'verified' => ['Verified', 'Verified by', self::VERIFIED_BY, self::VERIFIED_ON, 'Carried out by', '—'],
+            'carried out' => ['Closed', 'Carried out', 'Carried out by', self::EXECUTED_BY, self::CARRIED_OUT_ON],
+            default => ['Closed', 'Turned down', 'Identity could not be confirmed'],
+        });
+    }
+
+    protected function aCarriedOutCase(): OwnershipTransferCase
+    {
+        $this->travelTo(self::OPENED_ON);
+        $ownershipTransferCase = OwnershipTransferCase::factory()
+            ->forCompany($this->company)
+            ->proposedOwner($this->member)
+            ->closedExecuted()
+            ->verifiedBy($this->verifiedBy, CarbonImmutable::parse(self::VERIFIED_ON))
+            ->executedBy($this->executedBy, CarbonImmutable::parse(self::CARRIED_OUT_ON))
+            ->create(['requested_context' => self::ASKED_CONTEXT]);
+        $this->travelBack();
+
+        return $ownershipTransferCase;
+    }
+
+    protected function assertCaseShown(TestResponse $response, OwnershipTransferCase $ownershipTransferCase): void
+    {
+        $response->assertOk();
+        $response->assertSeeTextInOrder([
+            $ownershipTransferCase->getKey(), 'Closed', 'Carried out', self::ASKED_CONTEXT, self::OPENED_ON,
+            $this->company->name,
+            $this->member->name, self::VERIFIED_BY, self::VERIFIED_ON, self::EXECUTED_BY, self::CARRIED_OUT_ON,
+        ]);
+    }
+}
