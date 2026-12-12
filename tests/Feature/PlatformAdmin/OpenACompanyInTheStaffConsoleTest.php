@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
-use App\Models\User;
-use Livewire\Livewire;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
@@ -14,7 +12,6 @@ use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
-use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -206,20 +203,6 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
         $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
-    }
-
-    protected function openTheCompanyDetailAs(User $user, string $companyId): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/companies/'.$companyId));
-    }
-
-    protected function openTheCompanyDetail(): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ViewCompanyDetail::class, ['company' => $this->company->getKey()]);
     }
 
     protected function assertNoContactOffered(Testable $testable): void

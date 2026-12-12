@@ -9,7 +9,6 @@ use Livewire\Attributes\Url;
 use Livewire\Attributes\Locked;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
-use Filament\Notifications\Notification;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Schemas\Components\EmbeddedTable;
 use Illuminate\Validation\ValidationException;
@@ -92,7 +91,7 @@ class ListOwnershipTransferCases extends Page implements HasTable
         try {
             $reviewOwnershipTransferCaseQueueCommand = ReviewOwnershipTransferCaseQueueCommand::validateAndCreate(array_filter($input, fn (mixed $value): bool => $value !== null));
         } catch (ValidationException $validationException) {
-            Notification::make()->title($validationException->getMessage())->danger()->send();
+            $this->notifyRefusal($validationException->getMessage());
 
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }

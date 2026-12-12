@@ -320,6 +320,16 @@
                 "App\\Companies\\Entities\\Company::owner",
             ],
         },
+        // L-CONSOLE-TOKEN (P5 tuning, PA64 s392): the value the staff console's open-case
+        // form token is claimed with has no observable effect - any value blocks a second
+        // Cache::add of the same key. The claim is its own method so the entry reaches
+        // nothing else. REMOVE WHEN the token moves to a shared helper (W5, the breach
+        // record page) - re-key the entry there.
+        "TrueValue": {
+            ignore: [
+                "App\\Companies\\IO\\Filament\\Pages\\ViewCompanyDetail::claimOpenCaseToken",
+            ],
+        },
         // L-EQUIV-MISC: invitations.role_id and company_user.role_id are NOT NULL + FK
         // (the role always resolves); the seeded owner role is a schema invariant
         // (Company::owner, a NullSafeMethodCall since its key read is getKey()). REMOVE

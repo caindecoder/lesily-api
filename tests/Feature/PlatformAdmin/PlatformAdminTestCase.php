@@ -4,6 +4,7 @@ namespace Tests\Feature\PlatformAdmin;
 
 use Tests\TestCase;
 use App\Models\User;
+use Livewire\Livewire;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
@@ -18,10 +19,12 @@ use App\Companies\Values\PlatformCounts;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
+use Livewire\Features\SupportTesting\Testable;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
@@ -166,6 +169,20 @@ abstract class PlatformAdminTestCase extends TestCase
         }
 
         return $this->get($this->consoleUrl('/'));
+    }
+
+    protected function openTheCompanyDetailAs(User $user, string $companyId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/companies/'.$companyId));
+    }
+
+    protected function openTheCompanyDetail(): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ViewCompanyDetail::class, ['company' => $this->company->getKey()]);
     }
 
     protected function consoleUrl(string $path): string

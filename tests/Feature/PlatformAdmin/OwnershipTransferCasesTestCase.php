@@ -3,15 +3,20 @@
 namespace Tests\Feature\PlatformAdmin;
 
 use App\Models\User;
+use Livewire\Livewire;
 use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\AssertsAuditTrail;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Exceptions;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\Concerns\AssertsMembershipAuditRows;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 
 abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 {
@@ -176,5 +181,33 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
         $this->assertEquals($expectedMetadata, $auditEntry->metadata);
         $this->assertSame('Symfony', $auditEntry->user_agent);
+    }
+
+    protected function assertCaseActionSucceeded(Testable $testable, string $title): void
+    {
+        $testable->assertNotified(Notification::make()->title($title)->success());
+        $testable->assertHasNoActionErrors();
+    }
+
+    protected function reviewTheCase(OwnershipTransferCase $ownershipTransferCase): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewOwnershipTransferCase::class, ['case' => $ownershipTransferCase->getKey()]);
+    }
+
+    protected function assertCaseActionRefused(Testable $testable, string $message): void
+    {
+        $testable->assertNotified(Notification::make()->title($message)->danger());
+        $testable->assertHasNoActionErrors();
+    }
+
+    /**
+     * @param  list<class-string>  $exceptionClasses
+     */
+    protected function assertReportedExactly(array $exceptionClasses): void
+    {
+        Exceptions::assertReportedCount(count($exceptionClasses));
+        array_map(fn (string $exceptionClass) => Exceptions::assertReported($exceptionClass), $exceptionClasses);
     }
 }

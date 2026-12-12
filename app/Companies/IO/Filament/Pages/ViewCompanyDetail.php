@@ -3,21 +3,28 @@
 namespace App\Companies\IO\Filament\Pages;
 
 use Filament\Pages\Page;
+use Illuminate\Support\Str;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
+use Filament\Forms\Components\Select;
+use Illuminate\Support\Facades\Cache;
 use App\Companies\Entities\CompanyUser;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
+use Illuminate\Validation\ValidationException;
 use Filament\Infolists\Components\RepeatableEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
+use App\Companies\UseCases\Commands\OpenOwnershipTransferCaseCommand;
 use App\Companies\UseCases\Commands\RevealOwnerEmergencyContactCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
+use App\Companies\UseCases\Interactors\OpenOwnershipTransferCaseInteractor;
 use App\Companies\UseCases\Interactors\RevealOwnerEmergencyContactInteractor;
 
 class ViewCompanyDetail extends Page
@@ -37,7 +44,7 @@ class ViewCompanyDetail extends Page
     /** @var array{name: string, email: string} */
     public array $owner;
 
-    /** @var array<int, array{name: string, role: string}> */
+    /** @var array<int, array{id: string, name: string, role: string}> */
     public array $members;
 
     public bool $ownerHasEmergencyContact;
@@ -50,6 +57,9 @@ class ViewCompanyDetail extends Page
 
     public ?string $emergencyContact = null;
 
+    #[Locked]
+    public string $openCaseToken;
+
     public function mount(string $company): void
     {
         $viewCompanyDetailCommand = ViewCompanyDetailCommand::validateAndCreate(['company' => $company]);
@@ -57,6 +67,7 @@ class ViewCompanyDetail extends Page
             ->execute($viewCompanyDetailCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->companyId = $viewedCompany->getKey();
+        $this->openCaseToken = Str::uuid()->toString();
         $this->overview = [
             'name' => $viewedCompany->name,
             'brNumber' => $viewedCompany->br_number,
@@ -67,7 +78,7 @@ class ViewCompanyDetail extends Page
         $companyUser = $this->ownerMembershipOf($viewedCompany);
         $this->owner = ['name' => $companyUser->user->name, 'email' => $companyUser->user->email];
         $this->members = $viewedCompany->memberships
-            ->map(fn (CompanyUser $companyUser): array => ['name' => $companyUser->user->name, 'role' => $companyUser->role->name])
+            ->map(fn (CompanyUser $companyUser): array => ['id' => $companyUser->user_id, 'name' => $companyUser->user->name, 'role' => $companyUser->role->name])
             ->values()
             ->all();
         $this->status = $viewedCompany->status->label();
@@ -120,7 +131,39 @@ class ViewCompanyDetail extends Page
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)
                 ->action(fn () => $this->showEmergencyContact()),
+            Action::make('openOwnershipTransferCase')
+                ->label('Open ownership-transfer case')
+                ->schema([
+                    Textarea::make('requestedContext')->label('What was asked'),
+                    Select::make('newOwnerUserId')->label('Incoming owner')->options(fn (): array => array_column($this->members, 'name', 'id')),
+                ])
+                ->action(fn (array $data) => $this->openOwnershipTransferCase($data)),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function openOwnershipTransferCase(array $data): void
+    {
+        if (! $this->claimOpenCaseToken()) {
+            $this->notifyRefusal('This form was already submitted.');
+
+            return;
+        }
+
+        try {
+            $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate([...$data, 'companyId' => $this->companyId]);
+        } catch (ValidationException $validationException) {
+            Cache::forget($this->openCaseToken);
+
+            throw $this->onTheActionForm($validationException);
+        }
+
+        $ownershipTransferCase = app(OpenOwnershipTransferCaseInteractor::class)
+            ->execute($openOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin());
+        $this->notifySuccess('The ownership-transfer case is open.');
+        $this->redirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
     }
 
     protected function showEmergencyContact(): void
@@ -139,6 +182,11 @@ class ViewCompanyDetail extends Page
         } catch (ModelNotFoundException) {
             Notification::make()->title('No emergency contact is set.')->danger()->send();
         }
+    }
+
+    protected function claimOpenCaseToken(): bool
+    {
+        return Cache::add($this->openCaseToken, true, now()->addHour());
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser
