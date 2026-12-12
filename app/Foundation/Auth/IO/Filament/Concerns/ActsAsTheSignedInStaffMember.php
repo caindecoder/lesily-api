@@ -52,7 +52,7 @@ trait ActsAsTheSignedInStaffMember
      */
     protected function formKeyOf(string $commandKey, array $formState): string
     {
-        if (preg_match('/^(\w+)\.(\d+)\.(.+)$/', $commandKey, $parts) !== 1) {
+        if (preg_match('/(\w+)\.(\d+)\.(.+)/', $commandKey, $parts) !== 1) {
             return $commandKey;
         }
 
