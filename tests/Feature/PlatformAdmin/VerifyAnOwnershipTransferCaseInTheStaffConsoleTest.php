@@ -58,13 +58,13 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
-        // When staff verify it with a proof item that has no date
+        // When staff verify it with a proof item that has no date, keyed as the form keys it
         $testable->callAction('verify', data: ['notes' => self::NOTES, 'artefacts' => [
-            ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => null],
+            'c9a15e0b-only-item' => ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => null],
         ]]);
 
-        // Then the item's date shows why, and the case is unchanged
-        $testable->assertHasActionErrors(['artefacts.0.capturedAt' => 'The artefacts.0.capturedAt field is required.']);
+        // Then the item's own date field shows why, and the case is unchanged
+        $testable->assertHasActionErrors(['artefacts.c9a15e0b-only-item.capturedAt' => 'The artefacts.0.capturedAt field is required.']);
         $this->assertCaseUnchanged($ownershipTransferCase);
     }
 
@@ -93,7 +93,7 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $this->assertReportedExactly($reportedExceptions);
     }
 
-    // Happy
+    // Edge
     #[Test]
     public function when_staff_open_verify_then_the_incoming_owner_choices_are_the_companys_members_with_the_recorded_one_chosen(): void
     {
@@ -116,6 +116,7 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $testable->assertActionDataSet(['newOwnerUserId' => $this->admin->getKey()]);
     }
 
+    // Happy
     #[Test]
     public function when_staff_open_verify_then_every_kind_of_proof_is_offered_in_words(): void
     {

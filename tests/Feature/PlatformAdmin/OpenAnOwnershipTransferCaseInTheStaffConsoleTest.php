@@ -12,6 +12,7 @@ use Filament\Notifications\NotificationMailbox;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
 {
@@ -60,6 +61,23 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $this->assertOneCaseOpened();
     }
 
+    #[Test]
+    public function when_the_open_case_token_is_changed_from_the_page_then_the_change_is_refused(): void
+    {
+        // Given Contoso's page is open with its form token
+        $testable = $this->openTheCompanyDetail();
+        $openCaseToken = $testable->get('openCaseToken');
+
+        // When a client changes the token
+        try {
+            $testable->set('openCaseToken', 'a-token-of-their-own');
+            $this->fail('the form token was changed');
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, and the page keeps its own token
+            $testable->assertSet('openCaseToken', $openCaseToken);
+        }
+    }
+
     // Edge
     #[Test]
     public function when_staff_correct_a_refused_open_form_and_submit_it_again_then_the_case_is_opened(): void
@@ -75,11 +93,27 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $this->assertOneCaseOpened();
     }
 
-    // Happy
+    #[Test]
+    public function when_staff_open_a_second_case_from_a_fresh_page_then_it_is_opened_too(): void
+    {
+        // Given a case already opened from Contoso's page
+        $this->openTheCompanyDetail()->callAction('openOwnershipTransferCase', data: ['requestedContext' => self::ASKED_CONTEXT]);
+
+        // When staff open the page again and open a second case
+        $this->openTheCompanyDetail()->callAction('openOwnershipTransferCase', data: ['requestedContext' => self::ASKED_CONTEXT]);
+
+        // Then both cases are opened
+        $this->assertDatabaseCount('ownership_transfer_cases', 2);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 4);
+    }
+
     #[Test]
     public function when_staff_open_the_form_then_the_incoming_owner_choices_are_the_companys_members(): void
     {
-        // Given Contoso's page is open, and another company with a member of its own
+        // Given Contoso's people named against the order they joined, and another company with a member of its own
+        $this->owner->update(['name' => 'Ann Owner']);
+        $this->admin->update(['name' => 'Cleo Admin']);
+        $this->member->update(['name' => 'Ben Member']);
         $this->aCompanyMember($this->aCompanyOwnedByTheAdmin());
         $testable = $this->openTheCompanyDetail();
 
@@ -90,6 +124,7 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $this->assertIncomingOwnerChoices($testable, [$this->owner, $this->admin, $this->member]);
     }
 
+    // Happy
     #[Test]
     public function when_staff_open_a_case_then_it_is_recorded_and_its_page_opens(): void
     {

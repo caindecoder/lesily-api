@@ -163,8 +163,8 @@ class ReviewOwnershipTransferCase extends Page
     {
         try {
             $verifyOwnershipTransferCaseCommand = VerifyOwnershipTransferCaseCommand::validateAndCreate([
-                'caseId' => $this->caseId,
                 ...$data,
+                'caseId' => $this->caseId,
                 'artefacts' => $this->artefactsFrom($data),
             ]);
         } catch (ValidationException $validationException) {
@@ -220,7 +220,7 @@ class ReviewOwnershipTransferCase extends Page
     protected function reject(array $data): void
     {
         try {
-            $rejectOwnershipTransferCaseCommand = RejectOwnershipTransferCaseCommand::validateAndCreate(['caseId' => $this->caseId, ...$data]);
+            $rejectOwnershipTransferCaseCommand = RejectOwnershipTransferCaseCommand::validateAndCreate([...$data, 'caseId' => $this->caseId]);
         } catch (ValidationException $validationException) {
             throw $this->onTheActionForm($validationException);
         }

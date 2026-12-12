@@ -58,7 +58,7 @@ class ViewCompanyDetail extends Page
     public ?string $emergencyContact = null;
 
     #[Locked]
-    public ?string $openCaseToken = null;
+    public string $openCaseToken;
 
     public function mount(string $company): void
     {
@@ -67,6 +67,7 @@ class ViewCompanyDetail extends Page
             ->execute($viewCompanyDetailCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->companyId = $viewedCompany->getKey();
+        $this->openCaseToken = Str::uuid()->toString();
         $this->overview = [
             'name' => $viewedCompany->name,
             'brNumber' => $viewedCompany->br_number,
@@ -132,10 +133,6 @@ class ViewCompanyDetail extends Page
                 ->action(fn () => $this->showEmergencyContact()),
             Action::make('openOwnershipTransferCase')
                 ->label('Open ownership-transfer case')
-                ->mountUsing(function (Schema $schema): void {
-                    $this->openCaseToken = Str::uuid()->toString();
-                    $schema->fill();
-                })
                 ->schema([
                     Textarea::make('requestedContext')->label('What was asked'),
                     Select::make('newOwnerUserId')->label('Incoming owner')->options(fn (): array => array_column($this->members, 'name', 'id')),
@@ -149,16 +146,16 @@ class ViewCompanyDetail extends Page
      */
     protected function openOwnershipTransferCase(array $data): void
     {
-        if (! Cache::add($this->openCaseTokenKey(), true, now()->addHour())) {
+        if (! $this->claimOpenCaseToken()) {
             $this->notifyRefusal('This form was already submitted.');
 
             return;
         }
 
         try {
-            $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate(['companyId' => $this->companyId, ...$data]);
+            $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate([...$data, 'companyId' => $this->companyId]);
         } catch (ValidationException $validationException) {
-            Cache::forget($this->openCaseTokenKey());
+            Cache::forget($this->openCaseToken);
 
             throw $this->onTheActionForm($validationException);
         }
@@ -187,9 +184,9 @@ class ViewCompanyDetail extends Page
         }
     }
 
-    protected function openCaseTokenKey(): string
+    protected function claimOpenCaseToken(): bool
     {
-        return 'staff-console:open-ownership-transfer-case:'.$this->openCaseToken;
+        return Cache::add($this->openCaseToken, true, now()->addHour());
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser

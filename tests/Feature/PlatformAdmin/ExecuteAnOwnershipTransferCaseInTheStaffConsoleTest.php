@@ -117,7 +117,7 @@ class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTrans
         $ownershipTransferCase->refresh();
         $this->assertSame([$this->member->getKey(), OwnershipTransferCaseStatus::Closed, OwnershipTransferCaseOutcome::Executed, $this->platformAdmin->getKey()], [$this->company->refresh()->owner_id, $ownershipTransferCase->status, $ownershipTransferCase->closed_outcome, $ownershipTransferCase->executed_by]);
         $testable->assertActionExists('execute', fn (Action $action): bool => $action->isConfirmationRequired());
-        $testable->assertSeeText('Carried out');
+        $testable->assertSeeTextInOrder(['Status', 'Closed', 'Outcome', 'Carried out']);
         $testable->assertActionHidden('execute');
     }
 }

@@ -37,9 +37,30 @@ trait ActsAsTheSignedInStaffMember
         /** @var Schema $schema */
         $schema = $this->getMountedActionSchema();
         $statePath = $schema->getStatePath();
+        /** @var array<string, mixed> $formState */
+        $formState = $schema->getRawState();
 
         return ValidationException::withMessages(collect($validationException->errors())
-            ->mapWithKeys(fn (array $messages, string $key): array => [$statePath.'.'.$key => $messages])
+            ->mapWithKeys(fn (array $messages, string $key): array => [$statePath.'.'.$this->formKeyOf($key, $formState) => $messages])
             ->all());
+    }
+
+    /**
+     * A command names a list item by its position; the form keys its items by their own keys.
+     *
+     * @param  array<string, mixed>  $formState
+     */
+    protected function formKeyOf(string $commandKey, array $formState): string
+    {
+        if (preg_match('/^(\w+)\.(\d+)\.(.+)$/', $commandKey, $parts) !== 1) {
+            return $commandKey;
+        }
+
+        /** @var array<array-key, mixed> $items */
+        $items = $formState[$parts[1]];
+        /** @var array<array-key, array-key> $itemKeys */
+        $itemKeys = array_keys($items);
+
+        return $parts[1].'.'.$itemKeys[$parts[2]].'.'.$parts[3];
     }
 }
