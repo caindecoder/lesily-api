@@ -196,10 +196,11 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         return Livewire::test(ReviewOwnershipTransferCase::class, ['case' => $ownershipTransferCase->getKey()]);
     }
 
-    protected function assertCaseActionRefused(Testable $testable, string $message): void
+    protected function assertCaseActionRefused(Testable $testable, OwnershipTransferCase $ownershipTransferCase, string $message): void
     {
         $testable->assertNotified(Notification::make()->title($message)->danger());
         $testable->assertHasNoActionErrors();
+        $testable->assertRedirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
     }
 
     /**

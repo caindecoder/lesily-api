@@ -272,7 +272,7 @@ abstract class CompaniesTestCase extends TestCase
 
     protected function giveOwnSettings(Company $company): void
     {
-        $ownValues = Arr::except(CompanySettings::factory()->ownValues()->raw(['company_id' => $company->getKey()]), ['company_id']);
+        $ownValues = Arr::except(CompanySettings::factory()->ownValues()->forCompany($company)->raw(), ['company_id']);
 
         CompanySettings::query()->where('company_id', $company->getKey())->update($ownValues);
     }

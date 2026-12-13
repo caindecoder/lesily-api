@@ -96,7 +96,13 @@ class ReviewOwnershipTransferCase extends Page
     protected function refuseLockFight(OwnershipTransferContentionException $ownershipTransferContentionException): void
     {
         report($ownershipTransferContentionException);
-        $this->notifyRefusal($ownershipTransferContentionException->getMessage());
+        $this->refuse($ownershipTransferContentionException->getMessage());
+    }
+
+    protected function refuse(string $message): void
+    {
+        $this->notifyRefusal($message);
+        $this->redirect(static::getUrl(['case' => $this->caseId]));
     }
 
     protected function show(OwnershipTransferCase $ownershipTransferCase): void
@@ -176,7 +182,7 @@ class ReviewOwnershipTransferCase extends Page
                 ->execute($verifyOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
             $this->notifySuccess('The case is verified.');
         } catch (OwnershipTransferCaseNotOpenException|TargetNotMemberException $refusal) {
-            $this->notifyRefusal($refusal->getMessage());
+            $this->refuse($refusal->getMessage());
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
         }
@@ -208,7 +214,7 @@ class ReviewOwnershipTransferCase extends Page
                 ->execute($executeOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
             $this->notifySuccess('The transfer is carried out.');
         } catch (OwnershipTransferCaseNotVerifiedException|TargetNotMemberException|StaleOwnershipException|SelfTransferBlockedException $refusal) {
-            $this->notifyRefusal($refusal->getMessage());
+            $this->refuse($refusal->getMessage());
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
         }
@@ -230,7 +236,7 @@ class ReviewOwnershipTransferCase extends Page
                 ->execute($rejectOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin()));
             $this->notifySuccess('The case is turned down.');
         } catch (OwnershipTransferCaseAlreadyClosedException $ownershipTransferCaseAlreadyClosedException) {
-            $this->notifyRefusal($ownershipTransferCaseAlreadyClosedException->getMessage());
+            $this->refuse($ownershipTransferCaseAlreadyClosedException->getMessage());
         } catch (OwnershipTransferContentionException $ownershipTransferContentionException) {
             $this->refuseLockFight($ownershipTransferContentionException);
         }

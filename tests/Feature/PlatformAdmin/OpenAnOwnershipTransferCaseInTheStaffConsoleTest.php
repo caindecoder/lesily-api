@@ -78,6 +78,21 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         }
     }
 
+    #[Test]
+    public function when_opening_the_case_fails_then_the_failure_is_raised_and_no_case_is_opened(): void
+    {
+        // Given the open-case form is open on Contoso's page, and the audit trail then fails
+        $snapshot = $this->theOpenCaseFormOnTheConsole();
+        $this->failTheAuditTrail();
+
+        // When staff submit the form
+        $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // Then the failure is raised, and no case is opened
+        $response->assertInternalServerError();
+        $this->assertNoCaseOpened();
+    }
+
     // Edge
     #[Test]
     public function when_staff_correct_a_refused_open_form_and_submit_it_again_then_the_case_is_opened(): void
@@ -91,6 +106,22 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
 
         // Then the case is opened
         $this->assertOneCaseOpened();
+    }
+
+    #[Test]
+    public function when_staff_submit_the_open_form_again_after_it_failed_then_the_case_is_opened(): void
+    {
+        // Given the open-case form is open on Contoso's page, the next audit entry fails, and the form was submitted once
+        $snapshot = $this->theOpenCaseFormOnTheConsole();
+        $this->failTheNextAuditEntry();
+        $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // When staff submit the same form again
+        $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
+
+        // Then the case is opened, and its page opens
+        $this->assertOneCaseOpened();
+        $this->assertSentToTheOpenedCase($response);
     }
 
     #[Test]
@@ -195,6 +226,13 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
     {
         $this->assertDatabaseCount('ownership_transfer_cases', 1);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
+    }
+
+    protected function assertSentToTheOpenedCase(TestResponse $response): void
+    {
+        $redirectUrl = $response->json('components.0.effects.redirect');
+        $this->assertIsString($redirectUrl);
+        $this->assertSame(ReviewOwnershipTransferCase::getUrl(['case' => OwnershipTransferCase::query()->sole()->getKey()]), $redirectUrl);
     }
 
     /**

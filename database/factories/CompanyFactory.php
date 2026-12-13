@@ -126,7 +126,7 @@ class CompanyFactory extends Factory
     public function withSettings(): static
     {
         return $this->afterCreating(function (Company $company): void {
-            CompanySettings::factory()->create(['company_id' => $company->getKey()]);
+            CompanySettings::factory()->forCompany($company)->create();
         });
     }
 
@@ -136,7 +136,7 @@ class CompanyFactory extends Factory
     public function withOwnSettings(): static
     {
         return $this->afterCreating(function (Company $company): void {
-            CompanySettings::factory()->ownValues()->create(['company_id' => $company->getKey()]);
+            CompanySettings::factory()->ownValues()->forCompany($company)->create();
         });
     }
 

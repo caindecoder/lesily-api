@@ -6,6 +6,7 @@ rules:
     - Conventions\PHPStan\VariableNameRule
     - Conventions\PHPStan\TestClassLayoutRule
     - Conventions\PHPStan\TestBandRule
+    - Conventions\PHPStan\FactoryInlineArrayRule
 
 services:
     - {class: Conventions\PHPStan\VariableNames\MethodParametersCollector, tags: [phpstan.collector]}

@@ -20,6 +20,18 @@ trait AssertsAuditTrail
         AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
     }
 
+    protected function failTheNextAuditEntry(): void
+    {
+        $failed = false;
+        AuditEntry::creating(function () use (&$failed): void {
+            if (! $failed) {
+                $failed = true;
+
+                throw new RuntimeException('induced audit failure');
+            }
+        });
+    }
+
     protected function failTheAuditTrailAfter(int $rows): void
     {
         $written = 0;

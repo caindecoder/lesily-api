@@ -52,4 +52,9 @@ class BreachAmendmentFactory extends Factory
     {
         return $this->state(['company_id' => $company->getKey()]);
     }
+
+    public function withReason(string $reason): static
+    {
+        return $this->state(['reason' => $reason]);
+    }
 }

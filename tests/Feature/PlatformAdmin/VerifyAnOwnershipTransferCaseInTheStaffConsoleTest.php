@@ -88,7 +88,7 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         ]]);
 
         // Then the use case's reason is shown, the case is unchanged, and only a lock fight is reported
-        $this->assertCaseActionRefused($testable, $message);
+        $this->assertCaseActionRefused($testable, $ownershipTransferCase, $message);
         $this->assertCaseUnchanged($ownershipTransferCase);
         $this->assertReportedExactly($reportedExceptions);
     }
