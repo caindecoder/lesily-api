@@ -20,6 +20,7 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
@@ -66,6 +67,7 @@ class AdminPanelProvider extends PanelProvider
                 ReviewInvoice::class,
                 ListOwnershipTransferCases::class,
                 ReviewOwnershipTransferCase::class,
+                ListDsarRequests::class,
             ])
             ->middleware([
                 EncryptCookies::class,
