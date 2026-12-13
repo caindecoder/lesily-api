@@ -19,6 +19,7 @@ use Filament\Infolists\Components\TextEntry;
 use Illuminate\Validation\ValidationException;
 use Filament\Infolists\Components\RepeatableEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
@@ -128,6 +129,9 @@ class ViewCompanyDetail extends Page
             Action::make('ownershipTransferCases')
                 ->label('Ownership-transfer cases')
                 ->url(fn (): string => ListOwnershipTransferCases::getUrl(['company' => $this->companyId])),
+            Action::make('dsarRequests')
+                ->label('DSAR requests')
+                ->url(fn (): string => ListDsarRequests::getUrl(['company' => $this->companyId])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)

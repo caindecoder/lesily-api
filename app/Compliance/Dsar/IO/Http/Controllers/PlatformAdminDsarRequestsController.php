@@ -10,6 +10,7 @@ use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Compliance\Dsar\IO\Http\Resources\DsarRequestAdminCollection;
 use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestQueueCommand;
 use App\Compliance\Dsar\IO\Http\Resources\DsarRequestAdminDetailResource;
+use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
 use App\Compliance\Dsar\UseCases\Interactors\ReviewDsarRequestQueueInteractor;
 use App\Compliance\Dsar\UseCases\Interactors\ReviewDsarRequestAsAdminInteractor;
 
@@ -32,6 +33,8 @@ class PlatformAdminDsarRequestsController extends Controller
         /** @var User $platformAdmin — guaranteed by auth:sanctum */
         $platformAdmin = $request->user();
 
-        return new DsarRequestAdminDetailResource($reviewDsarRequestAsAdminInteractor->execute($requestId, $platformAdmin, RequestOrigin::fromRequest($request)));
+        $reviewDsarRequestAsAdminCommand = ReviewDsarRequestAsAdminCommand::validateAndCreate(['dsarRequest' => $requestId]);
+
+        return new DsarRequestAdminDetailResource($reviewDsarRequestAsAdminInteractor->execute($reviewDsarRequestAsAdminCommand, $platformAdmin, RequestOrigin::fromRequest($request)));
     }
 }

@@ -9,18 +9,19 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
 
 class ReviewDsarRequestAsAdminInteractor
 {
     /**
-     * The read and its audit row share one transaction — no read without its evidence.
+     * The command's cast loads the request, so an unknown id writes no row; the
+     * request is returned only once its audit row is stored — no read without
+     * its evidence.
      */
-    public function execute(string $requestId, User $platformAdmin, RequestOrigin $requestOrigin): DsarRequestRecord
+    public function execute(ReviewDsarRequestAsAdminCommand $reviewDsarRequestAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): DsarRequestRecord
     {
-        return DB::transaction(function () use ($requestId, $platformAdmin, $requestOrigin): DsarRequestRecord {
-            $dsarRequest = DsarRequestRecord::query()->whereKey($requestId)->first()
-                ?? throw new ModelNotFoundException;
+        return DB::transaction(function () use ($reviewDsarRequestAsAdminCommand, $platformAdmin, $requestOrigin): DsarRequestRecord {
+            $dsarRequest = $reviewDsarRequestAsAdminCommand->dsarRequest;
 
             $this->recordAdminRead($dsarRequest, $platformAdmin, $requestOrigin);
 
@@ -38,6 +39,7 @@ class ReviewDsarRequestAsAdminInteractor
             'subject_id' => $dsarRequest->getKey(),
             'subject_label' => null,
             'action' => AuditAction::DsarAdminViewed,
+            'severity' => 'info',
             'description' => 'DSAR request viewed by a platform admin.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,

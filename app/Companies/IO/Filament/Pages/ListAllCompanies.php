@@ -12,7 +12,6 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Filament\Schemas\Components\EmbeddedTable;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Foundation\CountryConfig\Entities\Country;
@@ -93,11 +92,9 @@ class ListAllCompanies extends Page implements HasTable
      */
     protected function companies(array $input): LengthAwarePaginator
     {
-        try {
-            $listAllCompaniesCommand = ListAllCompaniesCommand::validateAndCreate(array_filter($input, fn (mixed $value): bool => $value !== null));
-        } catch (ValidationException $validationException) {
-            $this->notifyRefusal($validationException->getMessage());
+        $listAllCompaniesCommand = $this->listCommandOrRefusal(ListAllCompaniesCommand::class, $input);
 
+        if ($listAllCompaniesCommand === null) {
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 

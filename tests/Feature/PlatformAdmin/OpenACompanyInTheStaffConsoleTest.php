@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
+use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -187,6 +188,18 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then its Ownership-transfer cases button opens the case queue for Contoso alone
         $testable->assertActionHasUrl('ownershipTransferCases', ListOwnershipTransferCases::getUrl(['company' => $this->company->getKey()]));
+    }
+
+    #[Test]
+    public function when_staff_click_dsar_requests_then_the_companys_requests_open(): void
+    {
+        // Given Contoso
+
+        // When staff open its page in the console
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its DSAR requests button opens the DSAR queue for Contoso alone
+        $testable->assertActionHasUrl('dsarRequests', ListDsarRequests::getUrl(['company' => $this->company->getKey()]));
     }
 
     #[Test]

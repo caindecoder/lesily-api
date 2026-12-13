@@ -11,7 +11,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Schemas\Components\EmbeddedTable;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Companies\Entities\OwnershipTransferCase;
@@ -88,11 +87,9 @@ class ListOwnershipTransferCases extends Page implements HasTable
      */
     protected function ownershipTransferCases(array $input): LengthAwarePaginator
     {
-        try {
-            $reviewOwnershipTransferCaseQueueCommand = ReviewOwnershipTransferCaseQueueCommand::validateAndCreate(array_filter($input, fn (mixed $value): bool => $value !== null));
-        } catch (ValidationException $validationException) {
-            $this->notifyRefusal($validationException->getMessage());
+        $reviewOwnershipTransferCaseQueueCommand = $this->listCommandOrRefusal(ReviewOwnershipTransferCaseQueueCommand::class, $input);
 
+        if ($reviewOwnershipTransferCaseQueueCommand === null) {
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 
