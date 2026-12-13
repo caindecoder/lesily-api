@@ -2,6 +2,7 @@
 
 namespace App\Companies\IO\Filament\Pages;
 
+use Throwable;
 use Filament\Pages\Page;
 use Illuminate\Support\Str;
 use Filament\Actions\Action;
@@ -154,16 +155,19 @@ class ViewCompanyDetail extends Page
 
         try {
             $openOwnershipTransferCaseCommand = OpenOwnershipTransferCaseCommand::validateAndCreate([...$data, 'companyId' => $this->companyId]);
+            $ownershipTransferCase = app(OpenOwnershipTransferCaseInteractor::class)
+                ->execute($openOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The ownership-transfer case is open.');
+            $this->redirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
         } catch (ValidationException $validationException) {
-            Cache::forget($this->openCaseToken);
+            $this->releaseOpenCaseToken();
 
             throw $this->onTheActionForm($validationException);
-        }
+        } catch (Throwable $throwable) {
+            $this->releaseOpenCaseToken();
 
-        $ownershipTransferCase = app(OpenOwnershipTransferCaseInteractor::class)
-            ->execute($openOwnershipTransferCaseCommand, $this->platformAdmin(), $this->requestOrigin());
-        $this->notifySuccess('The ownership-transfer case is open.');
-        $this->redirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
+            throw $throwable;
+        }
     }
 
     protected function showEmergencyContact(): void
@@ -187,6 +191,11 @@ class ViewCompanyDetail extends Page
     protected function claimOpenCaseToken(): bool
     {
         return Cache::add($this->openCaseToken, true, now()->addHour());
+    }
+
+    protected function releaseOpenCaseToken(): void
+    {
+        Cache::forget($this->openCaseToken);
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser
