@@ -41,13 +41,14 @@ class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTrans
         $ownershipTransferCase = $this->aCaseVerifiedByStaffFor($this->member);
         $testable = $this->reviewTheCase($ownershipTransferCase);
         $ownershipTransferCase = $this->theTransferIsRefusedBy($refusal, $ownershipTransferCase);
+        $ownerId = $this->company->refresh()->owner_id;
 
         // When staff confirm carrying out the transfer
         $testable->callAction('execute');
 
         // Then the use case's reason is shown, ownership stays, and only a lock fight is reported
         $this->assertCaseActionRefused($testable, $ownershipTransferCase, $message);
-        $this->assertOwnershipStayed($ownershipTransferCase);
+        $this->assertOwnershipStayed($ownershipTransferCase, $ownerId);
         $this->assertReportedExactly($reportedExceptions);
     }
 
@@ -104,11 +105,9 @@ class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTrans
         return $ownershipTransferCase->refresh();
     }
 
-    protected function assertOwnershipStayed(OwnershipTransferCase $ownershipTransferCase): void
+    protected function assertOwnershipStayed(OwnershipTransferCase $ownershipTransferCase, string $ownerId): void
     {
-        $ownerIdBefore = $this->company->owner_id;
-
-        $this->assertSame($ownerIdBefore, $this->company->refresh()->owner_id);
+        $this->assertSame($ownerId, $this->company->refresh()->owner_id);
         $this->assertCaseUnchanged($ownershipTransferCase);
     }
 
