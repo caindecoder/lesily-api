@@ -127,6 +127,7 @@ class ReviewDsarRequestQueueInteractor
             'event_class' => 'DsarRequestQueueViewed',
             'subject_type' => AuditSubjectType::DsarRequestQueue,
             'action' => AuditAction::DsarQueueViewed,
+            'severity' => 'info',
             'description' => 'Platform admin viewed a page of the DSAR request queue.',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => AuditEntry::STAFF_ROLE_CODE,
