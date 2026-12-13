@@ -167,9 +167,9 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
         // and company A's data types - with the rows stored out of that order
         $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
         $breachAmendmentFactory = BreachAmendment::factory()->forIncident($breachIncident);
-        $breachAmendmentFactory->amendedAt('2026-05-06 10:00:00')->changing(BreachAmendmentField::Severity, 'high', 'critical')->createOne(['reason' => 'The export held bank details.']);
+        $breachAmendmentFactory->amendedAt('2026-05-06 10:00:00')->changing(BreachAmendmentField::Severity, 'high', 'critical')->withReason('The export held bank details.')->createOne();
         $breachAmendmentFactory->amendedAt('2026-05-05 09:00:00')->createOne();
-        $breachAmendmentFactory->amendedAt('2026-05-06 10:00:00')->forCompany($this->contosoCompany)->changing(BreachAmendmentField::DataTypes, ['pii'], ['pii', 'banking'])->createOne(['reason' => 'The export held bank details.']);
+        $breachAmendmentFactory->amendedAt('2026-05-06 10:00:00')->forCompany($this->contosoCompany)->changing(BreachAmendmentField::DataTypes, ['pii'], ['pii', 'banking'])->withReason('The export held bank details.')->createOne();
 
         // When the platform admin opens the incident
         $response = $this->showIncident($this->platformAdmin, $breachIncident->getKey());

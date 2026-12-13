@@ -105,7 +105,7 @@ class ViewDataProtectionOfficerTest extends CompaniesTestCase
         $otherCompany = Company::factory()->create();
         $otherCompany->users()->attach($this->owner, ['role_id' => $this->seededRole('owner')->getKey()]);
         CompanyDataProtectionOfficer::factory()->for($this->company)->create();
-        CompanyDataProtectionOfficer::factory()->for($otherCompany)->withoutPhone()->create(['name' => 'Kamala Fernando']);
+        CompanyDataProtectionOfficer::factory()->for($otherCompany)->withoutPhone()->create();
 
         // When they ask for company A's DPO
         $response = $this->viewDataProtectionOfficer($this->owner, $this->company->getKey());

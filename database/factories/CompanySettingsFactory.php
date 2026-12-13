@@ -45,4 +45,9 @@ class CompanySettingsFactory extends Factory
             'default_work_hours_per_day' => 7.5,
         ]);
     }
+
+    public function forCompany(Company $company): static
+    {
+        return $this->state(['company_id' => $company->getKey()]);
+    }
 }
