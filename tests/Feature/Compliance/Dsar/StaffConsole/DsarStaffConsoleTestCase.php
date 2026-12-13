@@ -20,6 +20,10 @@ abstract class DsarStaffConsoleTestCase extends PlatformAdminTestCase
 
     protected const string DUE_IN_SIX_DAYS_ON = '2026-12-20';
 
+    protected const string BREACH_FLAGGED_ON = '2026-12-12 09:00:00';
+
+    protected const string DOWNLOAD_EXPIRED_ON = '2026-12-08 09:00:00';
+
     protected function setUp(): void
     {
         parent::setUp();

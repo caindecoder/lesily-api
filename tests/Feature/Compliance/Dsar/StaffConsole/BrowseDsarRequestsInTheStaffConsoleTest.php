@@ -16,11 +16,7 @@ use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyExceptio
 
 class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 {
-    protected const string BREACH_FLAGGED_ON = '2026-12-12 09:00:00';
-
     protected const string FULFILLED_REQUEST_DUE_ON = '2026-12-01';
-
-    protected const string DOWNLOAD_EXPIRED_ON = '2026-12-08 09:00:00';
 
     // Sad
     #[Test]
@@ -117,8 +113,7 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         $testable = $this->browseTheDsarQueue()->filterTable('status', 'rejected');
 
         // Then the filter offers each status by its word, and only the rejected request is shown
-        $this->assertStatusWordsOffered($testable);
-        $this->assertOnlyDsarRequestShown($testable, $rejectedDsarRequest);
+        $this->assertStatusFilteredTo($testable, $rejectedDsarRequest);
     }
 
     #[Test]
@@ -257,7 +252,7 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         return $this->aRequestOnContoso()->rejected()->createOne();
     }
 
-    protected function assertStatusWordsOffered(Testable $testable): void
+    protected function assertStatusFilteredTo(Testable $testable, DsarRequestRecord $shownDsarRequest): void
     {
         $testable->assertTableFilterExists('status', fn (SelectFilter $selectFilter): bool => $selectFilter->getOptions() === [
             'in_progress' => 'In progress',
@@ -265,6 +260,7 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
             'rejected' => 'Rejected',
             'cancelled' => 'Withdrawn',
         ]);
+        $this->assertOnlyDsarRequestShown($testable, $shownDsarRequest);
     }
 
     protected function assertOnlyDsarRequestShown(Testable $testable, DsarRequestRecord $shownDsarRequest): void

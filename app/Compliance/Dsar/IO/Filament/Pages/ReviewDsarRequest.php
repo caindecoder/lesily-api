@@ -28,7 +28,7 @@ class ReviewDsarRequest extends Page
     #[Locked]
     public string $dsarRequestId;
 
-    /** @var array<string, string|null> */
+    /** @var array<string, int|string|null> */
     public array $details;
 
     /** @var array{id: string, name: string} */
@@ -51,9 +51,11 @@ class ReviewDsarRequest extends Page
             'id' => $reviewedDsarRequest->getKey(),
             'type' => Str::ucfirst($reviewedDsarRequest->request_type),
             'status' => $reviewedDsarRequest->status->label(),
-            'daysLeft' => (string) $reviewedDsarRequest->daysRemaining(),
+            'deadline' => $reviewedDsarRequest->sla_deadline->format('Y-m-d'),
+            'daysLeft' => $reviewedDsarRequest->daysRemaining(),
             'rejectionReason' => $reviewedDsarRequest->rejection_reason,
-            'downloadOpenUntil' => $reviewedDsarRequest->isDownloadWindowOpen() ? $reviewedDsarRequest->download_expires_at?->format('Y-m-d') : null,
+            'downloadOpen' => $reviewedDsarRequest->isDownloadWindowOpen() ? 'Yes' : 'No',
+            'downloadExpires' => $reviewedDsarRequest->download_expires_at?->format('Y-m-d'),
         ];
         $this->company = ['id' => $reviewedDsarRequest->company->getKey(), 'name' => $reviewedDsarRequest->company->name];
         $this->people = ['subject' => $reviewedDsarRequest->subject->name, 'requestedBy' => $reviewedDsarRequest->requestedBy->name];
@@ -63,7 +65,7 @@ class ReviewDsarRequest extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            $this->sectionOf('Request', fn (): array => $this->details, ['id' => 'Request', 'type' => 'Type', 'status' => 'Status', 'daysLeft' => 'Days left', 'rejectionReason' => 'Reason it was rejected', 'downloadOpenUntil' => 'Download open until']),
+            $this->sectionOf('Request', fn (): array => $this->details, ['id' => 'Request', 'type' => 'Type', 'status' => 'Status', 'deadline' => 'Deadline', 'daysLeft' => 'Days left', 'rejectionReason' => 'Reason it was rejected', 'downloadOpen' => 'Download open', 'downloadExpires' => 'Download expires']),
             Section::make('Company')->schema([
                 TextEntry::make('companyName')->label('Name')->state($this->company['name'])
                     ->url(ViewCompanyDetail::getUrl(['company' => $this->company['id']])),
@@ -89,14 +91,14 @@ class ReviewDsarRequest extends Page
     }
 
     /**
-     * @param  Closure(): array<string, string|null>  $values
+     * @param  Closure(): array<string, int|string|null>  $values
      * @param  array<string, string>  $labels
      */
     protected function sectionOf(string $heading, Closure $values, array $labels): Section
     {
         return Section::make($heading)
             ->schema(collect($labels)
-                ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state(fn (): ?string => $values()[$key])->placeholder('—'))
+                ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state(fn (): int|string|null => $values()[$key])->placeholder('—'))
                 ->values()
                 ->all());
     }

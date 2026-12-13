@@ -15,13 +15,9 @@ use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
 
 class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 {
-    protected const string BREACH_FLAGGED_ON = '2026-12-12 09:00:00';
-
     protected const string RECENTLY_FULFILLED_ON = '2026-12-10 09:00:00';
 
     protected const string FULFILLED_ON = '2026-12-01 09:00:00';
-
-    protected const string DOWNLOAD_EXPIRED_ON = '2026-12-08 09:00:00';
 
     // Sad
     #[Test]
@@ -49,6 +45,9 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     }
 
     // Edge
+    /**
+     * @param  'breached'|'fulfilled'|'rejected'|'withdrawn'  $state
+     */
     #[Test]
     #[DataProvider('provideRequestStates')]
     public function when_the_request_is_in_a_given_state_then_the_page_shows_that_states_fields_and_moments(string $state): void
@@ -105,7 +104,7 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{'breached'|'fulfilled'|'rejected'|'withdrawn'}>
      */
     public static function provideRequestStates(): array
     {
@@ -117,6 +116,9 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         ];
     }
 
+    /**
+     * @param  'breached'|'fulfilled'|'rejected'|'withdrawn'  $state
+     */
     protected function aRequestIn(string $state): DsarRequestRecord
     {
         if ($state === 'breached') {
@@ -137,7 +139,10 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 
         $dsarRequestRecordFactory = $this->aRequestOnContoso()->dueAt(self::DUE_IN_SIX_DAYS_ON);
 
-        return ($state === 'rejected' ? $dsarRequestRecordFactory->rejected() : $dsarRequestRecordFactory->cancelled())->createOne();
+        return (match ($state) {
+            'rejected' => $dsarRequestRecordFactory->rejected(),
+            'withdrawn' => $dsarRequestRecordFactory->cancelled(),
+        })->createOne();
     }
 
     protected function reviewTheDsarRequest(DsarRequestRecord $dsarRequest): Testable
@@ -147,16 +152,19 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         return Livewire::test(ReviewDsarRequest::class, ['dsarRequest' => $dsarRequest->getKey()]);
     }
 
+    /**
+     * @param  'breached'|'fulfilled'|'rejected'|'withdrawn'  $state
+     */
     protected function assertDsarRequestStateShown(Testable $testable, string $state): void
     {
         $testable->assertSeeTextInOrder(match ($state) {
-            'breached' => ['In progress', 'Days left', '-3', 'Download open until', '—',
+            'breached' => ['In progress', 'Deadline', '2026-12-11', 'Days left', '-3', 'Download open', 'No', 'Download expires', '—',
                 'Requested', '2026-11-11', 'SLA breached', '2026-12-12', 'Fulfilled', '—', 'Rejected', '—', 'Withdrawn', '—', 'Download expired', '—'],
-            'fulfilled' => ['Fulfilled', 'Days left', '6', 'Download open until', '2026-12-17',
+            'fulfilled' => ['Fulfilled', 'Deadline', '2026-12-20', 'Days left', '6', 'Download open', 'Yes', 'Download expires', '2026-12-17',
                 'Requested', '2026-11-20', 'SLA breached', '—', 'Fulfilled', '2026-12-10', 'Rejected', '—'],
             'rejected' => ['Rejected', 'Reason it was rejected', 'The export could not be built. Please submit a new request.',
                 'Fulfilled', '—', 'Rejected', '2026-12-14', 'Withdrawn', '—'],
-            default => ['Withdrawn', 'Reason it was rejected', '—',
+            'withdrawn' => ['Withdrawn', 'Reason it was rejected', '—',
                 'Fulfilled', '—', 'Rejected', '—', 'Withdrawn', '2026-12-14', 'Download expired', '—'],
         });
     }
@@ -177,7 +185,8 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     {
         $response->assertOk();
         $response->assertSeeTextInOrder([
-            $dsarRequest->getKey(), 'Access', 'Fulfilled', '6', 'Reason it was rejected', '—', 'Download open until', '—',
+            $dsarRequest->getKey(), 'Access', 'Fulfilled', 'Deadline', '2026-12-20', 'Days left', '6', 'Reason it was rejected', '—',
+            'Download open', 'No', 'Download expires', '2026-12-08',
             $this->company->name,
             $this->member->name, $this->owner->name,
             'Requested', '2026-11-20', 'SLA breached', '—', 'Fulfilled', '2026-12-01', 'Rejected', '—', 'Withdrawn', '—', 'Download expired', '2026-12-08',

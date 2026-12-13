@@ -14,9 +14,9 @@ use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
 class ReviewDsarRequestAsAdminInteractor
 {
     /**
-     * The read and its audit row share one transaction — no read without its
-     * evidence. The command's cast loads the request before the transaction:
-     * an unknown id writes no row.
+     * The command's cast loads the request, so an unknown id writes no row; the
+     * request is returned only once its audit row is stored — no read without
+     * its evidence.
      */
     public function execute(ReviewDsarRequestAsAdminCommand $reviewDsarRequestAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): DsarRequestRecord
     {
