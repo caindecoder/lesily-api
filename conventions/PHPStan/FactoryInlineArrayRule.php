@@ -24,7 +24,11 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 final class FactoryInlineArrayRule implements Rule
 {
-    private const array ATTRIBUTE_TAKERS = ['create', 'createOne', 'createMany', 'createQuietly', 'make', 'makeOne', 'state', 'sequence'];
+    private const array ATTRIBUTE_TAKERS = [
+        'create', 'createOne', 'createMany', 'createQuietly', 'createOneQuietly', 'createManyQuietly',
+        'make', 'makeOne', 'makeMany', 'raw', 'lazy', 'insert',
+        'state', 'prependState', 'sequence', 'forEachSequence', 'crossJoinSequence',
+    ];
 
     public function getNodeType(): string
     {

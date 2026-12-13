@@ -23,4 +23,12 @@ final class OtherFactoryInsideFactory extends Factory
             User::factory()->create(['name' => 'Kamala Fernando']);
         });
     }
+
+    public function withAHeldUser(): static
+    {
+        return $this->afterCreating(function (): void {
+            $userFactory = User::factory();
+            $userFactory->create(['name' => 'Kamala Fernando']);
+        });
+    }
 }

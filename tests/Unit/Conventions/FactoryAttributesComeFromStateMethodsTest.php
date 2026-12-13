@@ -58,6 +58,27 @@ class FactoryAttributesComeFromStateMethodsTest extends RuleTestCase
         $this->assertPasses('AttributesInAVariable.php');
     }
 
+    #[Test]
+    public function when_the_receiver_is_not_known_to_be_a_factory_then_it_passes(): void
+    {
+        // Given an array handed to a receiver PHPStan types as mixed
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('UntypedReceiver.php');
+    }
+
+    #[Test]
+    public function when_larastan_loads_its_rules_then_the_factory_rule_is_among_them(): void
+    {
+        // Given (the project's Larastan configuration)
+
+        // When phpstan.neon is read
+        $neon = (string) file_get_contents(__DIR__.'/../../../phpstan.neon');
+
+        // Then it registers the factory rule
+        $this->assertStringContainsString('- '.FactoryInlineArrayRule::class, $neon);
+    }
+
     // Happy
     #[Test]
     public function when_a_factory_chain_uses_only_state_methods_then_it_passes(): void
@@ -78,8 +99,10 @@ class FactoryAttributesComeFromStateMethodsTest extends RuleTestCase
             'after a state call' => ['ArrayAfterState.php', [11]],
             'on a factory held in a variable' => ['ArrayOnHeldFactory.php', [12]],
             'the other creators' => ['ArrayOnOtherCreators.php', [11, 12, 13, 14, 15]],
+            'the rest of the factory' => ['ArrayOnTheRestOfTheFactory.php', [11, 12, 13, 14, 15, 16, 17, 18, 19]],
             'state and sequence from outside a factory' => ['StateArrayOutsideFactory.php', [11, 12]],
-            'another factory inside a factory' => ['OtherFactoryInsideFactory.php', [23]],
+            'another factory inside a factory' => ['OtherFactoryInsideFactory.php', [23, 31]],
+            'a helper chain on a class that is not a factory' => ['HelperChainOutsideFactory.php', [12]],
             'a chain across lines' => ['ArrayAcrossLines.php', [11]],
         ];
     }

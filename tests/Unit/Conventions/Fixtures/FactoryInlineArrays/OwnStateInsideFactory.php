@@ -27,6 +27,11 @@ final class OwnStateInsideFactory extends Factory
         return $this->namedKamala()->state(['email_verified_at' => null]);
     }
 
+    public function namedKamalaTwiceOver(): static
+    {
+        return $this->namedKamala()->namedKamalaUnverified()->state(['remember_token' => null]);
+    }
+
     public function withNothingAfter(): static
     {
         return $this->afterCreating(function (): void {});
