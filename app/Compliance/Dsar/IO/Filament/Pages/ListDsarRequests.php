@@ -110,15 +110,22 @@ class ListDsarRequests extends Page implements HasTable
         $reviewDsarRequestQueueCommand = $this->listCommandOrRefusal(ReviewDsarRequestQueueCommand::class, $input);
 
         if ($reviewDsarRequestQueueCommand === null) {
+            $this->showCounts(0, 0, 0);
+
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 
         $dsarRequestQueue = app(ReviewDsarRequestQueueInteractor::class)
             ->execute($reviewDsarRequestQueueCommand, $this->platformAdmin(), $this->requestOrigin());
-        $this->open = $dsarRequestQueue->open;
-        $this->overdue = $dsarRequestQueue->overdue;
-        $this->dueInSevenDays = $dsarRequestQueue->dueInSevenDays;
+        $this->showCounts($dsarRequestQueue->open, $dsarRequestQueue->overdue, $dsarRequestQueue->dueInSevenDays);
 
         return $dsarRequestQueue->dsarRequests;
+    }
+
+    protected function showCounts(int $open, int $overdue, int $dueInSevenDays): void
+    {
+        $this->open = $open;
+        $this->overdue = $overdue;
+        $this->dueInSevenDays = $dueInSevenDays;
     }
 }

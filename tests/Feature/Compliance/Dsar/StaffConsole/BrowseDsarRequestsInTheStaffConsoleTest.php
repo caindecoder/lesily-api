@@ -66,6 +66,21 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         }
     }
 
+    #[Test]
+    public function when_a_refused_filter_reaches_a_queue_showing_requests_then_its_counts_clear(): void
+    {
+        // Given Contoso's queue is open, showing an open request
+        $this->aRequestOnContoso()->create();
+        $testable = $this->browseTheDsarQueue();
+
+        // When a request sets a status the queue does not know
+        $testable->set('tableFilters.status.value', 'archived');
+
+        // Then the refusal is shown, no request is listed, and every count is zero
+        $testable->assertNotified('The selected status is invalid.');
+        $this->assertNoDsarRequestsQueued($testable);
+    }
+
     // Edge
     #[Test]
     public function when_there_are_no_requests_then_the_page_says_so_and_every_count_is_zero(): void
@@ -171,7 +186,7 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 
         // Then each request shows its details soonest deadline first, the counts show, and the view is recorded
         $this->assertRequestsShownSoonestFirst($response, $dsarRequests);
-        $response->assertSeeTextInOrder(['Open', '3', 'Overdue', '1', 'Due within 7 days', '2']);
+        $this->assertCountsShown($response, 'Open: 3 · Overdue: 1 · Due within 7 days: 2');
         $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 4, 'page' => 1]);
     }
 
@@ -207,7 +222,12 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     {
         $testable->assertSeeText('No DSAR requests');
         $testable->assertCountTableRecords(0);
-        $testable->assertSeeTextInOrder(['Open', '0', 'Overdue', '0', 'Due within 7 days', '0']);
+        $this->assertCountsShown($testable, 'Open: 0 · Overdue: 0 · Due within 7 days: 0');
+    }
+
+    protected function assertCountsShown(TestResponse|Testable $shownPage, string $counts): void
+    {
+        $shownPage->assertSeeText($counts);
     }
 
     protected function aPageOfRequestsAndALaterOne(): DsarRequestRecord
