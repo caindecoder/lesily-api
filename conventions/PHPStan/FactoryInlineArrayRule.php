@@ -33,7 +33,10 @@ final class FactoryInlineArrayRule implements Rule
 
     public function processNode(Node $node, Scope $scope): array
     {
-        if (! $this->takesAttributes($node) || ! $this->hasInlineArray($node) || ! $this->isFactory($scope->getType($node->var)) || $this->setsItsOwnState($node, $scope)) {
+        if (! $this->takesAttributes($node)
+            || ! $this->hasInlineArray($node)
+            || ! $this->isFactory($scope->getType($node->var))
+            || $this->setsItsOwnState($node, $scope)) {
             return [];
         }
 

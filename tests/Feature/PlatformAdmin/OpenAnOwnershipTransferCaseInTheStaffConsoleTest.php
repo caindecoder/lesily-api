@@ -230,9 +230,9 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
 
     protected function assertSentToTheOpenedCase(TestResponse $response): void
     {
-        $redirect = $response->json('components.0.effects.redirect');
-        $this->assertIsString($redirect);
-        $this->assertSame(ReviewOwnershipTransferCase::getUrl(['case' => OwnershipTransferCase::query()->sole()->getKey()]), $redirect);
+        $redirectUrl = $response->json('components.0.effects.redirect');
+        $this->assertIsString($redirectUrl);
+        $this->assertSame(ReviewOwnershipTransferCase::getUrl(['case' => OwnershipTransferCase::query()->sole()->getKey()]), $redirectUrl);
     }
 
     /**
