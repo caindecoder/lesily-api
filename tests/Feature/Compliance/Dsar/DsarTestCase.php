@@ -75,6 +75,7 @@ use App\Companies\Memberships\UseCases\Commands\ChangeMembershipRoleCommand;
 
 abstract class DsarTestCase extends TestCase
 {
+    use AssertsDsarStaffReads;
     use FreeTierCompany;
     use HasPlatformAdmin;
     use InteractsWithQueuedReactors;

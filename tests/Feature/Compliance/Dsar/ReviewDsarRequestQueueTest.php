@@ -120,7 +120,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Then the page and every count are empty, and the read still left its evidence
         $this->assertListed($response, []);
         $this->assertKpis($response, ['open' => 0, 'overdue' => 0, 'due_in_7_days' => 0]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
     }
 
     /**
@@ -233,7 +233,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Then nothing is filtered out, the counts cover both, and the switched-off flag is recorded
         $this->assertListed($response, [$flaggedOverdueDsarRequest, $dueSoonDsarRequest]);
         $this->assertKpis($response, ['open' => 2, 'overdue' => 1, 'due_in_7_days' => 1]);
-        $this->assertQueueReadAudited($response, ['filters' => [$flag => 'false'], 'result_count' => 2, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [$flag => 'false'], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
@@ -249,7 +249,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->assertListed($response, array_slice($requests, 10));
         $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 10, 'total' => 16, 'last_page' => 2]);
         $this->assertKpis($response, ['open' => 16, 'overdue' => 0, 'due_in_7_days' => 7]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
     // Happy
@@ -270,7 +270,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
             'meta' => ['pagination' => ['page' => 1, 'per_page' => 15, 'total' => 2, 'last_page' => 1]],
             'kpis' => ['open' => 2, 'overdue' => 0, 'due_in_7_days' => 2],
         ]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 2, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 2, 'page' => 1]);
     }
 
     /**
@@ -292,7 +292,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Then only that status is listed, the counts follow the filter, and the filter is recorded
         $this->assertListed($response, [$requests[$status]]);
         $this->assertKpis($response, $kpis);
-        $this->assertQueueReadAudited($response, ['filters' => ['status' => $status], 'result_count' => 1, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['status' => $status], 'result_count' => 1, 'page' => 1]);
     }
 
     #[Test]
@@ -309,7 +309,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Then only that company's requests are listed and counted, and the filter is recorded
         $this->assertListed($response, [$overdueDsarRequest, $dueSoonDsarRequest]);
         $this->assertKpis($response, ['open' => 2, 'overdue' => 1, 'due_in_7_days' => 1]);
-        $this->assertQueueReadAudited($response, ['filters' => ['company_id' => $this->company->getKey()], 'result_count' => 2, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['company_id' => $this->company->getKey()], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
@@ -329,7 +329,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // against them, and the filter is recorded
         $this->assertListed($response, [$twoDaysLateDsarRequest, $dueTodayDsarRequest]);
         $this->assertKpis($response, ['open' => 2, 'overdue' => 2, 'due_in_7_days' => 0]);
-        $this->assertQueueReadAudited($response, ['filters' => ['overdue' => 'true'], 'result_count' => 2, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['overdue' => 'true'], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
@@ -346,7 +346,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Then only the flagged requests are listed, the counts recompute against them, and the filter is recorded
         $this->assertListed($response, [$flaggedThenFulfilledDsarRequest, $flaggedInProgressDsarRequest]);
         $this->assertKpis($response, ['open' => 1, 'overdue' => 1, 'due_in_7_days' => 0]);
-        $this->assertQueueReadAudited($response, ['filters' => ['sla_breached' => 'true'], 'result_count' => 2, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['sla_breached' => 'true'], 'result_count' => 2, 'page' => 1]);
     }
 
     /**
@@ -432,40 +432,6 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     protected function assertKpis(TestResponse $response, array $kpis): void
     {
         $this->assertSame($kpis, $response->json('kpis'));
-    }
-
-    /**
-     * Exactly one read of the queue is recorded — platform-level, by the
-     * admin, with the request's context and $metadata as its query context.
-     *
-     * @param  array<string, mixed>  $metadata
-     */
-    protected function assertQueueReadAudited(TestResponse $response, array $metadata): void
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'dsar_queue_viewed')->sole();
-
-        $this->assertDatabaseHas('audit_trail', [
-            'id' => $auditEntry->getKey(),
-            'company_id' => null,
-            'stored_event_id' => null,
-            'event_class' => 'DsarRequestQueueViewed',
-            'subject_type' => 'dsar_request_queue',
-            'subject_id' => null,
-            'subject_label' => null,
-            'description' => 'Platform admin viewed a page of the DSAR request queue.',
-            'actor_user_id' => $this->platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
-        ]);
-        /** @var array{filters: array<string, mixed>} $stored */
-        $stored = $auditEntry->metadata;
-        $this->assertEquals($metadata, $stored);
-        $this->assertContainsOnlyString($stored['filters']);
     }
 
     /**

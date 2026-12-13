@@ -149,7 +149,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'sla_breached', 'at' => '2026-10-31T09:00:00.000000Z'],
         ]);
-        $this->assertAdminReadAudited($dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
     }
 
     #[Test]
@@ -169,7 +169,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'rejected', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertAdminReadAudited($dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
     }
 
     #[Test]
@@ -189,7 +189,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'cancelled', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertAdminReadAudited($dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
     }
 
     // Happy
@@ -230,7 +230,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
                 ['event' => 'download_expired', 'at' => '2026-10-15T09:00:00.000000Z'],
             ],
         ]]);
-        $this->assertAdminReadAudited($dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
         $this->assertStreamUnchanged($dsarRequest, 3);
     }
 
@@ -294,36 +294,6 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         }
 
         $this->assertSame($timeline, $response->json('data.timeline'));
-    }
-
-    /**
-     * Exactly one platform-admin read of $dsarRequest is recorded — against the
-     * request and its company, by the admin, with the request's context.
-     */
-    protected function assertAdminReadAudited(DsarRequestRecord $dsarRequest, TestResponse $response): void
-    {
-        $this->assertSame(1, AuditEntry::query()->where('action', 'dsar_admin_viewed')->count());
-        $this->assertDatabaseHas('audit_trail', [
-            'company_id' => $dsarRequest->company_id,
-            'stored_event_id' => null,
-            'event_class' => 'DsarRequestViewedByAdmin',
-            'subject_type' => 'dsar_request',
-            'subject_id' => $dsarRequest->getKey(),
-            'subject_label' => null,
-            'action' => 'dsar_admin_viewed',
-            'description' => 'DSAR request viewed by a platform admin.',
-            'actor_user_id' => $this->platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'metadata' => null,
-        ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'dsar_admin_viewed')->sole();
-        $this->assertSame($correlationId, $auditEntry->request_id);
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     /**
