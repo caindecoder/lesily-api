@@ -11,6 +11,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
+use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
@@ -146,6 +147,19 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     }
 
     #[Test]
+    public function when_staff_click_a_request_then_its_page_opens(): void
+    {
+        // Given a request on Contoso
+        $dsarRequest = $this->aRequestOnContoso()->createOne();
+
+        // When staff click the request's row
+        $recordUrl = $this->dsarRequestRowLinkOf($dsarRequest);
+
+        // Then it leads to the request's page
+        $this->assertSame(ReviewDsarRequest::getUrl(['dsarRequest' => $dsarRequest->getKey()]), $recordUrl);
+    }
+
+    #[Test]
     public function when_staff_open_the_dsar_queue_then_each_request_shows_its_details_the_counts_and_the_view_is_recorded(): void
     {
         // Given four requests created latest deadline first: Fabrikam's due in six days, Contoso's due in
@@ -249,6 +263,16 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         $this->aRequestOnContoso()->forSubject($this->company, $this->admin)->dueAt(self::DUE_IN_SIX_DAYS_ON)->create();
 
         return [$overdueDsarRequest, $breachedDsarRequest];
+    }
+
+    protected function dsarRequestRowLinkOf(DsarRequestRecord $dsarRequest): ?string
+    {
+        $component = $this->browseTheDsarQueue()->instance();
+        if (! $component instanceof ListDsarRequests) {
+            $this->fail('The DSAR queue page is not the DSAR list.');
+        }
+
+        return $component->getTable()->getRecordUrl($dsarRequest);
     }
 
     /**

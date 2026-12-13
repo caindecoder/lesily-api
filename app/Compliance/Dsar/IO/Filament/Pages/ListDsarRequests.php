@@ -58,6 +58,7 @@ class ListDsarRequests extends Page implements HasTable
             ]))
             ->paginated([self::PAGE_SIZE])
             ->emptyStateHeading('No DSAR requests')
+            ->recordUrl(fn (DsarRequestRecord $dsarRequest): string => ReviewDsarRequest::getUrl(['dsarRequest' => $dsarRequest->getKey()]))
             ->description(fn (): string => "Open: {$this->open} · Overdue: {$this->overdue} · Due within 7 days: {$this->dueInSevenDays}")
             ->columns([
                 TextColumn::make('company.name')->label('Company'),
