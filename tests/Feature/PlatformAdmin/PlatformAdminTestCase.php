@@ -20,6 +20,7 @@ use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
+use Filament\Notifications\NotificationMailbox;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
@@ -272,6 +273,15 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame([$auditSubjectType, $model->getKey(), $this->company->getKey()], [$auditEntry->subject_type, $auditEntry->subject_id, $auditEntry->company_id]);
         $this->assertSame([$this->platformAdmin->getKey(), AuditEntry::STAFF_ROLE_CODE, 'info'], [$auditEntry->actor_user_id, $auditEntry->actor_role_code, $auditEntry->severity]);
         $this->assertSame([self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID], [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id]);
+    }
+
+    protected function assertRefusalSentWith(TestResponse $response, string $message): void
+    {
+        $batch = $response->headers->get('X-Filament-Notifications');
+        $this->assertIsString($batch);
+
+        $notifications = app(NotificationMailbox::class)->pull([$batch]);
+        $this->assertSame([[$message, 'danger']], array_map(fn (array $notification): array => [$notification['title'], $notification['status']], $notifications));
     }
 
     protected function assertTableStateRefused(Testable $testable, AuditAction $auditAction): void

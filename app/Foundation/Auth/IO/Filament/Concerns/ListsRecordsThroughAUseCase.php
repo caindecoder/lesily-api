@@ -11,12 +11,24 @@ trait ListsRecordsThroughAUseCase
     protected bool $tableStateRefused = false;
 
     #[Unexposed]
+    public function callListsRecordsThroughAUseCase(): void
+    {
+        $this->refuseTableStateItCannotRead();
+    }
+
+    #[Unexposed]
     public function renderingListsRecordsThroughAUseCase(): void
+    {
+        $this->refuseTableStateItCannotRead();
+    }
+
+    protected function refuseTableStateItCannotRead(): void
     {
         if ($this->tableStateIsReadable()) {
             return;
         }
 
+        $this->paginators = [];
         $this->tableSearch = '';
         $this->resetTable();
         $this->notifyRefusal('The list\'s filters, search or page could not be read.');
@@ -50,7 +62,7 @@ trait ListsRecordsThroughAUseCase
 
     protected function tableStateIsReadable(): bool
     {
-        return $this->filtersAreReadable() && $this->isOneValue($this->tableSearch) && is_int($this->getTablePage());
+        return $this->filtersAreReadable() && $this->isOneValue($this->tableSearch) && is_array($this->paginators) && is_int($this->getTablePage());
     }
 
     protected function filtersAreReadable(): bool

@@ -15,6 +15,7 @@ use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ListAllCompanies;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 
@@ -87,6 +88,20 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    #[DataProvider('provideCallsThatReadTheListBeforeItDraws')]
+    public function when_one_request_sends_a_page_it_cannot_read_and_a_call_that_reads_the_list_then_staff_see_the_refusal(string $method): void
+    {
+        // Given Contoso, listed on the company page staff have open
+        $snapshot = $this->companyPageSnapshotFrom($this->openTheCompanyPageAs($this->platformAdmin));
+
+        // When one request sets a page number that is not a number and calls a method that reads the list
+        $response = $this->submitToTheConsole($snapshot, ['paginators.page' => 'abc'], $method);
+
+        // Then staff see the refusal, and only the opening's view is recorded
+        $this->assertRequestRefusedItsTableState($response);
+    }
+
+    #[Test]
     #[DataProvider('provideWrongKindCompanyListValues')]
     public function when_a_filter_value_of_the_wrong_kind_reaches_the_company_list_then_its_own_refusal_is_shown(string $statePath, mixed $value, string $expectedMessage): void
     {
@@ -113,6 +128,21 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then only Contoso is shown
         $this->assertOnlyMatchFound($testable, $this->company);
+    }
+
+    #[Test]
+    public function when_a_filter_group_arrives_empty_then_the_list_reads_as_before(): void
+    {
+        // Given Contoso and a company the ready-made admin owns, listed on the open company page
+        $this->aCompanyOwnedByTheAdmin();
+        $testable = $this->browseCompanies();
+
+        // When a request empties the plan filter's group
+        $testable->set('tableFilters.plan', null);
+
+        // Then both companies are listed, as with no plan chosen
+        $testable->assertCountTableRecords(2);
+        $testable->assertNotNotified('The list\'s filters, search or page could not be read.');
     }
 
     #[Test]
@@ -216,11 +246,41 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     {
         return [
             'page as text' => ['paginators.page', 'abc'],
+            'pages as a word' => ['paginators', 'abc'],
             'filters cleared' => ['tableFilters', null],
             'plan as a word' => ['tableFilters.plan', 'free'],
             'plan value as a list' => ['tableFilters.plan.value', ['free']],
             'search as a list' => ['tableSearch', ['Contoso']],
         ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideCallsThatReadTheListBeforeItDraws(): array
+    {
+        return [
+            'select every row' => ['getAllSelectableTableRecordKeys'],
+            'next page' => ['nextPage'],
+            'previous page' => ['previousPage'],
+        ];
+    }
+
+    protected function companyPageSnapshotFrom(TestResponse $pageResponse): string
+    {
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
+        $snapshot = collect($matches[1])
+            ->map(fn (string $encodedSnapshot): string => html_entity_decode($encodedSnapshot))
+            ->first(fn (string $decodedSnapshot): bool => data_get(json_decode($decodedSnapshot, true), 'memo.name') === ListAllCompanies::class);
+        $this->assertIsString($snapshot);
+
+        return $snapshot;
+    }
+
+    protected function assertRequestRefusedItsTableState(TestResponse $response): void
+    {
+        $this->assertRefusalSentWith($response, 'The list\'s filters, search or page could not be read.');
+        $this->assertSame(1, AuditEntry::query()->where('action', AuditAction::CompanyListViewed)->count());
     }
 
     /**
