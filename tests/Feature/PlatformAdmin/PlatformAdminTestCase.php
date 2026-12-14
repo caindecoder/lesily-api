@@ -274,6 +274,13 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame([self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID], [$auditEntry->ip_address, $auditEntry->user_agent, $auditEntry->request_id]);
     }
 
+    protected function assertTableStateRefused(Testable $testable, AuditAction $auditAction): void
+    {
+        $testable->assertNotified('The list\'s filters, search or page could not be read.');
+        $testable->assertCountTableRecords(0);
+        $this->assertSame(1, AuditEntry::query()->where('action', $auditAction)->count());
+    }
+
     protected function clearTheOwnersEmergencyContact(): void
     {
         CompanyUser::query()
