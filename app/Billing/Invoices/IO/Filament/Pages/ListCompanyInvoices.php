@@ -15,10 +15,10 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Filters\SelectFilter;
 use App\Billing\Invoices\Entities\Invoice;
 use Filament\Schemas\Components\EmbeddedTable;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Billing\Invoices\Enums\InvoiceStatusFilter;
+use App\Foundation\Auth\IO\Filament\Concerns\ListsRecordsThroughAUseCase;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Billing\Invoices\UseCases\Commands\ListCompanyInvoicesAsAdminCommand;
 use App\Billing\Invoices\UseCases\Interactors\ListCompanyInvoicesAsAdminInteractor;
@@ -28,6 +28,7 @@ class ListCompanyInvoices extends Page implements HasTable
 {
     use ActsAsTheSignedInStaffMember;
     use InteractsWithTable;
+    use ListsRecordsThroughAUseCase;
 
     protected const int PAGE_SIZE = 15;
 
@@ -142,14 +143,9 @@ class ListCompanyInvoices extends Page implements HasTable
      */
     protected function invoices(array $input): LengthAwarePaginatorContract
     {
-        try {
-            $listCompanyInvoicesAsAdminCommand = ListCompanyInvoicesAsAdminCommand::validateAndCreate([
-                'company' => $this->companyId,
-                ...array_filter($input, fn (mixed $value): bool => $value !== null),
-            ]);
-        } catch (ValidationException $validationException) {
-            $this->notifyRefusal($validationException->getMessage());
+        $listCompanyInvoicesAsAdminCommand = $this->listCommandOrRefusal(ListCompanyInvoicesAsAdminCommand::class, ['company' => $this->companyId, ...$input]);
 
+        if ($listCompanyInvoicesAsAdminCommand === null) {
             return new LengthAwarePaginator([], 0, self::PAGE_SIZE);
         }
 

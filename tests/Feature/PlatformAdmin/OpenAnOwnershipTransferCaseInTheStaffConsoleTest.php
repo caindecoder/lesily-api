@@ -8,7 +8,6 @@ use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
-use Filament\Notifications\NotificationMailbox;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
@@ -211,15 +210,6 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
             ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
             ['X-Livewire' => 'true'],
         );
-    }
-
-    protected function assertRefusalSentWith(TestResponse $response, string $message): void
-    {
-        $batch = $response->headers->get('X-Filament-Notifications');
-        $this->assertIsString($batch);
-
-        $notifications = app(NotificationMailbox::class)->pull([$batch]);
-        $this->assertSame([[$message, 'danger']], array_map(fn (array $notification): array => [$notification['title'], $notification['status']], $notifications));
     }
 
     protected function assertOneCaseOpened(): void

@@ -8,7 +8,9 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
@@ -75,6 +77,22 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // Then the refusal is shown, no request is listed, and every count is zero
         $testable->assertNotified('The selected status is invalid.');
         $this->assertNoDsarRequestsQueued($testable);
+    }
+
+    #[Test]
+    #[DataProvider('provideUnreadableDsarQueueStates')]
+    public function when_the_dsar_queue_is_sent_state_it_cannot_read_then_staff_see_the_refusal_no_requests_and_no_counts(string $statePath, mixed $value): void
+    {
+        // Given Contoso's queue is open, showing an open request and its counts
+        $this->aRequestOnContoso()->create();
+        $testable = $this->browseTheDsarQueue();
+
+        // When a request sets the queue's table state in a shape it cannot read
+        $testable->set($statePath, $value);
+
+        // Then staff see the refusal, no request is shown, only the opening's view is recorded, and every count is zero
+        $this->assertTableStateRefused($testable, AuditAction::DsarQueueViewed);
+        $this->assertCountsShown($testable, 'Open: 0 · Overdue: 0 · Due within 7 days: 0');
     }
 
     // Edge
@@ -223,6 +241,20 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     protected function assertCountsShown(TestResponse|Testable $shownPage, string $counts): void
     {
         $shownPage->assertSeeText($counts);
+    }
+
+    /**
+     * @return array<string, array{string, mixed}>
+     */
+    public static function provideUnreadableDsarQueueStates(): array
+    {
+        return [
+            'page as text' => ['paginators.page', 'abc'],
+            'filters cleared' => ['tableFilters', null],
+            'status value as a list' => ['tableFilters.status.value', ['open']],
+            'overdue as a word' => ['tableFilters.overdue', 'true'],
+            'breached as a word' => ['tableFilters.slaBreached', 'true'],
+        ];
     }
 
     protected function aPageOfRequestsAndALaterOne(): DsarRequestRecord

@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
@@ -96,6 +97,21 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
             // Then the change is refused, and only Contoso's view is recorded
             $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideUnreadableInvoiceListStates')]
+    public function when_the_invoice_list_is_sent_state_it_cannot_read_then_staff_see_the_refusal_and_no_invoices(string $statePath, mixed $value): void
+    {
+        // Given one of Contoso's invoices, listed on the open invoice list
+        $this->anInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
+        $testable = $this->browseTheInvoices();
+
+        // When a request sets the list's table state in a shape it cannot read
+        $testable->set($statePath, $value);
+
+        // Then staff see the refusal, no invoice is shown, and only the opening's view is recorded
+        $this->assertTableStateRefused($testable, AuditAction::InvoiceListViewed);
     }
 
     // Edge
@@ -248,6 +264,21 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
     {
         $testable->assertNotified('The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.');
         $testable->assertCountTableRecords(0);
+    }
+
+    /**
+     * @return array<string, array{string, mixed}>
+     */
+    public static function provideUnreadableInvoiceListStates(): array
+    {
+        return [
+            'page as text' => ['paginators.page', 'abc'],
+            'filters cleared' => ['tableFilters', null],
+            'issued as a word' => ['tableFilters.issued', '2026-09-15'],
+            'issued start as a list' => ['tableFilters.issued.from', ['2026-09-15']],
+            'amount as a word' => ['tableFilters.amount', '1500'],
+            'status value as a list' => ['tableFilters.status.value', ['paid']],
+        ];
     }
 
     /**

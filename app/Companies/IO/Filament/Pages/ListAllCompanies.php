@@ -17,12 +17,14 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Companies\UseCases\Commands\ListAllCompaniesCommand;
 use App\Companies\UseCases\Interactors\ListAllCompaniesInteractor;
+use App\Foundation\Auth\IO\Filament\Concerns\ListsRecordsThroughAUseCase;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 
 class ListAllCompanies extends Page implements HasTable
 {
     use ActsAsTheSignedInStaffMember;
     use InteractsWithTable;
+    use ListsRecordsThroughAUseCase;
 
     protected const int PAGE_SIZE = 15;
 

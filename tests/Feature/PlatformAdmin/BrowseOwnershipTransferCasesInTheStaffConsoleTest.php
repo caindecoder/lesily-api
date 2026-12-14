@@ -11,7 +11,9 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
@@ -69,6 +71,21 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
             // Then the change is refused, and only Contoso's view is recorded
             $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideUnreadableCaseQueueStates')]
+    public function when_the_case_queue_is_sent_state_it_cannot_read_then_staff_see_the_refusal_and_no_cases(string $statePath, mixed $value): void
+    {
+        // Given an open case on Contoso, listed on the open queue
+        $this->anOpenCaseFor($this->company);
+        $testable = $this->browseTheCaseQueue();
+
+        // When a request sets the queue's table state in a shape it cannot read
+        $testable->set($statePath, $value);
+
+        // Then staff see the refusal, no case is shown, and only the opening's view is recorded
+        $this->assertTableStateRefused($testable, AuditAction::CaseQueueViewed);
     }
 
     // Edge
@@ -190,6 +207,19 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         $testable->assertNotified('The company id field must be a valid UUID.');
         $testable->assertCountTableRecords(0);
         $this->assertDatabaseMissing('audit_trail', ['action' => 'case_queue_viewed']);
+    }
+
+    /**
+     * @return array<string, array{string, mixed}>
+     */
+    public static function provideUnreadableCaseQueueStates(): array
+    {
+        return [
+            'page as text' => ['paginators.page', 'abc'],
+            'filters cleared' => ['tableFilters', null],
+            'status as a word' => ['tableFilters.status', 'open'],
+            'status value as a list' => ['tableFilters.status.value', ['open']],
+        ];
     }
 
     protected function assertNothingQueued(Testable $testable): void
