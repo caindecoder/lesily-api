@@ -15,6 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
+use App\Foundation\Auth\IO\Filament\Concerns\ListsRecordsThroughAUseCase;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseQueueCommand;
 use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseQueueInteractor;
@@ -23,6 +24,7 @@ class ListOwnershipTransferCases extends Page implements HasTable
 {
     use ActsAsTheSignedInStaffMember;
     use InteractsWithTable;
+    use ListsRecordsThroughAUseCase;
 
     protected const int PAGE_SIZE = 15;
 

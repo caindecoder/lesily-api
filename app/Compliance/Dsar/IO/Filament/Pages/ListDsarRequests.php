@@ -17,6 +17,7 @@ use App\Compliance\Dsar\Enums\DsarRequestStatus;
 use Filament\Tables\Concerns\InteractsWithTable;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestQueueCommand;
+use App\Foundation\Auth\IO\Filament\Concerns\ListsRecordsThroughAUseCase;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Compliance\Dsar\UseCases\Interactors\ReviewDsarRequestQueueInteractor;
 
@@ -24,6 +25,7 @@ class ListDsarRequests extends Page implements HasTable
 {
     use ActsAsTheSignedInStaffMember;
     use InteractsWithTable;
+    use ListsRecordsThroughAUseCase;
 
     protected const int PAGE_SIZE = 15;
 
