@@ -5,7 +5,6 @@ namespace Tests\Feature\PlatformAdmin;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
-use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
@@ -15,12 +14,11 @@ use Livewire\Features\SupportTesting\Testable;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
+use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 {
-    use FreeTierCompany;
-
     protected const string TRIAL_ENDS_ON = '2026-12-30';
 
     protected const string OWNER_NAME = 'Zara Perera';
@@ -200,6 +198,18 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then its DSAR requests button opens the DSAR queue for Contoso alone
         $testable->assertActionHasUrl('dsarRequests', ListDsarRequests::getUrl(['company' => $this->company->getKey()]));
+    }
+
+    #[Test]
+    public function when_staff_click_breach_incidents_then_the_queue_opens_for_that_company(): void
+    {
+        // Given Contoso
+
+        // When staff open its page in the console
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its Breach incidents button opens the breach queue for Contoso alone
+        $testable->assertActionHasUrl('breachIncidents', ListBreachIncidents::getUrl(['company' => $this->company->getKey()]));
     }
 
     #[Test]

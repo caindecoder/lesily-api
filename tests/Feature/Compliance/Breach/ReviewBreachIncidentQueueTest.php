@@ -4,6 +4,7 @@ namespace Tests\Feature\Compliance\Breach;
 
 use App\Models\User;
 use RuntimeException;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
@@ -103,7 +104,22 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the page is empty, and the read still left its evidence
         $this->assertListed($response, []);
         $response->assertJsonPath('meta.pagination', ['page' => 1, 'per_page' => 15, 'total' => 0, 'last_page' => 1]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+    }
+
+    #[Test]
+    public function when_the_company_filter_names_no_incident_then_an_empty_page_is_shown_and_the_read_is_audited(): void
+    {
+        // Given an incident on Contoso, and a company id no incident names
+        $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+        $unnamedCompanyId = (string) Str::uuid7();
+
+        // When the platform admin opens the queue filtered to that company
+        $response = $this->listQueue($this->platformAdmin, ['company_id' => $unnamedCompanyId]);
+
+        // Then the page is empty, and the read records the company filter
+        $this->assertListed($response, []);
+        $this->assertBreachQueueReadAudited($response, ['filters' => ['company_id' => $unnamedCompanyId], 'result_count' => 0, 'page' => 1]);
     }
 
     #[Test]
@@ -134,7 +150,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the last six are listed, and this page's read is recorded on its own
         $this->assertListed($response, array_slice($incidents, 10));
         $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 10, 'total' => 16, 'last_page' => 2]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
     #[Test]
@@ -211,7 +227,38 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 
         // Then only that stage's incident is listed, and the filter is recorded with the read
         $this->assertListed($response, [$atStage[$stage]]);
-        $this->assertQueueReadAudited($response, ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
+    }
+
+    #[Test]
+    public function when_the_queue_is_filtered_by_company_then_only_incidents_naming_it_are_listed_whole(): void
+    {
+        // Given an incident naming Contoso (40 people) and another company (7), and an earlier-due one
+        // naming only the other company
+        $contososBreachIncident = $this->anIncident()->dueAt('2026-05-10 09:00:00')->withCompany($this->contosoCompany, ['pii'], 40)->withCompany($this->otherCompany, ['payroll'], 7)->createOne();
+        $this->anIncident()->dueAt('2026-05-08 09:00:00')->withCompany($this->otherCompany, ['pii'], 3)->createOne();
+
+        // When the platform admin filters the queue to Contoso
+        $response = $this->listQueue($this->platformAdmin, ['company_id' => $this->contosoCompany->getKey()]);
+
+        // Then only Contoso's incident is listed, still counting both companies, and the filter is recorded
+        $this->assertListedWhole($response, $contososBreachIncident);
+        $this->assertBreachQueueReadAudited($response, ['filters' => ['company_id' => $this->contosoCompany->getKey()], 'result_count' => 1, 'page' => 1]);
+    }
+
+    #[Test]
+    public function when_stage_and_company_filters_combine_then_only_the_intersection_is_listed(): void
+    {
+        // Given Contoso's recorded incident, Contoso's notified one, and the other company's notified one
+        $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+        $notifiedBreachIncident = $this->anIncident()->companiesNotified()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+        $this->anIncident()->companiesNotified()->withCompany($this->otherCompany, ['pii'], 7)->createOne();
+
+        // When the platform admin filters the queue to Contoso's notified incidents
+        $response = $this->listQueue($this->platformAdmin, ['stage' => 'companies_notified', 'company_id' => $this->contosoCompany->getKey()]);
+
+        // Then only Contoso's notified incident is listed
+        $this->assertListed($response, [$notifiedBreachIncident]);
     }
 
     #[Test]
@@ -260,7 +307,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             ]],
             'meta' => ['pagination' => ['page' => 1, 'per_page' => 15, 'total' => 1, 'last_page' => 1]],
         ]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 1, 'page' => 1]);
     }
 
     /**
@@ -289,6 +336,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             'unknown key' => [['sort' => 'deadline'], 'sort', 'This filter is not supported.'],
             'unknown stage' => [['stage' => 'pending'], 'stage', 'The selected stage is invalid.'],
             'array-valued stage' => [['stage' => ['recorded']], 'stage', 'The stage field must be a string.'],
+            'malformed company id' => [['company_id' => 'not-a-company-id'], 'company_id', 'The company id field must be a valid UUID.'],
             'per_page below floor' => [['per_page' => 0], 'per_page', 'The per page field must be at least 1.'],
             'per_page above cap' => [['per_page' => 101], 'per_page', 'The per page field must not be greater than 100.'],
             'per_page not a number' => [['per_page' => 'abc'], 'per_page', 'The per page field must be an integer.'],
@@ -304,9 +352,11 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
     {
         return [
             'empty stage' => ['stage', ''],
+            'empty company_id' => ['company_id', ''],
             'empty page' => ['page', ''],
             'empty per_page' => ['per_page', ''],
             'whitespace stage' => ['stage', ' '],
+            'whitespace company_id' => ['company_id', ' '],
             'whitespace page' => ['page', ' '],
             'whitespace per_page' => ['per_page', ' '],
         ];
@@ -321,51 +371,6 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         $this->assertSame(
             array_map(fn (BreachIncidentRecord $breachIncident): string => $breachIncident->getKey(), $incidents),
             array_column($response->json('data'), 'id'),
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $metadata
-     */
-    protected function assertQueueReadAudited(TestResponse $response, array $metadata): void
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'breach_queue_viewed')->sole();
-
-        $this->assertDatabaseHas('audit_trail', [
-            'id' => $auditEntry->getKey(),
-            'company_id' => null,
-            'stored_event_id' => null,
-            'event_class' => 'BreachIncidentQueueViewed',
-            'subject_type' => 'breach_incident_queue',
-            'subject_id' => null,
-            'subject_label' => null,
-            'description' => 'Platform admin viewed a page of the breach queue.',
-            'actor_user_id' => $this->platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
-            'severity' => 'info',
-        ]);
-        /** @var array{filters: array<string, mixed>} $stored */
-        $stored = $auditEntry->metadata;
-        $this->assertEquals($metadata, $stored);
-        $this->assertContainsOnlyString($stored['filters']);
-    }
-
-    /**
-     * Sixteen incidents due on consecutive days from 2 May, created in that order — one more than a default page.
-     *
-     * @return list<BreachIncidentRecord>
-     */
-    protected function sixteenIncidents(): array
-    {
-        return array_map(
-            fn (int $day): BreachIncidentRecord => $this->anIncident()->dueAt(sprintf('2026-05-%02d 09:00:00', $day + 1))->createOne(),
-            range(1, 16),
         );
     }
 
@@ -390,5 +395,12 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             'resolved' => ['resolved'],
             'false alarm' => ['false_alarm'],
         ];
+    }
+
+    protected function assertListedWhole(TestResponse $response, BreachIncidentRecord $breachIncident): void
+    {
+        $this->assertListed($response, [$breachIncident]);
+        $response->assertJsonPath('data.0.companies_count', 2);
+        $response->assertJsonPath('data.0.total_estimated_count', 47);
     }
 }

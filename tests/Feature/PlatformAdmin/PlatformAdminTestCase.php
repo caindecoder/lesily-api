@@ -200,6 +200,19 @@ abstract class PlatformAdminTestCase extends TestCase
         return html_entity_decode($snapshot);
     }
 
+    protected function pageSnapshotFrom(TestResponse $pageResponse, string $pageClass): string
+    {
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
+        $pageName = app('livewire')->new($pageClass)->getName();
+        $snapshots = array_values(array_filter(
+            array_map(fn (string $encodedSnapshot): string => html_entity_decode($encodedSnapshot), $matches[1]),
+            fn (string $snapshot): bool => json_decode($snapshot, true)['memo']['name'] === $pageName,
+        ));
+        $this->assertCount(1, $snapshots);
+
+        return $snapshots[0];
+    }
+
     /**
      * @param  array<string, mixed>  $updates
      */

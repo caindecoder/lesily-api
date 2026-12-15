@@ -15,6 +15,7 @@ use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
 use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
 use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
+use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
 use App\Compliance\Breach\UseCases\Interactors\ResolveBreachInteractor;
 use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
@@ -63,7 +64,9 @@ class PlatformAdminBreachIncidentsController extends Controller
         /** @var User $platformAdmin */
         $platformAdmin = $request->user();
 
-        return new BreachIncidentAdminDetailResource($reviewBreachAsAdminInteractor->execute($breachId, $platformAdmin, RequestOrigin::fromRequest($request)));
+        $reviewBreachAsAdminCommand = ReviewBreachAsAdminCommand::validateAndCreate(['breachIncident' => $breachId]);
+
+        return new BreachIncidentAdminDetailResource($reviewBreachAsAdminInteractor->execute($reviewBreachAsAdminCommand, $platformAdmin, RequestOrigin::fromRequest($request)));
     }
 
     public function notifyCompanies(Request $request, string $breachId, NotifyBreachCompaniesInteractor $notifyBreachCompaniesInteractor): BreachIncidentAdminDetailResource

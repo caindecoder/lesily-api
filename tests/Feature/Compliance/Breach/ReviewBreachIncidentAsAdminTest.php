@@ -197,7 +197,7 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
 
         // Then every fact of the incident and of each company is shown with the sum, and the read left its evidence
         $this->assertIncidentShown($response, $breachIncident);
-        $this->assertDetailReadAudited($response, $breachIncident);
+        $this->assertBreachReadAudited($response, $breachIncident);
     }
 
     protected function showIncident(?User $actor, string $breachId): TestResponse
@@ -212,17 +212,6 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
     protected function assertNoDetailReadRecorded(): void
     {
         $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownBreachIds(): array
-    {
-        return [
-            'a random uuid' => ['0199a3f0-0000-7000-8000-00000000dead'],
-            'not a uuid' => ['not-a-uuid'],
-        ];
     }
 
     /**
@@ -278,31 +267,5 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
             'total_estimated_count' => 47,
             'amendments' => [],
         ]]);
-    }
-
-    protected function assertDetailReadAudited(TestResponse $response, BreachIncidentRecord $breachIncident): void
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'breach_admin_viewed')->sole();
-
-        $this->assertDatabaseHas('audit_trail', [
-            'id' => $auditEntry->getKey(),
-            'company_id' => null,
-            'stored_event_id' => null,
-            'event_class' => 'BreachIncidentViewedByAdmin',
-            'subject_type' => 'breach_incident',
-            'subject_id' => $breachIncident->getKey(),
-            'subject_label' => null,
-            'description' => 'Platform admin viewed a data breach.',
-            'actor_user_id' => $this->platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
-            'metadata' => null,
-            'severity' => 'info',
-        ]);
     }
 }

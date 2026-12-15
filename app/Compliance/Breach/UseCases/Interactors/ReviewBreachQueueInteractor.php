@@ -24,6 +24,7 @@ class ReviewBreachQueueInteractor
         return DB::transaction(function () use ($reviewBreachQueueCommand, $platformAdmin, $requestOrigin): LengthAwarePaginator {
             $breachIncidents = BreachIncidentRecord::query()
                 ->whereStage($reviewBreachQueueCommand->stage)
+                ->namingCompany($reviewBreachQueueCommand->companyId)
                 ->withCount('companies')
                 ->withSum('companies', 'estimated_count')
                 ->orderByDeadline()
@@ -45,7 +46,7 @@ class ReviewBreachQueueInteractor
     {
         return [
             'filters' => array_filter(
-                ['stage' => $reviewBreachQueueCommand->stage?->value],
+                ['stage' => $reviewBreachQueueCommand->stage?->value, 'company_id' => $reviewBreachQueueCommand->companyId],
                 fn (?string $value): bool => $value !== null,
             ),
             'result_count' => count($breachIncidents->items()),

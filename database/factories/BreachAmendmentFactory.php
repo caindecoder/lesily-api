@@ -38,6 +38,11 @@ class BreachAmendmentFactory extends Factory
         return $this->state(['breach_incident_id' => $breachIncident->getKey(), 'amended_by' => $breachIncident->recorded_by]);
     }
 
+    public function amendedBy(User $platformAdmin): static
+    {
+        return $this->state(['amended_by' => $platformAdmin->getKey()]);
+    }
+
     public function amendedAt(string $at): static
     {
         return $this->state(['amended_at' => $at]);

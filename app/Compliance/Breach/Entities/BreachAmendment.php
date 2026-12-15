@@ -2,11 +2,14 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use App\Companies\Entities\Company;
 use Illuminate\Database\Eloquent\Model;
 use Database\Factories\BreachAmendmentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use App\Compliance\Breach\Enums\BreachAmendmentField;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 /**
@@ -20,6 +23,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property CarbonImmutable $amended_at
  * @property string $amended_by
  * @property ?CarbonImmutable $created_at
+ * @property-read User $amendedBy amended_by is NOT NULL
+ * @property-read ?Company $company company_id is nullable — set only on a company field's correction
  */
 class BreachAmendment extends Model
 {
@@ -46,6 +51,22 @@ class BreachAmendment extends Model
         'amended_at' => 'immutable_datetime',
         'created_at' => 'immutable_datetime',
     ];
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function amendedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'amended_by');
+    }
+
+    /**
+     * @return BelongsTo<Company, $this>
+     */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     protected static function newFactory(): BreachAmendmentFactory
     {

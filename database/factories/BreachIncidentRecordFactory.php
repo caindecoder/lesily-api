@@ -65,6 +65,16 @@ class BreachIncidentRecordFactory extends Factory
         ]);
     }
 
+    public function ofSeverity(BreachSeverity $breachSeverity): static
+    {
+        return $this->state(['severity' => $breachSeverity]);
+    }
+
+    public function describedAs(string $description): static
+    {
+        return $this->state(['description' => $description]);
+    }
+
     public function recordedBy(User $platformAdmin): static
     {
         return $this->state(['recorded_by' => $platformAdmin->getKey()]);
@@ -105,6 +115,14 @@ class BreachIncidentRecordFactory extends Factory
             'false_alarm_by' => $attributes['recorded_by'],
             'false_alarm_reason' => 'The recipient was the company\'s own payroll address.',
             'false_alarm_findings' => 'No data left the company.',
+        ]);
+    }
+
+    public function closedBy(User $platformAdmin): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'resolved_by' => $attributes['resolved_at'] === null ? null : $platformAdmin->getKey(),
+            'false_alarm_by' => $attributes['false_alarm_at'] === null ? null : $platformAdmin->getKey(),
         ]);
     }
 
