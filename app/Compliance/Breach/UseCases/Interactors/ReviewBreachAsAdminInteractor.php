@@ -9,18 +9,17 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
 
 class ReviewBreachAsAdminInteractor
 {
     /**
      * The read and its audit row share one transaction — no read without its evidence.
      */
-    public function execute(string $breachId, User $platformAdmin, RequestOrigin $requestOrigin): BreachIncidentRecord
+    public function execute(ReviewBreachAsAdminCommand $reviewBreachAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): BreachIncidentRecord
     {
-        return DB::transaction(function () use ($breachId, $platformAdmin, $requestOrigin): BreachIncidentRecord {
-            $breachIncident = BreachIncidentRecord::query()->with(['companies.company', 'amendments'])->whereKey($breachId)->first()
-                ?? throw new ModelNotFoundException;
+        return DB::transaction(function () use ($reviewBreachAsAdminCommand, $platformAdmin, $requestOrigin): BreachIncidentRecord {
+            $breachIncident = $reviewBreachAsAdminCommand->breachIncident->load(['companies.company', 'amendments']);
 
             $this->recordAdminRead($breachIncident, $platformAdmin, $requestOrigin);
 
