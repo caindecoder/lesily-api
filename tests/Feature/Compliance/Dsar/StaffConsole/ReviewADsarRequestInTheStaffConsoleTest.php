@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 {
@@ -42,6 +43,24 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 
         // Then nothing is found, and no view is recorded
         $this->assertDsarRequestRefused($response);
+    }
+
+    #[Test]
+    #[DataProvider('provideDsarRequestFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    {
+        // Given a request on Contoso open on its page, and what the page shows in the field
+        $testable = $this->reviewTheDsarRequest($this->aRequestOnContoso()->createOne());
+        $shownValue = $testable->get($field);
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
+        }
     }
 
     // Edge
@@ -104,6 +123,26 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function provideDsarRequestFields(): array
+    {
+        return [
+            'the details' => ['details'],
+            'the company' => ['company'],
+            'the people' => ['people'],
+            'the moments' => ['moments'],
+        ];
+    }
+
+    protected function reviewTheDsarRequest(DsarRequestRecord $dsarRequest): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewDsarRequest::class, ['dsarRequest' => $dsarRequest->getKey()]);
+    }
+
+    /**
      * @return array<string, array{'breached'|'fulfilled'|'rejected'|'withdrawn'}>
      */
     public static function provideRequestStates(): array
@@ -143,13 +182,6 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
             'rejected' => $dsarRequestRecordFactory->rejected(),
             'withdrawn' => $dsarRequestRecordFactory->cancelled(),
         })->createOne();
-    }
-
-    protected function reviewTheDsarRequest(DsarRequestRecord $dsarRequest): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ReviewDsarRequest::class, ['dsarRequest' => $dsarRequest->getKey()]);
     }
 
     /**

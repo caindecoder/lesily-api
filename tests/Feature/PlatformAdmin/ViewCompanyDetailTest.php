@@ -27,6 +27,12 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
 
     protected const string MEMBER_NAME = 'Amal Fernando';
 
+    protected const string SHARED_NAME = 'Nimal Perera';
+
+    protected const string EARLIER_EMAIL = 'nimal.a@contoso.lk';
+
+    protected const string LATER_EMAIL = 'nimal.b@contoso.lk';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -97,6 +103,19 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
         $this->assertMembersShown($company, [[$this->member, 'employee'], [$this->admin, 'admin'], [$this->owner, 'owner']]);
     }
 
+    #[Test]
+    public function when_two_members_share_a_name_then_they_are_listed_by_email(): void
+    {
+        // Given Contoso's admin and employee share one name, and the employee, who joined after the admin, has the email that sorts first
+        $this->shareOneNameAgainstJoinOrder();
+
+        // When staff open Contoso
+        $company = $this->viewCompanyDetail($this->company->getKey());
+
+        // Then the two who share a name are listed by email, the employee first
+        $this->assertMembersShown($company, [[$this->member, 'employee'], [$this->admin, 'admin'], [$this->owner, 'owner']]);
+    }
+
     // Happy
     #[Test]
     public function when_staff_open_a_company_then_they_see_its_members_and_the_view_is_recorded(): void
@@ -142,5 +161,12 @@ class ViewCompanyDetailTest extends PlatformAdminTestCase
             array_column($expected, 1),
             $company->memberships->map(fn (CompanyUser $companyUser): string => $companyUser->role->code)->all(),
         );
+    }
+
+    protected function shareOneNameAgainstJoinOrder(): void
+    {
+        $this->owner->update(['name' => self::OWNER_NAME]);
+        $this->admin->update(['name' => self::SHARED_NAME, 'email' => self::LATER_EMAIL]);
+        $this->member->update(['name' => self::SHARED_NAME, 'email' => self::EARLIER_EMAIL]);
     }
 }

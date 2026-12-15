@@ -72,6 +72,10 @@
                 // A person's email switches (UC-1-086): the same Model::__callStatic
                 // equivalent class as Role::findByCode — protected is still reached.
                 "App\\Foundation\\Notifications\\Entities\\NotificationPreference::emailPreferencesOf",
+                // The staff company list's country filter (UC-1-091): the same Model::__callStatic
+                // equivalent class as Role::findByCode — protected is still reached. REMOVE WHEN
+                // namesByCode stops being called statically on the model.
+                "App\\Foundation\\CountryConfig\\Entities\\Country::namesByCode",
                 // An abstract parent command whose every child overrides rules() publicly
                 // and spreads parent::rules(): spatie calls rules() on the concrete class
                 // (DataValidationRulesResolver), and a protected parent method is still

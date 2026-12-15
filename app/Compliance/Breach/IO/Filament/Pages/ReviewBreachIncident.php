@@ -30,17 +30,22 @@ class ReviewBreachIncident extends Page
     public string $breachIncidentId;
 
     /** @var array<string, int|string|null> */
+    #[Locked]
     public array $incident;
 
     /** @var array<string, int|string|null> */
+    #[Locked]
     public array $outcome;
 
     /** @var array<int, array{id: string, name: string, facts: array<string, int|string|null>}> */
+    #[Locked]
     public array $companies;
 
+    #[Locked]
     public ?int $totalPeople;
 
     /** @var array<int, array<string, mixed>> */
+    #[Locked]
     public array $corrections;
 
     public function mount(string $breachIncident): void

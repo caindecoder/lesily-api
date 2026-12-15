@@ -37,27 +37,35 @@ class ReviewInvoice extends Page
     public string $invoiceId;
 
     /** @var array<string, int|string|null> */
+    #[Locked]
     public array $header;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $payment;
 
     /** @var array<string, int|string|null> */
+    #[Locked]
     public array $failure;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $void;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $refund;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $billedTo;
 
     /** @var array<int, array<string, int|string|null>> */
+    #[Locked]
     public array $lines;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $company;
 
     public function mount(string $invoice): void

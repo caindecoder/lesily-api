@@ -91,6 +91,24 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         }
     }
 
+    #[Test]
+    #[DataProvider('provideCaseFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    {
+        // Given Contoso's open case on its page, and what the page shows in the field
+        $testable = $this->reviewTheCase($this->anOpenCaseFor($this->company));
+        $shownValue = $testable->get($field);
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
+        }
+    }
+
     // Edge
     #[Test]
     #[DataProvider('provideCaseStates')]
@@ -162,6 +180,18 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     {
         $response->assertNotFound();
         $this->assertDatabaseMissing('audit_trail', ['action' => 'case_viewed']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideCaseFields(): array
+    {
+        return [
+            'the details' => ['details'],
+            'the company' => ['company'],
+            'the people' => ['people'],
+        ];
     }
 
     /**

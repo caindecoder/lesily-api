@@ -29,15 +29,19 @@ class ReviewDsarRequest extends Page
     public string $dsarRequestId;
 
     /** @var array<string, int|string|null> */
+    #[Locked]
     public array $details;
 
     /** @var array{id: string, name: string} */
+    #[Locked]
     public array $company;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $people;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $moments;
 
     public function mount(string $dsarRequest): void

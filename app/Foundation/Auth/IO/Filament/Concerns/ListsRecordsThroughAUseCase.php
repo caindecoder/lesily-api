@@ -67,6 +67,10 @@ trait ListsRecordsThroughAUseCase
 
     protected function filtersAreReadable(): bool
     {
+        if ($this->tableFilters === null && ! $this->getTable()->isFilterable()) {
+            return true;
+        }
+
         return is_array($this->tableFilters)
             && collect($this->tableFilters)->every(fn (mixed $filterState): bool => $filterState === null || $this->isAGroupOfValues($filterState));
     }

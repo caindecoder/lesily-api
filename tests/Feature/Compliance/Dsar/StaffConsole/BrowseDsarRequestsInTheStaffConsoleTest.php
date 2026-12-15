@@ -95,6 +95,25 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         $this->assertCountsShown($testable, 'Open: 0 · Overdue: 0 · Due within 7 days: 0');
     }
 
+    #[Test]
+    #[DataProvider('provideDsarCountFields')]
+    public function when_the_queue_is_sent_back_its_counts_then_the_change_is_refused(string $field): void
+    {
+        // Given Contoso's queue is open, showing an open request, and the count the queue shows
+        $this->aRequestOnContoso()->create();
+        $testable = $this->browseTheDsarQueue();
+        $shownCount = $testable->get($field);
+
+        // When a request sends that count back to the page
+        try {
+            $testable->set($field, $shownCount);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the count
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
+        }
+    }
+
     // Edge
     #[Test]
     public function when_there_are_no_requests_then_the_page_says_so_and_every_count_is_zero(): void
@@ -254,6 +273,18 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
             'status value as a list' => ['tableFilters.status.value', ['open']],
             'overdue as a word' => ['tableFilters.overdue', 'true'],
             'breached as a word' => ['tableFilters.slaBreached', 'true'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideDsarCountFields(): array
+    {
+        return [
+            'the open count' => ['open'],
+            'the overdue count' => ['overdue'],
+            'the count due within seven days' => ['dueInSevenDays'],
         ];
     }
 

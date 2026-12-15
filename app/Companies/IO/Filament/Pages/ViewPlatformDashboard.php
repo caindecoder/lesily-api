@@ -5,6 +5,7 @@ namespace App\Companies\IO\Filament\Pages;
 use Illuminate\Support\Str;
 use Filament\Schemas\Schema;
 use Filament\Pages\Dashboard;
+use Livewire\Attributes\Locked;
 use App\Companies\Enums\CompanyStatus;
 use Filament\Schemas\Components\Section;
 use Filament\Infolists\Components\TextEntry;
@@ -14,6 +15,7 @@ use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 class ViewPlatformDashboard extends Dashboard
 {
     /** @var array{signups: ?int, recentSignups: ?int, companiesByStatus: array<string, int>|null, companiesByPlan: array<string, int>|null, peopleInACompany: ?int, accounts: ?int, trialsEndingSoon: ?int} */
+    #[Locked]
     public array $figures;
 
     public function mount(): void

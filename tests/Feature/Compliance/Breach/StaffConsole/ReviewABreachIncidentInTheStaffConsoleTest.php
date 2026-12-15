@@ -15,6 +15,7 @@ use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
 {
@@ -42,6 +43,25 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
 
         // Then nothing is found, and no view is recorded
         $this->assertBreachIncidentRefused($response);
+    }
+
+    #[Test]
+    #[DataProvider('provideBreachIncidentFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field, string $lockedProperty): void
+    {
+        // Given an incident on Contoso open on its page, and what the page shows in the field
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $shownValue = $testable->get($field);
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($lockedProperty, $cannotUpdateLockedPropertyException->property);
+        }
     }
 
     // Edge
@@ -134,6 +154,21 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         $response->assertNotFound();
         $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideBreachIncidentFields(): array
+    {
+        return [
+            'the incident' => ['incident', 'incident'],
+            'a key inside the incident, refused as the incident' => ['incident.Stage', 'incident'],
+            'the outcome' => ['outcome', 'outcome'],
+            'the companies' => ['companies', 'companies'],
+            'the total people' => ['totalPeople', 'totalPeople'],
+            'the corrections' => ['corrections', 'corrections'],
+        ];
     }
 
     protected function reviewTheBreachIncident(BreachIncidentRecord $breachIncident): Testable

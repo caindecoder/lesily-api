@@ -37,10 +37,13 @@ class ListDsarRequests extends Page implements HasTable
     #[Locked]
     public ?string $companyId = null;
 
+    #[Locked]
     public int $open = 0;
 
+    #[Locked]
     public int $overdue = 0;
 
+    #[Locked]
     public int $dueInSevenDays = 0;
 
     public function content(Schema $schema): Schema
