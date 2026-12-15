@@ -19,7 +19,7 @@ class ReviewBreachAsAdminInteractor
     public function execute(ReviewBreachAsAdminCommand $reviewBreachAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): BreachIncidentRecord
     {
         return DB::transaction(function () use ($reviewBreachAsAdminCommand, $platformAdmin, $requestOrigin): BreachIncidentRecord {
-            $breachIncident = $reviewBreachAsAdminCommand->breachIncident->load(['companies.company', 'amendments']);
+            $breachIncident = $reviewBreachAsAdminCommand->breachIncident->load(['companies.company', 'companies.filingRequestedBy:id,name', 'amendments.amendedBy:id,name', 'amendments.company:id,name']);
 
             $this->recordAdminRead($breachIncident, $platformAdmin, $requestOrigin);
 

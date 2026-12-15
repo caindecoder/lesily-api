@@ -15,6 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -177,6 +178,19 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
     }
 
     #[Test]
+    public function when_staff_click_an_incident_then_its_page_opens(): void
+    {
+        // Given an incident on Contoso
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+
+        // When staff click the incident's row
+        $recordUrl = $this->breachIncidentRowLinkOf($breachIncident);
+
+        // Then it leads to the incident's page
+        $this->assertSame(ReviewBreachIncident::getUrl(['breachIncident' => $breachIncident->getKey()]), $recordUrl);
+    }
+
+    #[Test]
     public function when_staff_open_the_breach_queue_then_each_incident_shows_its_details_soonest_first_and_the_view_is_recorded(): void
     {
         // Given four incidents created latest deadline first — a false alarm, a resolved one, a notified one
@@ -264,6 +278,16 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         $testable->assertCanSeeTableRecords([$breachIncident]);
         $testable->assertCountTableRecords(1);
+    }
+
+    protected function breachIncidentRowLinkOf(BreachIncidentRecord $breachIncident): ?string
+    {
+        $component = $this->browseTheBreachQueue()->instance();
+        if (! $component instanceof ListBreachIncidents) {
+            $this->fail('The breach queue page is not the breach list.');
+        }
+
+        return $component->getTable()->getRecordUrl($breachIncident);
     }
 
     /**

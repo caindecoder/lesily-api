@@ -1,0 +1,241 @@
+<?php
+
+namespace Tests\Feature\Compliance\Breach\StaffConsole;
+
+use App\Models\User;
+use Livewire\Livewire;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\Test;
+use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use App\Compliance\Breach\Entities\BreachAmendment;
+use App\Compliance\Breach\Enums\BreachAmendmentField;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use App\Compliance\Breach\Entities\BreachIncidentRecord;
+use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
+
+class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
+{
+    // Sad
+    #[Test]
+    public function when_a_signed_in_person_who_is_not_staff_opens_a_breach_incident_then_nothing_is_found(): void
+    {
+        // Given an incident on Contoso, and Contoso's owner, who is not on the staff list
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+
+        // When they open the incident's page
+        $response = $this->openTheBreachIncidentAs($this->owner, $breachIncident->getKey());
+
+        // Then nothing is found, and no view is recorded
+        $this->assertBreachIncidentRefused($response);
+    }
+
+    #[Test]
+    public function when_staff_open_an_unknown_breach_incident_then_nothing_is_found_and_no_view_is_recorded(): void
+    {
+        // Given no incident with this id
+        // When staff open its page
+        $response = $this->openTheBreachIncidentAs($this->platformAdmin, (string) Str::uuid7());
+
+        // Then nothing is found, and no view is recorded
+        $this->assertBreachIncidentRefused($response);
+    }
+
+    // Edge
+    /**
+     * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
+     */
+    #[Test]
+    #[DataProvider('provideIncidentStages')]
+    public function when_the_incident_is_in_a_given_stage_then_the_page_shows_that_stages_outcome(string $stage): void
+    {
+        // Given an incident on Contoso at that stage
+        $breachIncident = $this->anIncidentAt($stage);
+
+        // When staff open the incident's page
+        $testable = $this->reviewTheBreachIncident($breachIncident);
+
+        // Then the page shows the stage by its word, and the outcome only once the incident is closed
+        $this->assertBreachIncidentStageShown($testable, $stage);
+    }
+
+    #[Test]
+    public function when_the_incident_was_corrected_then_its_corrections_show_newest_first_with_company_and_who(): void
+    {
+        // Given an incident on Contoso corrected twice — its description on 5 May by the staff member who
+        // recorded it, then Contoso's data types on 6 May by another staff member — stored out of that order
+        [$breachIncident, $otherUser] = $this->anIncidentCorrectedTwice();
+
+        // When staff open the incident's page
+        $testable = $this->reviewTheBreachIncident($breachIncident);
+
+        // Then the 6 May correction comes first, each with its company and who made it
+        $this->assertCorrectionsShownNewestFirst($testable, $otherUser);
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_click_a_company_then_its_page_opens(): void
+    {
+        // Given an incident naming Contoso
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+
+        // When staff open the incident's page
+        $testable = $this->reviewTheBreachIncident($breachIncident);
+
+        // Then Contoso's name leads to its company page
+        $testable->assertSeeHtml('href="'.ViewCompanyDetail::getUrl(['company' => $this->contosoCompany->getKey()]).'"');
+    }
+
+    #[Test]
+    public function when_staff_open_a_breach_incident_then_every_fact_and_company_is_shown_and_the_view_is_recorded(): void
+    {
+        // Given an incident whose two companies were notified — Contoso (40 people), whose owner has asked
+        // Lesily to file, and another company (7 people)
+        $breachIncident = $this->anIncident()->companiesNotified()->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->withFigures(['pii'], 40)->filingRequested($this->owner->getKey())->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->otherCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
+
+        // When staff open the incident's page
+        $response = $this->openTheBreachIncidentAs($this->platformAdmin, $breachIncident->getKey());
+
+        // Then every fact of the incident and of each company is shown, people by name, with the sum,
+        // and the view is recorded
+        $this->assertBreachIncidentShown($response, $breachIncident);
+        $this->assertBreachReadAudited($response, $breachIncident);
+    }
+
+    protected function openTheBreachIncidentAs(User $user, string $breachIncidentId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/breach-incidents/'.$breachIncidentId));
+    }
+
+    protected function assertBreachIncidentRefused(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
+    }
+
+    /**
+     * @return array<string, array{'recorded'|'companies_notified'|'resolved'|'false_alarm'}>
+     */
+    public static function provideIncidentStages(): array
+    {
+        return [
+            'recorded' => ['recorded'],
+            'companies notified' => ['companies_notified'],
+            'resolved' => ['resolved'],
+            'false alarm' => ['false_alarm'],
+        ];
+    }
+
+    /**
+     * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
+     */
+    protected function anIncidentAt(string $stage): BreachIncidentRecord
+    {
+        $breachIncident = (match ($stage) {
+            'recorded' => $this->anIncident(),
+            'companies_notified' => $this->anIncident()->companiesNotified(),
+            'resolved' => $this->anIncident()->resolved(),
+            'false_alarm' => $this->anIncident()->falseAlarm(),
+        })->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->notified()->createOne();
+
+        return $breachIncident;
+    }
+
+    protected function reviewTheBreachIncident(BreachIncidentRecord $breachIncident): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewBreachIncident::class, ['breachIncident' => $breachIncident->getKey()]);
+    }
+
+    /**
+     * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
+     */
+    protected function assertBreachIncidentStageShown(Testable $testable, string $stage): void
+    {
+        $testable->assertSeeTextInOrder(match ($stage) {
+            'recorded' => ['Stage', 'Recorded', 'Companies notified on', '—'],
+            'companies_notified' => ['Stage', 'Companies notified', 'Companies notified on', '2026-05-05'],
+            'resolved' => ['Stage', 'Resolved', 'Outcome', 'Resolved on', '2026-05-09', 'Resolved by', $this->platformAdmin->name,
+                'Root cause', 'An export had no recipient check.', 'Remediation steps', 'Exports now need a second person to confirm the recipient.',
+                'Summary', 'The file was deleted; no further reading was found.'],
+            'false_alarm' => ['Stage', 'False alarm', 'Outcome', 'Closed as a false alarm on', '2026-05-05', 'Closed by', $this->platformAdmin->name,
+                'Reason', 'The recipient was the company\'s own payroll address.', 'Findings', 'No data left the company.'],
+        });
+        if (in_array($stage, ['recorded', 'companies_notified'], true)) {
+            $testable->assertDontSeeText('Outcome');
+        }
+    }
+
+    /**
+     * @return array{0: BreachIncidentRecord, 1: User}
+     */
+    protected function anIncidentCorrectedTwice(): array
+    {
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
+        $otherUser = $this->aPlatformAdmin();
+        $breachAmendmentFactory = BreachAmendment::factory()->forIncident($breachIncident);
+        $breachAmendmentFactory->amendedAt('2026-05-06 10:00:00')->amendedBy($otherUser)->forCompany($this->contosoCompany)
+            ->changing(BreachAmendmentField::DataTypes, ['pii'], ['pii', 'banking'])->withReason('The export held bank details.')->createOne();
+        $breachAmendmentFactory->amendedAt('2026-05-05 09:00:00')->createOne();
+
+        return [$breachIncident, $otherUser];
+    }
+
+    protected function assertCorrectionsShownNewestFirst(Testable $testable, User $otherUser): void
+    {
+        $testable->assertSeeTextInOrder([
+            'Corrections',
+            'Data types', $this->contosoCompany->name, 'pii', 'pii, banking', 'The export held bank details.', $otherUser->name, '2026-05-06',
+            'Description', '—', 'A payroll export was emailed to the wrong recipient.', 'Payroll and bank export left on a shared drive',
+            'An earlier log entry showed the export reached a second shared folder.', $this->platformAdmin->name, '2026-05-05',
+        ]);
+    }
+
+    protected function assertBreachIncidentShown(TestResponse $response, BreachIncidentRecord $breachIncident): void
+    {
+        $response->assertOk();
+        $response->assertSeeTextInOrder([
+            'Stage', 'Companies notified', 'Severity', 'High', 'Description', $breachIncident->description,
+            'Likely consequences', $breachIncident->likely_consequences, 'Measures', $breachIncident->measures,
+            'Discovered', '2026-05-04', 'Deadline', '2026-05-07', 'Deadline missed', '—',
+            'Recorded on', '2026-05-04', 'Recorded by', $this->platformAdmin->name, 'Companies notified on', '2026-05-05',
+            ...array_merge(...array_map($this->companyTextOf(...), $this->companiesByName($breachIncident))),
+            'Total people', '47',
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function companyTextOf(BreachIncidentCompany $breachIncidentCompany): array
+    {
+        $isContoso = $breachIncidentCompany->company_id === $this->contosoCompany->getKey();
+
+        return [
+            'Company', $breachIncidentCompany->company->name,
+            'Data types', $isContoso ? 'pii' : 'payroll, banking', 'Estimated count', $isContoso ? '40' : '7',
+            'Notified on', '2026-05-05', 'Filing requested on', $isContoso ? '2026-05-06' : '—',
+            'Filing requested by', $isContoso ? $this->owner->name : '—', 'Filed on', '—',
+        ];
+    }
+
+    /**
+     * @return array<int, BreachIncidentCompany>
+     */
+    protected function companiesByName(BreachIncidentRecord $breachIncident): array
+    {
+        return BreachIncidentCompany::query()->with('company')->where('breach_incident_id', $breachIncident->getKey())->get()
+            ->sortBy(fn (BreachIncidentCompany $breachIncidentCompany): string => $breachIncidentCompany->company->name)
+            ->values()
+            ->all();
+    }
+}

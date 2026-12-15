@@ -52,6 +52,7 @@ class ListBreachIncidents extends Page implements HasTable
             ]))
             ->paginated([self::PAGE_SIZE])
             ->emptyStateHeading('No breach incidents')
+            ->recordUrl(fn (BreachIncidentRecord $breachIncident): string => ReviewBreachIncident::getUrl(['breachIncident' => $breachIncident->getKey()]))
             ->columns([
                 TextColumn::make('stage')
                     ->formatStateUsing(fn (BreachIncidentRecord $breachIncident): string => $breachIncident->stage->label()),

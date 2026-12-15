@@ -29,6 +29,7 @@ use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\Auth\IO\Filament\Pages\SignInToTheStaffConsole;
 
 class AdminPanelProvider extends PanelProvider
@@ -72,6 +73,7 @@ class AdminPanelProvider extends PanelProvider
                 ListDsarRequests::class,
                 ReviewDsarRequest::class,
                 ListBreachIncidents::class,
+                ReviewBreachIncident::class,
             ])
             ->middleware([
                 EncryptCookies::class,

@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use App\Compliance\Breach\Enums\BreachSeverity;
 use Database\Factories\BreachIncidentRecordFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 /**
@@ -38,6 +40,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?string $false_alarm_findings
  * @property-read Collection<int, BreachIncidentCompany> $companies
  * @property-read Collection<int, BreachAmendment> $amendments
+ * @property-read User $recordedBy recorded_by is NOT NULL
+ * @property-read ?User $resolvedBy resolved_by is nullable — set once the incident is resolved
+ * @property-read ?User $falseAlarmBy false_alarm_by is nullable — set once the incident is closed as a false alarm
  * @property-read int $companies_count the queue's withCount
  * @property-read string|int|null $companies_sum_estimated_count the queue's withSum — the driver returns a decimal string; null when no count is known
  */
@@ -79,6 +84,30 @@ class BreachIncidentRecord extends Model
     public function companies(): HasMany
     {
         return $this->hasMany(BreachIncidentCompany::class, 'breach_incident_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function resolvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function falseAlarmBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'false_alarm_by');
     }
 
     /**

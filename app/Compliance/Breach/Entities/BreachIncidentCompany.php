@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?string $filed_by
  * @property ?string $filed_body_hash
  * @property-read Company $company company_id is NOT NULL + restrictOnDelete
+ * @property-read ?User $filingRequestedBy filing_requested_by is nullable — set once the company's owner asks Lesily to file
  * @property-read BreachIncidentRecord $breach breach_incident_id is NOT NULL
  */
 class BreachIncidentCompany extends Model
@@ -52,6 +54,14 @@ class BreachIncidentCompany extends Model
         'filing_requested_at' => 'immutable_datetime',
         'filed_at' => 'immutable_datetime',
     ];
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function filingRequestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'filing_requested_by');
+    }
 
     /**
      * @return BelongsTo<Company, $this>
