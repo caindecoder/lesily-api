@@ -215,17 +215,6 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function provideUnknownBreachIds(): array
-    {
-        return [
-            'a random uuid' => ['0199a3f0-0000-7000-8000-00000000dead'],
-            'not a uuid' => ['not-a-uuid'],
-        ];
-    }
-
-    /**
      * @return array<string, array{?int, ?int, ?int}>
      */
     public static function provideCompanyCounts(): array
