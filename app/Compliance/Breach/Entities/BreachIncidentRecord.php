@@ -103,6 +103,14 @@ class BreachIncidentRecord extends Model
     /**
      * @param  Builder<self>  $breachIncidents
      */
+    protected function scopeNamingCompany(Builder $breachIncidents, ?string $companyId): void
+    {
+        $breachIncidents->when($companyId !== null, fn (Builder $builder) => $builder->whereRelation('companies', 'company_id', $companyId));
+    }
+
+    /**
+     * @param  Builder<self>  $breachIncidents
+     */
     protected function scopeOrderByDeadline(Builder $breachIncidents): void
     {
         $breachIncidents->orderBy('deadline')->orderBy('id');
