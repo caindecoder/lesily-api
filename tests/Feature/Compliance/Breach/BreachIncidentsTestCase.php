@@ -9,12 +9,12 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
-use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Notification;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Compliance\Breach\Events\BreachRecorded;
 use App\Compliance\Breach\Values\RegulatorFiling;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use Database\Factories\BreachIncidentCompanyFactory;
@@ -28,10 +28,6 @@ use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
-    use FreeTierCompany;
-
-    protected User $platformAdmin;
-
     protected Company $contosoCompany;
 
     protected Company $otherCompany;
@@ -272,5 +268,76 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
     {
         $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
         $response->assertJsonPath('message', $message);
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    protected function assertBreachQueueReadAudited(TestResponse $response, array $metadata): void
+    {
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+        $auditEntry = AuditEntry::query()->where('action', 'breach_queue_viewed')->sole();
+
+        $this->assertDatabaseHas('audit_trail', [
+            'id' => $auditEntry->getKey(),
+            'company_id' => null,
+            'stored_event_id' => null,
+            'event_class' => 'BreachIncidentQueueViewed',
+            'subject_type' => 'breach_incident_queue',
+            'subject_id' => null,
+            'subject_label' => null,
+            'description' => 'Platform admin viewed a page of the breach queue.',
+            'actor_user_id' => $this->platformAdmin->getKey(),
+            'actor_role_code' => 'platform_super_admin',
+            'actor_label' => $this->platformAdmin->name,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'Symfony',
+            'request_id' => $correlationId,
+            'severity' => 'info',
+        ]);
+        /** @var array{filters: array<string, mixed>} $stored */
+        $stored = $auditEntry->metadata;
+        $this->assertEquals($metadata, $stored);
+        $this->assertContainsOnlyString($stored['filters']);
+    }
+
+    /**
+     * Sixteen incidents due on consecutive days from 2 May, created in that order — one more than a default page.
+     *
+     * @return list<BreachIncidentRecord>
+     */
+    protected function sixteenIncidents(): array
+    {
+        return array_map(
+            fn (int $day): BreachIncidentRecord => $this->anIncident()->dueAt(sprintf('2026-05-%02d 09:00:00', $day + 1))->createOne(),
+            range(1, 16),
+        );
+    }
+
+    protected function assertBreachReadAudited(TestResponse $response, BreachIncidentRecord $breachIncident): void
+    {
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+        $auditEntry = AuditEntry::query()->where('action', 'breach_admin_viewed')->sole();
+
+        $this->assertDatabaseHas('audit_trail', [
+            'id' => $auditEntry->getKey(),
+            'company_id' => null,
+            'stored_event_id' => null,
+            'event_class' => 'BreachIncidentViewedByAdmin',
+            'subject_type' => 'breach_incident',
+            'subject_id' => $breachIncident->getKey(),
+            'subject_label' => null,
+            'description' => 'Platform admin viewed a data breach.',
+            'actor_user_id' => $this->platformAdmin->getKey(),
+            'actor_role_code' => 'platform_super_admin',
+            'actor_label' => $this->platformAdmin->name,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'Symfony',
+            'request_id' => $correlationId,
+            'metadata' => null,
+            'severity' => 'info',
+        ]);
     }
 }

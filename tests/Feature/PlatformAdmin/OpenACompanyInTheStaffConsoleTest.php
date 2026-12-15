@@ -5,7 +5,6 @@ namespace Tests\Feature\PlatformAdmin;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
-use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
@@ -19,8 +18,6 @@ use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyExceptio
 
 class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 {
-    use FreeTierCompany;
-
     protected const string TRIAL_ENDS_ON = '2026-12-30';
 
     protected const string OWNER_NAME = 'Zara Perera';

@@ -103,7 +103,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the page is empty, and the read still left its evidence
         $this->assertListed($response, []);
         $response->assertJsonPath('meta.pagination', ['page' => 1, 'per_page' => 15, 'total' => 0, 'last_page' => 1]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
     }
 
     #[Test]
@@ -134,7 +134,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the last six are listed, and this page's read is recorded on its own
         $this->assertListed($response, array_slice($incidents, 10));
         $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 10, 'total' => 16, 'last_page' => 2]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
     #[Test]
@@ -211,7 +211,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 
         // Then only that stage's incident is listed, and the filter is recorded with the read
         $this->assertListed($response, [$atStage[$stage]]);
-        $this->assertQueueReadAudited($response, ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
     }
 
     #[Test]
@@ -260,7 +260,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             ]],
             'meta' => ['pagination' => ['page' => 1, 'per_page' => 15, 'total' => 1, 'last_page' => 1]],
         ]);
-        $this->assertQueueReadAudited($response, ['filters' => [], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 1, 'page' => 1]);
     }
 
     /**
@@ -321,51 +321,6 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         $this->assertSame(
             array_map(fn (BreachIncidentRecord $breachIncident): string => $breachIncident->getKey(), $incidents),
             array_column($response->json('data'), 'id'),
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $metadata
-     */
-    protected function assertQueueReadAudited(TestResponse $response, array $metadata): void
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'breach_queue_viewed')->sole();
-
-        $this->assertDatabaseHas('audit_trail', [
-            'id' => $auditEntry->getKey(),
-            'company_id' => null,
-            'stored_event_id' => null,
-            'event_class' => 'BreachIncidentQueueViewed',
-            'subject_type' => 'breach_incident_queue',
-            'subject_id' => null,
-            'subject_label' => null,
-            'description' => 'Platform admin viewed a page of the breach queue.',
-            'actor_user_id' => $this->platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
-            'severity' => 'info',
-        ]);
-        /** @var array{filters: array<string, mixed>} $stored */
-        $stored = $auditEntry->metadata;
-        $this->assertEquals($metadata, $stored);
-        $this->assertContainsOnlyString($stored['filters']);
-    }
-
-    /**
-     * Sixteen incidents due on consecutive days from 2 May, created in that order — one more than a default page.
-     *
-     * @return list<BreachIncidentRecord>
-     */
-    protected function sixteenIncidents(): array
-    {
-        return array_map(
-            fn (int $day): BreachIncidentRecord => $this->anIncident()->dueAt(sprintf('2026-05-%02d 09:00:00', $day + 1))->createOne(),
-            range(1, 16),
         );
     }
 

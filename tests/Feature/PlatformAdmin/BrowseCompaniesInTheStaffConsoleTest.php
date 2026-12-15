@@ -6,7 +6,6 @@ use App\Models\User;
 use Livewire\Livewire;
 use App\Companies\Entities\Company;
 use Illuminate\Support\Facades\URL;
-use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,10 +20,6 @@ use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 
 class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
 {
-    use FreeTierCompany;
-
-    protected User $platformAdmin;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -92,7 +87,7 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     public function when_one_request_sends_a_page_it_cannot_read_and_a_call_that_reads_the_list_then_staff_see_the_refusal(string $method): void
     {
         // Given Contoso, listed on the company page staff have open
-        $snapshot = $this->companyPageSnapshotFrom($this->openTheCompanyPageAs($this->platformAdmin));
+        $snapshot = $this->pageSnapshotFrom($this->openTheCompanyPageAs($this->platformAdmin), ListAllCompanies::class);
 
         // When one request sets a page number that is not a number and calls a method that reads the list
         $response = $this->submitToTheConsole($snapshot, ['paginators.page' => 'abc'], $method);
@@ -264,17 +259,6 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
             'next page' => ['nextPage'],
             'previous page' => ['previousPage'],
         ];
-    }
-
-    protected function companyPageSnapshotFrom(TestResponse $pageResponse): string
-    {
-        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
-        $snapshot = collect($matches[1])
-            ->map(fn (string $encodedSnapshot): string => html_entity_decode($encodedSnapshot))
-            ->first(fn (string $decodedSnapshot): bool => data_get(json_decode($decodedSnapshot, true), 'memo.name') === ListAllCompanies::class);
-        $this->assertIsString($snapshot);
-
-        return $snapshot;
     }
 
     protected function assertRequestRefusedItsTableState(TestResponse $response): void

@@ -177,22 +177,9 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
 
     protected function theOpenCaseFormOnTheConsole(): string
     {
-        $pageSnapshot = $this->companyPageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()));
+        $pageSnapshot = $this->pageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()), ViewCompanyDetail::class);
 
         return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'openOwnershipTransferCase'));
-    }
-
-    protected function companyPageSnapshotFrom(TestResponse $pageResponse): string
-    {
-        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $pageResponse->getContent(), $matches);
-        $pageName = app('livewire')->new(ViewCompanyDetail::class)->getName();
-        $snapshots = array_values(array_filter(
-            array_map(fn (string $encodedSnapshot): string => html_entity_decode($encodedSnapshot), $matches[1]),
-            fn (string $snapshot): bool => json_decode($snapshot, true)['memo']['name'] === $pageName,
-        ));
-        $this->assertCount(1, $snapshots);
-
-        return $snapshots[0];
     }
 
     protected function updateSnapshotFrom(TestResponse $updateResponse): string
