@@ -12,9 +12,11 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
 {
@@ -54,6 +56,26 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         // Then nothing is found, and nothing is recorded beyond what Contoso's creation wrote
         $this->assertReviewRefused($response);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    #[Test]
+    #[DataProvider('provideInvoiceFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    {
+        // Given one of Contoso's paid invoices open on its page, and what the page shows in the field
+        $testable = $this->reviewTheInvoice($this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000));
+        $shownValue = $testable->get($field);
+        $auditRows = AuditEntry::query()->count();
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, the field keeps its value and nothing more is recorded
+            $testable->assertSet($field, $shownValue);
+            $this->assertDatabaseCount('audit_trail', $auditRows);
+        }
     }
 
     // Edge
@@ -143,6 +165,30 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function provideInvoiceFields(): array
+    {
+        return [
+            'the header' => ['header'],
+            'the payment' => ['payment'],
+            'the failure' => ['failure'],
+            'the void' => ['void'],
+            'the refund' => ['refund'],
+            'who it is billed to' => ['billedTo'],
+            'the lines' => ['lines'],
+            'the company' => ['company'],
+        ];
+    }
+
+    protected function reviewTheInvoice(InvoiceReadModel $invoice): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewInvoice::class, ['invoice' => $invoice->getKey()]);
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function provideInvoiceSections(): array
@@ -152,13 +198,6 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
             'voided' => ['voided', 'Voided at'],
             'refunded' => ['refunded', 'Refunded at'],
         ];
-    }
-
-    protected function reviewTheInvoice(InvoiceReadModel $invoice): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ReviewInvoice::class, ['invoice' => $invoice->getKey()]);
     }
 
     protected function assertSectionShownAlone(Testable $testable, InvoiceReadModel $invoice, string $shownSection): void
