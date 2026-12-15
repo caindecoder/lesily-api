@@ -9,7 +9,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
 {
@@ -23,6 +25,26 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->makeFreeTierCompany();
         URL::forceRootUrl('http://'.config('platform.panel_domain'));
         $this->platformAdmin = $this->aPlatformAdminWithTwoStep();
+    }
+
+    // Sad
+    #[Test]
+    public function when_the_dashboard_is_sent_back_its_counts_then_the_change_is_refused(): void
+    {
+        // Given the dashboard is open, and the counts it shows
+        $testable = $this->openTheDashboard();
+        $shownCounts = $testable->get('figures');
+        $auditRows = AuditEntry::query()->count();
+
+        // When a request sends those counts back to the page
+        try {
+            $testable->set('figures', $shownCounts);
+            $this->fail('The page let figures be rewritten.');
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, the counts stay as shown and nothing is recorded
+            $testable->assertSet('figures', $shownCounts);
+            $this->assertDatabaseCount('audit_trail', $auditRows);
+        }
     }
 
     // Edge
@@ -76,6 +98,13 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
         ]);
     }
 
+    protected function openTheDashboard(): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ViewPlatformDashboard::class);
+    }
+
     public static function provideFiguresThatFailToLoad(): array
     {
         return [
@@ -83,12 +112,5 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
             'companies by status' => ['group by `status`', 'On trial'],
             'companies by plan' => ['group by `current_billing_plan`', 'No plan'],
         ];
-    }
-
-    protected function openTheDashboard(): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ViewPlatformDashboard::class);
     }
 }
