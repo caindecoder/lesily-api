@@ -118,6 +118,14 @@ class BreachIncidentRecordFactory extends Factory
         ]);
     }
 
+    public function closedBy(User $platformAdmin): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'resolved_by' => $attributes['resolved_at'] === null ? null : $platformAdmin->getKey(),
+            'false_alarm_by' => $attributes['false_alarm_at'] === null ? null : $platformAdmin->getKey(),
+        ]);
+    }
+
     /**
      * @param  list<string>  $dataTypes
      */

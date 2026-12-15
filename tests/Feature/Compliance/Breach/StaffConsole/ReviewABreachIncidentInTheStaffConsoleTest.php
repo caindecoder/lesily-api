@@ -4,7 +4,7 @@ namespace Tests\Feature\Compliance\Breach\StaffConsole;
 
 use App\Models\User;
 use Livewire\Livewire;
-use Illuminate\Support\Str;
+use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
@@ -33,11 +33,12 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     }
 
     #[Test]
-    public function when_staff_open_an_unknown_breach_incident_then_nothing_is_found_and_no_view_is_recorded(): void
+    #[DataProvider('provideUnknownBreachIds')]
+    public function when_staff_open_an_unknown_breach_incident_then_nothing_is_found_and_no_view_is_recorded(string $breachId): void
     {
-        // Given no incident with this id
+        // Given no incident with this id — a well-formed one or one that is not an id at all
         // When staff open its page
-        $response = $this->openTheBreachIncidentAs($this->platformAdmin, (string) Str::uuid7());
+        $response = $this->openTheBreachIncidentAs($this->platformAdmin, $breachId);
 
         // Then nothing is found, and no view is recorded
         $this->assertBreachIncidentRefused($response);
@@ -64,14 +65,15 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     #[DataProvider('provideIncidentStages')]
     public function when_the_incident_is_in_a_given_stage_then_the_page_shows_that_stages_outcome(string $stage): void
     {
-        // Given an incident on Contoso at that stage
-        $breachIncident = $this->anIncidentAt($stage);
+        // Given an incident on Contoso at that stage, closed (when it is) by a staff member other than its recorder
+        $otherUser = $this->aPlatformAdmin();
+        $breachIncident = $this->anIncidentAt($stage, $otherUser);
 
         // When staff open the incident's page
         $testable = $this->reviewTheBreachIncident($breachIncident);
 
         // Then the page shows the stage by its word, and the outcome only once the incident is closed
-        $this->assertBreachIncidentStageShown($testable, $stage);
+        $this->assertBreachIncidentStageShown($testable, $stage, $otherUser);
     }
 
     #[Test]
@@ -105,11 +107,12 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     #[Test]
     public function when_staff_open_a_breach_incident_then_every_fact_and_company_is_shown_and_the_view_is_recorded(): void
     {
-        // Given an incident whose two companies were notified — Contoso (40 people), whose owner has asked
-        // Lesily to file, and another company (7 people)
-        $breachIncident = $this->anIncident()->companiesNotified()->createOne();
-        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->withFigures(['pii'], 40)->filingRequested($this->owner->getKey())->createOne();
-        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->otherCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
+        // Given an incident past its deadline whose two companies were notified — Contoso (40 people), whose
+        // owner asked Lesily to file and for whom Lesily filed, then Acme Holdings (7 people), added second
+        $breachIncident = $this->anIncident()->companiesNotified()->deadlineMissed()->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->withFigures(['pii'], 40)->filed($this->owner->getKey(), $this->platformAdmin->getKey())->createOne();
+        $acmeCompany = Company::factory()->named('Acme Holdings')->createOne();
+        BreachIncidentCompany::factory()->forIncident($breachIncident, $acmeCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
 
         // When staff open the incident's page
         $response = $this->openTheBreachIncidentAs($this->platformAdmin, $breachIncident->getKey());
@@ -156,13 +159,13 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     /**
      * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
      */
-    protected function anIncidentAt(string $stage): BreachIncidentRecord
+    protected function anIncidentAt(string $stage, User $otherUser): BreachIncidentRecord
     {
         $breachIncident = (match ($stage) {
             'recorded' => $this->anIncident(),
             'companies_notified' => $this->anIncident()->companiesNotified(),
-            'resolved' => $this->anIncident()->resolved(),
-            'false_alarm' => $this->anIncident()->falseAlarm(),
+            'resolved' => $this->anIncident()->resolved()->closedBy($otherUser),
+            'false_alarm' => $this->anIncident()->falseAlarm()->closedBy($otherUser),
         })->createOne();
         BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->notified()->createOne();
 
@@ -172,15 +175,15 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     /**
      * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
      */
-    protected function assertBreachIncidentStageShown(Testable $testable, string $stage): void
+    protected function assertBreachIncidentStageShown(Testable $testable, string $stage, User $otherUser): void
     {
         $testable->assertSeeTextInOrder(match ($stage) {
-            'recorded' => ['Stage', 'Recorded', 'Companies notified on', '—'],
-            'companies_notified' => ['Stage', 'Companies notified', 'Companies notified on', '2026-05-05'],
-            'resolved' => ['Stage', 'Resolved', 'Outcome', 'Resolved on', '2026-05-09', 'Resolved by', $this->platformAdmin->name,
+            'recorded' => ['Stage', 'Recorded', 'Severity', 'Companies notified on', '—'],
+            'companies_notified' => ['Stage', 'Companies notified', 'Severity', 'Companies notified on', '2026-05-05'],
+            'resolved' => ['Stage', 'Resolved', 'Severity', 'Outcome', 'Resolved on', '2026-05-09', 'Resolved by', $otherUser->name,
                 'Root cause', 'An export had no recipient check.', 'Remediation steps', 'Exports now need a second person to confirm the recipient.',
                 'Summary', 'The file was deleted; no further reading was found.'],
-            'false_alarm' => ['Stage', 'False alarm', 'Outcome', 'Closed as a false alarm on', '2026-05-05', 'Closed by', $this->platformAdmin->name,
+            'false_alarm' => ['Stage', 'False alarm', 'Severity', 'Outcome', 'Closed as a false alarm on', '2026-05-05', 'Closed by', $otherUser->name,
                 'Reason', 'The recipient was the company\'s own payroll address.', 'Findings', 'No data left the company.'],
         });
         $testable->assertSeeText('No corrections');
@@ -218,9 +221,10 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         $response->assertOk();
         $response->assertSeeTextInOrder([
+            'Incident', $breachIncident->getKey(),
             'Stage', 'Companies notified', 'Severity', 'High', 'Description', $breachIncident->description,
             'Likely consequences', $breachIncident->likely_consequences, 'Measures', $breachIncident->measures,
-            'Discovered', '2026-05-04', 'Deadline', '2026-05-07', 'Deadline missed', '—',
+            'Discovered', '2026-05-04', 'Deadline', '2026-05-07', 'Deadline missed', '2026-05-08',
             'Recorded on', '2026-05-04', 'Recorded by', $this->platformAdmin->name, 'Companies notified on', '2026-05-05',
             ...array_merge(...array_map($this->companyTextOf(...), $this->companiesByName($breachIncident))),
             'Total people', '47',
@@ -238,7 +242,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
             'Company', $breachIncidentCompany->company->name,
             'Data types', $isContoso ? 'pii' : 'payroll, banking', 'Estimated count', $isContoso ? '40' : '7',
             'Notified on', '2026-05-05', 'Filing requested on', $isContoso ? '2026-05-06' : '—',
-            'Filing requested by', $isContoso ? $this->owner->name : '—', 'Filed on', '—',
+            'Filing requested by', $isContoso ? $this->owner->name : '—', 'Filed on', $isContoso ? '2026-05-07' : '—',
         ];
     }
 

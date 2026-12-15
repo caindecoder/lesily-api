@@ -49,6 +49,7 @@ class ListBreachIncidents extends Page implements HasTable
                 'stage' => $filters['stage']['value'] ?? null,
                 'company_id' => $this->companyId,
                 'page' => $page,
+                'per_page' => self::PAGE_SIZE,
             ]))
             ->paginated([self::PAGE_SIZE])
             ->emptyStateHeading('No breach incidents')

@@ -29,18 +29,18 @@ class ReviewBreachIncident extends Page
     #[Locked]
     public string $breachIncidentId;
 
-    /** @var array<string, string|null> */
+    /** @var array<string, int|string|null> */
     public array $incident;
 
-    /** @var array<string, string|null> */
+    /** @var array<string, int|string|null> */
     public array $outcome;
 
-    /** @var array<int, array{id: string, name: string, facts: array<string, string|null>}> */
+    /** @var array<int, array{id: string, name: string, facts: array<string, int|string|null>}> */
     public array $companies;
 
     public ?int $totalPeople;
 
-    /** @var array<int, array<string, string|null>> */
+    /** @var array<int, array<string, mixed>> */
     public array $corrections;
 
     public function mount(string $breachIncident): void
@@ -60,13 +60,13 @@ class ReviewBreachIncident extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Incident')->schema($this->entries($this->incident, 'incident')),
+            Section::make('Incident')->schema($this->entries($this->incident)),
             Section::make('Companies')->schema([
                 ...array_map(
                     fn (array $company): Section => Section::make()->schema([
-                        TextEntry::make('company'.$company['id'])->label('Company')->state($company['name'])
+                        TextEntry::make('company')->label('Company')->state($company['name'])
                             ->url(ViewCompanyDetail::getUrl(['company' => $company['id']])),
-                        ...$this->entries($company['facts'], 'company '.$company['id']),
+                        ...$this->entries($company['facts']),
                     ]),
                     $this->companies,
                 ),
@@ -74,19 +74,18 @@ class ReviewBreachIncident extends Page
             ]),
             Section::make('Outcome')
                 ->visible($this->outcome !== [])
-                ->schema($this->entries($this->outcome, 'outcome')),
+                ->schema($this->entries($this->outcome)),
             Section::make('Corrections')
                 ->description($this->corrections === [] ? 'No corrections' : null)
                 ->schema(array_map(
-                    fn (int $index, array $correction): Section => Section::make()->schema($this->entries($correction, 'correction '.$index)),
-                    array_keys($this->corrections),
+                    fn (array $correction): Section => Section::make()->schema($this->entries($correction)),
                     $this->corrections,
                 )),
         ]);
     }
 
     /**
-     * @return array<string, string|null>
+     * @return array<string, int|string|null>
      */
     protected function incidentFactsOf(BreachIncidentRecord $breachIncident): array
     {
@@ -107,7 +106,7 @@ class ReviewBreachIncident extends Page
     }
 
     /**
-     * @return array<int, array{id: string, name: string, facts: array<string, string|null>}>
+     * @return array<int, array{id: string, name: string, facts: array<string, int|string|null>}>
      */
     protected function companiesOf(BreachIncidentRecord $breachIncident): array
     {
@@ -118,7 +117,7 @@ class ReviewBreachIncident extends Page
                 'name' => $breachIncidentCompany->company->name,
                 'facts' => [
                     'Data types' => implode(', ', $breachIncidentCompany->data_types),
-                    'Estimated count' => $breachIncidentCompany->estimated_count === null ? null : (string) $breachIncidentCompany->estimated_count,
+                    'Estimated count' => $breachIncidentCompany->estimated_count,
                     'Notified on' => $breachIncidentCompany->notified_at?->format('Y-m-d'),
                     'Filing requested on' => $breachIncidentCompany->filing_requested_at?->format('Y-m-d'),
                     'Filing requested by' => $breachIncidentCompany->filingRequestedBy?->name,
@@ -130,7 +129,7 @@ class ReviewBreachIncident extends Page
     }
 
     /**
-     * @return array<int, array<string, string|null>>
+     * @return array<int, array<string, mixed>>
      */
     protected function correctionsOf(BreachIncidentRecord $breachIncident): array
     {
@@ -176,27 +175,23 @@ class ReviewBreachIncident extends Page
         return [];
     }
 
-    protected function wordsFor(mixed $value): ?string
+    protected function wordsFor(mixed $value): mixed
     {
-        if (is_array($value)) {
-            return implode(', ', $value);
-        }
-
-        return $value === null ? null : (string) $value;
+        return is_array($value) ? implode(', ', $value) : $value;
     }
 
     /**
      * One entry per labelled value, "—" for a value not yet set.
      *
-     * @param  array<string, string|null>  $values
+     * @param  array<string, mixed>  $values
      * @return list<TextEntry>
      */
-    protected function entries(array $values, string $section): array
+    protected function entries(array $values): array
     {
         return array_map(
-            fn (string $label, ?string $value): TextEntry => TextEntry::make(Str::camel($section.' '.$label))->label($label)->state($value)->placeholder('—'),
+            fn (string $label, mixed $value): TextEntry => TextEntry::make(Str::camel($label))->label($label)->state($value)->placeholder('—'),
             array_keys($values),
-            array_values($values),
+            $values,
         );
     }
 }

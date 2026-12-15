@@ -200,6 +200,12 @@
                 "App\\Companies\\Entities\\OwnershipTransferCase::newOwner",
                 "App\\Companies\\Entities\\OwnershipTransferCase::verifier",
                 "App\\Companies\\Entities\\OwnershipTransferCase::executor",
+                // The breach incident page's three people (SLICE-platform-admin-inc-10, the PA59 rule):
+                // read off one incident by property only (conv-plan 2.19 R5). REMOVE WHEN a
+                // with()/load() names one of them.
+                "App\\Compliance\\Breach\\Entities\\BreachIncidentRecord::recordedBy",
+                "App\\Compliance\\Breach\\Entities\\BreachIncidentRecord::resolvedBy",
+                "App\\Compliance\\Breach\\Entities\\BreachIncidentRecord::falseAlarmBy",
                 // OQ-1-172 PR-0 L-SCOPE: each is invoked from a scope that reaches
                 // protected - envelope() by the parent Mailable, forCompany() by the
                 // AggregateRoot subclasses, scopeWhereForCompany() via Model::callNamedScope.
@@ -339,6 +345,12 @@
             ignore: [
                 "App\\Companies\\Memberships\\IO\\Http\\Resources\\InvitationResource::toArray",
                 "App\\Compliance\\Dsar\\UseCases\\Sections\\MembershipSection::collect",
+                // The breach incident page's outcome (SLICE-platform-admin-inc-10): resolved_by /
+                // false_alarm_by are written by the same projector handler as resolved_at /
+                // false_alarm_at (BreachIncidentProjector onBreachResolved, onBreachMarkedFalseAlarm),
+                // so the person is never null when the outcome shows. REMOVE WHEN a resolution or a
+                // false alarm can be recorded without its person.
+                "App\\Compliance\\Breach\\IO\\Filament\\Pages\\ReviewBreachIncident::outcomeOf",
             ],
         },
         // L-EQUIV-MISC: whereKey(null) yields IS NULL on a PK (the same empty result);

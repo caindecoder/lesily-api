@@ -14,7 +14,9 @@ use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
 class ReviewBreachAsAdminInteractor
 {
     /**
-     * The read and its audit row share one transaction — no read without its evidence.
+     * The command's cast loads the incident, so an unknown id writes no row; the
+     * incident is returned only once its audit row is stored — no read without
+     * its evidence.
      */
     public function execute(ReviewBreachAsAdminCommand $reviewBreachAsAdminCommand, User $platformAdmin, RequestOrigin $requestOrigin): BreachIncidentRecord
     {
