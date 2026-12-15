@@ -71,12 +71,15 @@ class ReviewOwnershipTransferCase extends Page
     public ?string $newOwnerId = null;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $details;
 
     /** @var array{id: string, name: string} */
+    #[Locked]
     public array $company;
 
     /** @var array<string, string|null> */
+    #[Locked]
     public array $people;
 
     public function mount(string $case): void

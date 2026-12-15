@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -91,6 +92,26 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         }
     }
 
+    #[Test]
+    #[DataProvider('provideCaseFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    {
+        // Given Contoso's open case on its page, and what the page shows in the field
+        $testable = $this->reviewTheCase($this->anOpenCaseFor($this->company));
+        $shownValue = $testable->get($field);
+        $auditRows = AuditEntry::query()->count();
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, the field keeps its value and nothing more is recorded
+            $testable->assertSet($field, $shownValue);
+            $this->assertDatabaseCount('audit_trail', $auditRows);
+        }
+    }
+
     // Edge
     #[Test]
     #[DataProvider('provideCaseStates')]
@@ -162,6 +183,18 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     {
         $response->assertNotFound();
         $this->assertDatabaseMissing('audit_trail', ['action' => 'case_viewed']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideCaseFields(): array
+    {
+        return [
+            'the details' => ['details'],
+            'the company' => ['company'],
+            'the people' => ['people'],
+        ];
     }
 
     /**
