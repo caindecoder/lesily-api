@@ -11,6 +11,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
@@ -93,6 +95,26 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         } catch (CannotUpdateLockedPropertyException) {
             // Then the change is refused, and only Contoso's view is recorded
             $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        }
+    }
+
+    #[Test]
+    #[DataProvider('provideCompanyPageFields')]
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    {
+        // Given Contoso's page is open, and what the page shows in the field
+        $testable = $this->openTheCompanyDetail();
+        $shownValue = $testable->get($field);
+        $auditRows = AuditEntry::query()->count();
+
+        // When a request sends that value back to the page
+        try {
+            $testable->set($field, $shownValue);
+            $this->fail("The page let {$field} be rewritten.");
+        } catch (CannotUpdateLockedPropertyException) {
+            // Then the change is refused, the field keeps its value and nothing more is recorded
+            $testable->assertSet($field, $shownValue);
+            $this->assertDatabaseCount('audit_trail', $auditRows);
         }
     }
 
@@ -226,6 +248,23 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
         $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideCompanyPageFields(): array
+    {
+        return [
+            'the overview' => ['overview'],
+            'the owner' => ['owner'],
+            'the members' => ['members'],
+            'whether the owner has an emergency contact' => ['ownerHasEmergencyContact'],
+            'the status' => ['status'],
+            'the plan' => ['plan'],
+            'the date the trial ends' => ['trialEndsOn'],
+            'the emergency contact' => ['emergencyContact'],
+        ];
     }
 
     protected function assertNoContactOffered(Testable $testable): void

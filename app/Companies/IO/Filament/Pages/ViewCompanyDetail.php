@@ -42,22 +42,30 @@ class ViewCompanyDetail extends Page
     public string $companyId;
 
     /** @var array{name: string, brNumber: string, epfNumber: string, country: string, createdOn: string} */
+    #[Locked]
     public array $overview;
 
     /** @var array{name: string, email: string} */
+    #[Locked]
     public array $owner;
 
     /** @var array<int, array{id: string, name: string, role: string}> */
+    #[Locked]
     public array $members;
 
+    #[Locked]
     public bool $ownerHasEmergencyContact;
 
+    #[Locked]
     public string $status;
 
+    #[Locked]
     public ?string $plan = null;
 
+    #[Locked]
     public ?string $trialEndsOn = null;
 
+    #[Locked]
     public ?string $emergencyContact = null;
 
     #[Locked]
