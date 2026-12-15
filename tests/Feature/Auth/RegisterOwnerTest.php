@@ -96,6 +96,23 @@ class RegisterOwnerTest extends AuthTestCase
     }
 
     #[Test]
+    public function when_the_client_ip_is_undeterminable_and_the_email_is_registered_then_the_missing_ip_is_reported_first(): void
+    {
+        // Given an account already holds the email
+        $this->givenAnExistingOwnerAccount();
+        $usersBefore = User::query()->count();
+        $companiesBefore = Company::query()->count();
+
+        // When a guest whose request carries no resolvable client IP registers with that email
+        $response = $this->withServerVariables(['REMOTE_ADDR' => ''])
+            ->postJson('/api/v1/auth/register', [...$this->validRegistrationPayload(), 'email' => self::EXISTING_EMAIL]);
+
+        // Then the missing IP is reported, not the taken email, and nothing is created or sent
+        $this->assertValidationRejected($response, 'ip', 'The ip field is required.');
+        $this->assertNothingCreatedOrSent($usersBefore, $companiesBefore);
+    }
+
+    #[Test]
     public function when_the_client_ip_is_undeterminable_then_registration_is_rejected_as_invalid(): void
     {
         // Given a guest whose request carries no resolvable client IP
@@ -104,8 +121,7 @@ class RegisterOwnerTest extends AuthTestCase
             ->postJson('/api/v1/auth/register', $this->validRegistrationPayload());
 
         // Then it is rejected as a validation error (a clean 4xx), not a server crash,
-        // and the refusal happens before anything is written — the guard sits ahead of
-        // the transaction, so a relocation below it would leave an orphan account
+        // and nothing is written
         $this->assertValidationRejected($response, 'ip', 'The ip field is required.');
         $this->assertNothingPersisted();
     }
