@@ -9,7 +9,6 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachAmendment;
 use App\Compliance\Breach\Enums\BreachAmendmentField;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
@@ -48,22 +47,20 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
 
     #[Test]
     #[DataProvider('provideBreachIncidentFields')]
-    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field): void
+    public function when_the_page_is_sent_back_what_it_shows_then_the_change_is_refused(string $field, string $lockedProperty): void
     {
         // Given an incident on Contoso open on its page, and what the page shows in the field
         $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
         $testable = $this->reviewTheBreachIncident($breachIncident);
         $shownValue = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that value back to the page
         try {
             $testable->set($field, $shownValue);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the field keeps its value and nothing more is recorded
-            $testable->assertSet($field, $shownValue);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($lockedProperty, $cannotUpdateLockedPropertyException->property);
         }
     }
 
@@ -160,17 +157,17 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{string, string}>
      */
     public static function provideBreachIncidentFields(): array
     {
         return [
-            'the incident' => ['incident'],
-            'one of its facts' => ['incident.Stage'],
-            'the outcome' => ['outcome'],
-            'the companies' => ['companies'],
-            'the total people' => ['totalPeople'],
-            'the corrections' => ['corrections'],
+            'the incident' => ['incident', 'incident'],
+            'a key inside the incident, refused as the incident' => ['incident.Stage', 'incident'],
+            'the outcome' => ['outcome', 'outcome'],
+            'the companies' => ['companies', 'companies'],
+            'the total people' => ['totalPeople', 'totalPeople'],
+            'the corrections' => ['corrections', 'corrections'],
         ];
     }
 

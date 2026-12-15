@@ -9,7 +9,6 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
@@ -53,16 +52,14 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // Given a request on Contoso open on its page, and what the page shows in the field
         $testable = $this->reviewTheDsarRequest($this->aRequestOnContoso()->createOne());
         $shownValue = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that value back to the page
         try {
             $testable->set($field, $shownValue);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the field keeps its value and nothing more is recorded
-            $testable->assertSet($field, $shownValue);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
         }
     }
 

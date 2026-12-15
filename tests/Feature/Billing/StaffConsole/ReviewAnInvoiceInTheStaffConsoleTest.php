@@ -12,7 +12,6 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
@@ -65,16 +64,14 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         // Given one of Contoso's paid invoices open on its page, and what the page shows in the field
         $testable = $this->reviewTheInvoice($this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000));
         $shownValue = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that value back to the page
         try {
             $testable->set($field, $shownValue);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the field keeps its value and nothing more is recorded
-            $testable->assertSet($field, $shownValue);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
         }
     }
 

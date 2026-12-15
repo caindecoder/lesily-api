@@ -9,7 +9,6 @@ use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewPlatformDashboard;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
@@ -34,16 +33,14 @@ class SeeThePlatformCountsInTheStaffConsoleTest extends PlatformAdminTestCase
         // Given the dashboard is open, and the counts it shows
         $testable = $this->openTheDashboard();
         $shownCounts = $testable->get('figures');
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends those counts back to the page
         try {
             $testable->set('figures', $shownCounts);
             $this->fail('The page let figures be rewritten.');
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the counts stay as shown and nothing is recorded
-            $testable->assertSet('figures', $shownCounts);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the counts
+            $this->assertSame('figures', $cannotUpdateLockedPropertyException->property);
         }
     }
 

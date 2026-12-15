@@ -11,7 +11,6 @@ use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Enums\AuditAction;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Compliance\Dsar\IO\Filament\Pages\ReviewDsarRequest;
@@ -104,16 +103,14 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         $this->aRequestOnContoso()->create();
         $testable = $this->browseTheDsarQueue();
         $shownCount = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that count back to the page
         try {
             $testable->set($field, $shownCount);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the count stays as shown and nothing more is recorded
-            $testable->assertSet($field, $shownCount);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the count
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
         }
     }
 

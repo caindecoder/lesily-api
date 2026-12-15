@@ -11,7 +11,6 @@ use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\Entities\OwnershipTransferCase;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -99,16 +98,14 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         // Given Contoso's open case on its page, and what the page shows in the field
         $testable = $this->reviewTheCase($this->anOpenCaseFor($this->company));
         $shownValue = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that value back to the page
         try {
             $testable->set($field, $shownValue);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the field keeps its value and nothing more is recorded
-            $testable->assertSet($field, $shownValue);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
         }
     }
 

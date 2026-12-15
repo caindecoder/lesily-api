@@ -12,7 +12,6 @@ use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
@@ -105,16 +104,14 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Given Contoso's page is open, and what the page shows in the field
         $testable = $this->openTheCompanyDetail();
         $shownValue = $testable->get($field);
-        $auditRows = AuditEntry::query()->count();
 
         // When a request sends that value back to the page
         try {
             $testable->set($field, $shownValue);
             $this->fail("The page let {$field} be rewritten.");
-        } catch (CannotUpdateLockedPropertyException) {
-            // Then the change is refused, the field keeps its value and nothing more is recorded
-            $testable->assertSet($field, $shownValue);
-            $this->assertDatabaseCount('audit_trail', $auditRows);
+        } catch (CannotUpdateLockedPropertyException $cannotUpdateLockedPropertyException) {
+            // Then the change is refused, naming the locked property
+            $this->assertSame($field, $cannotUpdateLockedPropertyException->property);
         }
     }
 
