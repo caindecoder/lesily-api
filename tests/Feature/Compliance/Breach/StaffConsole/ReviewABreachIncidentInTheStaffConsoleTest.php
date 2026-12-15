@@ -44,6 +44,19 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     }
 
     // Edge
+    #[Test]
+    public function when_no_company_count_is_known_then_the_incidents_total_shows_a_dash(): void
+    {
+        // Given an incident whose one company has no known count
+        $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], null)->createOne();
+
+        // When staff open the incident's page
+        $testable = $this->reviewTheBreachIncident($breachIncident);
+
+        // Then the total reads as a dash, never zero
+        $testable->assertSeeTextInOrder(['Estimated count', '—', 'Total people', '—']);
+    }
+
     /**
      * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
      */
@@ -120,6 +133,13 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_admin_viewed']);
     }
 
+    protected function reviewTheBreachIncident(BreachIncidentRecord $breachIncident): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::test(ReviewBreachIncident::class, ['breachIncident' => $breachIncident->getKey()]);
+    }
+
     /**
      * @return array<string, array{'recorded'|'companies_notified'|'resolved'|'false_alarm'}>
      */
@@ -149,13 +169,6 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         return $breachIncident;
     }
 
-    protected function reviewTheBreachIncident(BreachIncidentRecord $breachIncident): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ReviewBreachIncident::class, ['breachIncident' => $breachIncident->getKey()]);
-    }
-
     /**
      * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
      */
@@ -170,6 +183,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
             'false_alarm' => ['Stage', 'False alarm', 'Outcome', 'Closed as a false alarm on', '2026-05-05', 'Closed by', $this->platformAdmin->name,
                 'Reason', 'The recipient was the company\'s own payroll address.', 'Findings', 'No data left the company.'],
         });
+        $testable->assertSeeText('No corrections');
         if (in_array($stage, ['recorded', 'companies_notified'], true)) {
             $testable->assertDontSeeText('Outcome');
         }

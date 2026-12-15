@@ -38,7 +38,7 @@ class ReviewBreachIncident extends Page
     /** @var array<int, array{id: string, name: string, facts: array<string, string|null>}> */
     public array $companies;
 
-    public ?string $totalPeople;
+    public ?int $totalPeople;
 
     /** @var array<int, array<string, string|null>> */
     public array $corrections;
@@ -50,51 +50,11 @@ class ReviewBreachIncident extends Page
             ->execute($reviewBreachAsAdminCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->breachIncidentId = $reviewedBreachIncident->getKey();
-        $this->incident = [
-            'Incident' => $reviewedBreachIncident->getKey(),
-            'Stage' => $reviewedBreachIncident->stage->label(),
-            'Severity' => $reviewedBreachIncident->severity->label(),
-            'Description' => $reviewedBreachIncident->description,
-            'Likely consequences' => $reviewedBreachIncident->likely_consequences,
-            'Measures' => $reviewedBreachIncident->measures,
-            'Discovered' => $reviewedBreachIncident->date_discovered->format('Y-m-d'),
-            'Deadline' => $reviewedBreachIncident->deadline->format('Y-m-d'),
-            'Deadline missed' => $reviewedBreachIncident->deadline_missed_at?->format('Y-m-d'),
-            'Recorded on' => $reviewedBreachIncident->recorded_at->format('Y-m-d'),
-            'Recorded by' => $reviewedBreachIncident->recordedBy->name,
-            'Companies notified on' => $reviewedBreachIncident->companies_notified_at?->format('Y-m-d'),
-        ];
-        $this->companies = $reviewedBreachIncident->companies
-            ->sortBy(fn (BreachIncidentCompany $breachIncidentCompany): string => $breachIncidentCompany->company->name)
-            ->map(fn (BreachIncidentCompany $breachIncidentCompany): array => [
-                'id' => $breachIncidentCompany->company_id,
-                'name' => $breachIncidentCompany->company->name,
-                'facts' => [
-                    'Data types' => implode(', ', $breachIncidentCompany->data_types),
-                    'Estimated count' => $breachIncidentCompany->estimated_count === null ? null : (string) $breachIncidentCompany->estimated_count,
-                    'Notified on' => $breachIncidentCompany->notified_at?->format('Y-m-d'),
-                    'Filing requested on' => $breachIncidentCompany->filing_requested_at?->format('Y-m-d'),
-                    'Filing requested by' => $breachIncidentCompany->filingRequestedBy?->name,
-                    'Filed on' => $breachIncidentCompany->filed_at?->format('Y-m-d'),
-                ],
-            ])
-            ->values()
-            ->all();
-        $this->totalPeople = $reviewedBreachIncident->companies->every(fn (BreachIncidentCompany $breachIncidentCompany): bool => $breachIncidentCompany->estimated_count === null)
-            ? null
-            : (string) $reviewedBreachIncident->companies->sum('estimated_count');
+        $this->incident = $this->incidentFactsOf($reviewedBreachIncident);
+        $this->companies = $this->companiesOf($reviewedBreachIncident);
+        $this->totalPeople = $reviewedBreachIncident->totalEstimatedCount();
         $this->outcome = $this->outcomeOf($reviewedBreachIncident);
-        $this->corrections = $reviewedBreachIncident->amendments
-            ->map(fn (BreachAmendment $breachAmendment): array => [
-                'Field' => Str::ucfirst(str_replace('_', ' ', $breachAmendment->field->value)),
-                'Company' => $breachAmendment->company?->name,
-                'Old value' => $this->wordsFor($breachAmendment->old_value),
-                'New value' => $this->wordsFor($breachAmendment->new_value),
-                'Reason' => $breachAmendment->reason,
-                'Corrected by' => $breachAmendment->amendedBy->name,
-                'Corrected on' => $breachAmendment->amended_at->format('Y-m-d'),
-            ])
-            ->all();
+        $this->corrections = $this->correctionsOf($reviewedBreachIncident);
     }
 
     public function content(Schema $schema): Schema
@@ -123,6 +83,68 @@ class ReviewBreachIncident extends Page
                     $this->corrections,
                 )),
         ]);
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    protected function incidentFactsOf(BreachIncidentRecord $breachIncident): array
+    {
+        return [
+            'Incident' => $breachIncident->getKey(),
+            'Stage' => $breachIncident->stage->label(),
+            'Severity' => $breachIncident->severity->label(),
+            'Description' => $breachIncident->description,
+            'Likely consequences' => $breachIncident->likely_consequences,
+            'Measures' => $breachIncident->measures,
+            'Discovered' => $breachIncident->date_discovered->format('Y-m-d'),
+            'Deadline' => $breachIncident->deadline->format('Y-m-d'),
+            'Deadline missed' => $breachIncident->deadline_missed_at?->format('Y-m-d'),
+            'Recorded on' => $breachIncident->recorded_at->format('Y-m-d'),
+            'Recorded by' => $breachIncident->recordedBy->name,
+            'Companies notified on' => $breachIncident->companies_notified_at?->format('Y-m-d'),
+        ];
+    }
+
+    /**
+     * @return array<int, array{id: string, name: string, facts: array<string, string|null>}>
+     */
+    protected function companiesOf(BreachIncidentRecord $breachIncident): array
+    {
+        return $breachIncident->companies
+            ->sortBy(fn (BreachIncidentCompany $breachIncidentCompany): string => $breachIncidentCompany->company->name)
+            ->map(fn (BreachIncidentCompany $breachIncidentCompany): array => [
+                'id' => $breachIncidentCompany->company_id,
+                'name' => $breachIncidentCompany->company->name,
+                'facts' => [
+                    'Data types' => implode(', ', $breachIncidentCompany->data_types),
+                    'Estimated count' => $breachIncidentCompany->estimated_count === null ? null : (string) $breachIncidentCompany->estimated_count,
+                    'Notified on' => $breachIncidentCompany->notified_at?->format('Y-m-d'),
+                    'Filing requested on' => $breachIncidentCompany->filing_requested_at?->format('Y-m-d'),
+                    'Filing requested by' => $breachIncidentCompany->filingRequestedBy?->name,
+                    'Filed on' => $breachIncidentCompany->filed_at?->format('Y-m-d'),
+                ],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, string|null>>
+     */
+    protected function correctionsOf(BreachIncidentRecord $breachIncident): array
+    {
+        return $breachIncident->amendments
+            ->map(fn (BreachAmendment $breachAmendment): array => [
+                'Field' => Str::ucfirst(str_replace('_', ' ', $breachAmendment->field->value)),
+                'Company' => $breachAmendment->company?->name,
+                'Old value' => $this->wordsFor($breachAmendment->old_value),
+                'New value' => $this->wordsFor($breachAmendment->new_value),
+                'Reason' => $breachAmendment->reason,
+                'Corrected by' => $breachAmendment->amendedBy->name,
+                'Corrected on' => $breachAmendment->amended_at->format('Y-m-d'),
+            ])
+            ->all();
     }
 
     /**
@@ -156,7 +178,11 @@ class ReviewBreachIncident extends Page
 
     protected function wordsFor(mixed $value): ?string
     {
-        return is_array($value) ? implode(', ', $value) : ($value === null ? null : (string) $value);
+        if (is_array($value)) {
+            return implode(', ', $value);
+        }
+
+        return $value === null ? null : (string) $value;
     }
 
     /**
