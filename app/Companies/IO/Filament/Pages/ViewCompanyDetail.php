@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
+use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
 use App\Companies\UseCases\Commands\OpenOwnershipTransferCaseCommand;
 use App\Companies\UseCases\Commands\RevealOwnerEmergencyContactCommand;
@@ -132,6 +133,9 @@ class ViewCompanyDetail extends Page
             Action::make('dsarRequests')
                 ->label('DSAR requests')
                 ->url(fn (): string => ListDsarRequests::getUrl(['company' => $this->companyId])),
+            Action::make('breachIncidents')
+                ->label('Breach incidents')
+                ->url(fn (): string => ListBreachIncidents::getUrl(['company' => $this->companyId])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)
