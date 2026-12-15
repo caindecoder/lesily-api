@@ -65,6 +65,16 @@ class BreachIncidentRecordFactory extends Factory
         ]);
     }
 
+    public function ofSeverity(BreachSeverity $breachSeverity): static
+    {
+        return $this->state(['severity' => $breachSeverity]);
+    }
+
+    public function describedAs(string $description): static
+    {
+        return $this->state(['description' => $description]);
+    }
+
     public function recordedBy(User $platformAdmin): static
     {
         return $this->state(['recorded_by' => $platformAdmin->getKey()]);
