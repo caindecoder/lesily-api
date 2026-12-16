@@ -8,7 +8,6 @@ use Illuminate\Support\Str;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
-use App\Companies\Entities\Company;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
@@ -18,18 +17,22 @@ use App\Compliance\Breach\Enums\BreachStage;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Forms\Components\DateTimePicker;
 use Illuminate\Validation\ValidationException;
-use App\Compliance\Breach\Enums\BreachDataType;
 use App\Compliance\Breach\Enums\BreachSeverity;
 use App\Compliance\Breach\Entities\BreachAmendment;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use App\Companies\IO\Filament\Components\CompanyPicker;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\Exceptions\NothingToAmendException;
 use App\Compliance\Breach\UseCases\Commands\AmendBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
+use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Compliance\Breach\Exceptions\BreachAmendmentRefusedException;
 use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
+use App\Compliance\Breach\IO\Filament\Components\BreachDataTypePicker;
+use App\Compliance\Breach\Exceptions\LateBreachCompanyRefusedException;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
+use App\Compliance\Breach\UseCases\Interactors\AddBreachCompanyInteractor;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachAsAdminInteractor;
 
@@ -115,16 +118,22 @@ class ReviewBreachIncident extends Page
                         ->addable(fn (): bool => ! $this->isAfterTheNotices())
                         ->deletable(fn (): bool => ! $this->isAfterTheNotices())
                         ->schema([
-                            Select::make('companyId')->label('Company')->searchable()
-                                ->disabled(fn (): bool => $this->isAfterTheNotices())->saved()
-                                ->getSearchResultsUsing(fn (string $search): array => Company::namesMatching($search))
-                                ->getOptionLabelUsing(fn (string $value): ?string => Company::namesOf([$value])[$value] ?? null),
-                            Select::make('dataTypes')->label('Data types')->multiple()
-                                ->options(array_column(BreachDataType::cases(), 'value', 'value')),
+                            CompanyPicker::make('companyId')->disabled(fn (): bool => $this->isAfterTheNotices())->saved(),
+                            BreachDataTypePicker::make(),
                             TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
                         ]),
                 ])
                 ->action(fn (array $data) => $this->amendBreach($data)),
+            Action::make('addLateCompany')
+                ->label('Add a company found late')
+                ->visible(fn (): bool => $this->isAfterTheNotices())
+                ->schema([
+                    CompanyPicker::make('companyId'),
+                    BreachDataTypePicker::make(),
+                    TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
+                    Textarea::make('reason')->label('Why it is added'),
+                ])
+                ->action(fn (array $data) => $this->addLateCompany($data)),
         ];
     }
 
@@ -148,6 +157,35 @@ class ReviewBreachIncident extends Page
         }
 
         $this->notifySuccess('The breach incident is corrected.');
+        $this->reload();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function addLateCompany(array $data): void
+    {
+        try {
+            $addBreachCompanyCommand = AddBreachCompanyCommand::validateAndCreate([
+                'breachId' => $this->breachIncidentId,
+                'companyId' => $data['companyId'],
+                'dataTypes' => $data['dataTypes'],
+                'estimatedCount' => $data['estimatedCount'],
+                'reason' => $data['reason'],
+            ]);
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
+        }
+
+        try {
+            app(AddBreachCompanyInteractor::class)->execute($addBreachCompanyCommand, $this->platformAdmin(), $this->requestOrigin());
+        } catch (LateBreachCompanyRefusedException $lateBreachCompanyRefusedException) {
+            $this->refuse($lateBreachCompanyRefusedException->getMessage());
+
+            return;
+        }
+
+        $this->notifySuccess('The company is added and told.');
         $this->reload();
     }
 

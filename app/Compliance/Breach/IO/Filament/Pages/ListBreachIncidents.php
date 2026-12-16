@@ -10,7 +10,6 @@ use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Url;
 use Livewire\Attributes\Locked;
-use App\Companies\Entities\Company;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
@@ -22,14 +21,15 @@ use App\Compliance\Breach\Enums\BreachStage;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Schemas\Components\EmbeddedTable;
 use Illuminate\Validation\ValidationException;
-use App\Compliance\Breach\Enums\BreachDataType;
 use App\Compliance\Breach\Enums\BreachSeverity;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Filament\Tables\Concerns\InteractsWithTable;
+use App\Companies\IO\Filament\Components\CompanyPicker;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Foundation\Auth\IO\Filament\Concerns\SubmitsAFormOnce;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
+use App\Compliance\Breach\IO\Filament\Components\BreachDataTypePicker;
 use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
 use App\Foundation\Auth\IO\Filament\Concerns\ListsRecordsThroughAUseCase;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
@@ -78,11 +78,8 @@ class ListBreachIncidents extends Page implements HasTable
                             array_map(fn (BreachSeverity $breachSeverity): string => $breachSeverity->label(), BreachSeverity::cases()),
                         )),
                     Repeater::make('companies')->label('Affected companies')->defaultItems(0)->schema([
-                        Select::make('companyId')->label('Company')->searchable()
-                            ->getSearchResultsUsing(fn (string $search): array => Company::namesMatching($search))
-                            ->getOptionLabelUsing(fn (string $value): ?string => Company::namesOf([$value])[$value] ?? null),
-                        Select::make('dataTypes')->label('Data types')->multiple()
-                            ->options(array_column(BreachDataType::cases(), 'value', 'value')),
+                        CompanyPicker::make('companyId'),
+                        BreachDataTypePicker::make(),
                         TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
                     ]),
                 ])

@@ -9,7 +9,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use App\Compliance\Breach\UseCases\Commands\AmendBreachCommand;
-use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Compliance\Breach\Exceptions\BreachFilingNotOpenException;
 use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -125,15 +124,5 @@ class ResolveBreachIncidentOnceTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)->resolve($this->aResolutionFor($breachId), $this->platformAdmin)->persist();
 
         return $breachId;
-    }
-
-    protected function aResolutionFor(string $breachId): ResolveBreachCommand
-    {
-        return ResolveBreachCommand::from([
-            'breachId' => $breachId,
-            'rootCause' => 'A payroll export job sent files without checking the recipient.',
-            'remediationSteps' => 'Exports now need a second person to confirm the recipient.',
-            'summary' => 'One file reached one outside person, who deleted it.',
-        ]);
     }
 }
