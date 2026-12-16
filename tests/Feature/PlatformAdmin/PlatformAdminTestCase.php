@@ -48,6 +48,8 @@ abstract class PlatformAdminTestCase extends TestCase
 
     protected const string VIEWED_AT = '2026-12-09 10:00:00';
 
+    protected const string FORM_ALREADY_SUBMITTED = 'This form was already submitted.';
+
     protected const array EVERY_FIGURE_DISTINCT = [
         'signups' => [16, 9],
         'companiesByStatus' => ['trial' => 11, 'trial_expired' => 5],
@@ -365,5 +367,22 @@ abstract class PlatformAdminTestCase extends TestCase
         foreach ($companyFactories as $companyFactory) {
             $this->aCompanyOwnedByAMember($companyFactory);
         }
+    }
+
+    protected function updateSnapshotFrom(TestResponse $updateResponse): string
+    {
+        $snapshot = $updateResponse->json('components.0.snapshot');
+        $this->assertIsString($snapshot);
+
+        return $snapshot;
+    }
+
+    protected function mountOnTheConsole(string $snapshot, string $actionName): TestResponse
+    {
+        return $this->postJson(
+            $this->consoleUrl(app('livewire')->getUpdateUri()),
+            ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
+            ['X-Livewire' => 'true'],
+        );
     }
 }

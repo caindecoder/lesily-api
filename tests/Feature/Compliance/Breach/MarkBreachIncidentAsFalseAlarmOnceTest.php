@@ -19,7 +19,6 @@ use App\Compliance\Breach\Exceptions\BreachResolutionRefusedException;
 use App\Compliance\Breach\Exceptions\LateBreachCompanyRefusedException;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
 use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
-use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 
 /**
  * The false alarm at the domain seam (conv-plan §2.14 Rule C): every interactor
@@ -68,15 +67,6 @@ class MarkBreachIncidentAsFalseAlarmOnceTest extends BreachIncidentsTestCase
             $this->assertSame($message, $domainException->getMessage());
             $this->assertSame($eventsBefore, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->count());
         }
-    }
-
-    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
-    {
-        return MarkBreachFalseAlarmCommand::from([
-            'breachId' => $breachId,
-            'reason' => 'monitoring misconfiguration',
-            'findings' => 'The alert fired on the company\'s own test export.',
-        ]);
     }
 
     /**

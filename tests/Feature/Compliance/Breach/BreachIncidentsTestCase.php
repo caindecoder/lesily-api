@@ -22,8 +22,10 @@ use Tests\Feature\PlatformAdmin\PlatformAdminTestCase;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
+use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
+use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
@@ -338,6 +340,25 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'request_id' => $correlationId,
             'metadata' => null,
             'severity' => 'info',
+        ]);
+    }
+
+    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
+    {
+        return MarkBreachFalseAlarmCommand::from([
+            'breachId' => $breachId,
+            'reason' => 'monitoring misconfiguration',
+            'findings' => 'The alert fired on the company\'s own test export.',
+        ]);
+    }
+
+    protected function aResolutionFor(string $breachId): ResolveBreachCommand
+    {
+        return ResolveBreachCommand::from([
+            'breachId' => $breachId,
+            'rootCause' => 'A payroll export job sent files without checking the recipient.',
+            'remediationSteps' => 'Exports now need a second person to confirm the recipient.',
+            'summary' => 'One file reached one outside person, who deleted it.',
         ]);
     }
 }

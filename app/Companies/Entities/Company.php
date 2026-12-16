@@ -192,6 +192,45 @@ class Company extends Model
             ->get();
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public static function namesMatching(string $search): array
+    {
+        $companies = static::query()
+            ->where('name', 'like', "%{$search}%")
+            ->orderBy('name')
+            ->orderBy('br_number')
+            ->limit(20)
+            ->get(['id', 'name', 'br_number']);
+
+        return static::labelsOf($companies);
+    }
+
+    /**
+     * @param  array<int, string>  $companyIds
+     * @return array<string, string>
+     */
+    public static function namesOf(array $companyIds): array
+    {
+        $companies = static::query()
+            ->whereKey($companyIds)
+            ->get(['id', 'name', 'br_number']);
+
+        return static::labelsOf($companies);
+    }
+
+    /**
+     * @param  Collection<int, static>  $companies
+     * @return array<string, string>
+     */
+    protected static function labelsOf(Collection $companies): array
+    {
+        return $companies
+            ->mapWithKeys(fn (self $company): array => [$company->getKey() => "{$company->name} ({$company->br_number})"])
+            ->all();
+    }
+
     protected static function newFactory(): CompanyFactory
     {
         return CompanyFactory::new();

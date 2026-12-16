@@ -4,13 +4,11 @@ namespace App\Companies\IO\Filament\Pages;
 
 use Throwable;
 use Filament\Pages\Page;
-use Illuminate\Support\Str;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
 use App\Companies\Entities\Company;
 use Filament\Forms\Components\Select;
-use Illuminate\Support\Facades\Cache;
 use App\Companies\Entities\CompanyUser;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -21,6 +19,7 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
+use App\Foundation\Auth\IO\Filament\Concerns\SubmitsAFormOnce;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
@@ -33,6 +32,7 @@ use App\Companies\UseCases\Interactors\RevealOwnerEmergencyContactInteractor;
 class ViewCompanyDetail extends Page
 {
     use ActsAsTheSignedInStaffMember;
+    use SubmitsAFormOnce;
 
     protected static ?string $slug = 'companies/{company}';
 
@@ -68,9 +68,6 @@ class ViewCompanyDetail extends Page
     #[Locked]
     public ?string $emergencyContact = null;
 
-    #[Locked]
-    public string $openCaseToken;
-
     public function mount(string $company): void
     {
         $viewCompanyDetailCommand = ViewCompanyDetailCommand::validateAndCreate(['company' => $company]);
@@ -78,7 +75,6 @@ class ViewCompanyDetail extends Page
             ->execute($viewCompanyDetailCommand, $this->platformAdmin(), $this->requestOrigin());
 
         $this->companyId = $viewedCompany->getKey();
-        $this->openCaseToken = Str::uuid()->toString();
         $this->overview = [
             'name' => $viewedCompany->name,
             'brNumber' => $viewedCompany->br_number,
@@ -163,7 +159,7 @@ class ViewCompanyDetail extends Page
      */
     protected function openOwnershipTransferCase(array $data): void
     {
-        if (! $this->claimOpenCaseToken()) {
+        if (! $this->claimFormToken()) {
             $this->notifyRefusal('This form was already submitted.');
 
             return;
@@ -176,11 +172,11 @@ class ViewCompanyDetail extends Page
             $this->notifySuccess('The ownership-transfer case is open.');
             $this->redirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
         } catch (ValidationException $validationException) {
-            $this->releaseOpenCaseToken();
+            $this->releaseFormToken();
 
             throw $this->onTheActionForm($validationException);
         } catch (Throwable $throwable) {
-            $this->releaseOpenCaseToken();
+            $this->releaseFormToken();
 
             throw $throwable;
         }
@@ -202,16 +198,6 @@ class ViewCompanyDetail extends Page
         } catch (ModelNotFoundException) {
             Notification::make()->title('No emergency contact is set.')->danger()->send();
         }
-    }
-
-    protected function claimOpenCaseToken(): bool
-    {
-        return Cache::add($this->openCaseToken, true, now()->addHour());
-    }
-
-    protected function releaseOpenCaseToken(): void
-    {
-        Cache::forget($this->openCaseToken);
     }
 
     protected function ownerMembershipOf(Company $company): CompanyUser

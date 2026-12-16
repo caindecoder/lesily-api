@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Compliance\Breach\StaffConsole;
 
-use App\Models\User;
-use Livewire\Livewire;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Tables\Columns\TextColumn;
@@ -205,25 +203,10 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 4, 'page' => 1]);
     }
 
-    protected function openTheBreachQueueAs(User $user, string $query = ''): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/breach-incidents'.$query));
-    }
-
     protected function assertBreachQueueRefused(TestResponse $response): void
     {
         $response->assertNotFound();
         $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_queue_viewed']);
-    }
-
-    protected function browseTheBreachQueue(?string $companyId = null): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::withQueryParams($companyId === null ? [] : ['company' => $companyId])
-            ->test(ListBreachIncidents::class);
     }
 
     protected function assertBreachRefusalShown(Testable $testable): void
