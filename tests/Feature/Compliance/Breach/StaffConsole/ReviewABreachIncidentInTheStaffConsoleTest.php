@@ -3,7 +3,6 @@
 namespace Tests\Feature\Compliance\Breach\StaffConsole;
 
 use App\Models\User;
-use Livewire\Livewire;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
@@ -14,7 +13,6 @@ use App\Compliance\Breach\Enums\BreachAmendmentField;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
-use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -51,7 +49,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         // Given an incident on Contoso open on its page, and what the page shows in the field
         $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
-        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $testable = $this->reviewTheBreachIncident($breachIncident->getKey());
         $shownValue = $testable->get($field);
 
         // When a request sends that value back to the page
@@ -72,7 +70,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], null)->createOne();
 
         // When staff open the incident's page
-        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $testable = $this->reviewTheBreachIncident($breachIncident->getKey());
 
         // Then the total reads as a dash, never zero
         $testable->assertSeeTextInOrder(['Estimated count', '—', 'Total people', '—']);
@@ -90,7 +88,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $breachIncident = $this->anIncidentAt($stage, $otherUser);
 
         // When staff open the incident's page
-        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $testable = $this->reviewTheBreachIncident($breachIncident->getKey());
 
         // Then the page shows the stage by its word, and the outcome only once the incident is closed
         $this->assertBreachIncidentStageShown($testable, $stage, $otherUser);
@@ -104,7 +102,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         [$breachIncident, $otherUser] = $this->anIncidentCorrectedTwice();
 
         // When staff open the incident's page
-        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $testable = $this->reviewTheBreachIncident($breachIncident->getKey());
 
         // Then the 6 May correction comes first, each with its company and who made it
         $this->assertCorrectionsShownNewestFirst($testable, $otherUser);
@@ -118,7 +116,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $breachIncident = $this->anIncident()->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
 
         // When staff open the incident's page
-        $testable = $this->reviewTheBreachIncident($breachIncident);
+        $testable = $this->reviewTheBreachIncident($breachIncident->getKey());
 
         // Then Contoso's name leads to its company page
         $testable->assertSeeHtml('href="'.ViewCompanyDetail::getUrl(['company' => $this->contosoCompany->getKey()]).'"');
@@ -169,13 +167,6 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
             'the total people' => ['totalPeople', 'totalPeople'],
             'the corrections' => ['corrections', 'corrections'],
         ];
-    }
-
-    protected function reviewTheBreachIncident(BreachIncidentRecord $breachIncident): Testable
-    {
-        $this->actingAs($this->platformAdmin);
-
-        return Livewire::test(ReviewBreachIncident::class, ['breachIncident' => $breachIncident->getKey()]);
     }
 
     /**

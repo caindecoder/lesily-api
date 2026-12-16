@@ -24,6 +24,7 @@ use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
+use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
@@ -338,6 +339,15 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'request_id' => $correlationId,
             'metadata' => null,
             'severity' => 'info',
+        ]);
+    }
+
+    protected function aFalseAlarmFor(string $breachId): MarkBreachFalseAlarmCommand
+    {
+        return MarkBreachFalseAlarmCommand::from([
+            'breachId' => $breachId,
+            'reason' => 'monitoring misconfiguration',
+            'findings' => 'The alert fired on the company\'s own test export.',
         ]);
     }
 }

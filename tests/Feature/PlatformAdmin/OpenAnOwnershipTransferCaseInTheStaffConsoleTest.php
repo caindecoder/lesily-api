@@ -19,8 +19,6 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
 
     protected const string CASE_OPENED = 'The ownership-transfer case is open.';
 
-    protected const string ALREADY_SUBMITTED = 'This form was already submitted.';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -56,7 +54,7 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
 
         // Then the second is refused, and one case is opened
-        $this->assertRefusalSentWith($response, self::ALREADY_SUBMITTED);
+        $this->assertRefusalSentWith($response, self::FORM_ALREADY_SUBMITTED);
         $this->assertOneCaseOpened();
     }
 
@@ -180,23 +178,6 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $pageSnapshot = $this->pageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()), ViewCompanyDetail::class);
 
         return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'openOwnershipTransferCase'));
-    }
-
-    protected function updateSnapshotFrom(TestResponse $updateResponse): string
-    {
-        $snapshot = $updateResponse->json('components.0.snapshot');
-        $this->assertIsString($snapshot);
-
-        return $snapshot;
-    }
-
-    protected function mountOnTheConsole(string $snapshot, string $actionName): TestResponse
-    {
-        return $this->postJson(
-            $this->consoleUrl(app('livewire')->getUpdateUri()),
-            ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
-            ['X-Livewire' => 'true'],
-        );
     }
 
     protected function assertOneCaseOpened(): void
