@@ -152,6 +152,8 @@ class ReviewBreachIncident extends Page
             app(AmendBreachInteractor::class)->execute($amendBreachCommand, $this->platformAdmin(), $this->requestOrigin());
             $this->notifySuccess('The breach incident is corrected.');
             $this->reload();
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
         } catch (NothingToAmendException|BreachAmendmentRefusedException $refusal) {
             $this->refuse($refusal->getMessage());
         }

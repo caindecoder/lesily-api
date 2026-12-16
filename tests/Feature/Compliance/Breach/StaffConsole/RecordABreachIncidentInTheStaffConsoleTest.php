@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Compliance\Breach\StaffConsole;
 
+use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
@@ -211,8 +212,8 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // Given Contoso and another company named apart from it
         $this->otherCompany->update(['name' => 'Northwind Traders']);
 
-        // When staff search the company choices for part of Contoso's name
-        $offeredLabels = $this->companiesOfferedFor('Conto');
+        // When staff search the company choices for a part inside Contoso's name
+        $offeredLabels = $this->companiesOfferedFor('ntos');
 
         // Then only Contoso is offered, by its name and BR number
         $this->assertSame([$this->contosoCompany->getKey() => "{$this->contosoCompany->name} ({$this->contosoCompany->br_number})"], $offeredLabels);
@@ -237,15 +238,12 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
      */
     protected function aRecordForm(array $overrides = []): array
     {
+        $payload = $this->validPayload();
+
         return [
-            'description' => 'A payroll export was emailed to the wrong recipient.',
-            'likelyConsequences' => 'Salary and bank details may be read by one outside person.',
-            'measures' => 'The recipient was asked to delete the file; exports now need a second check.',
-            'dateDiscovered' => '2026-05-04 14:00:00',
-            'severity' => 'high',
-            'companies' => [
-                'contoso-row' => ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40],
-            ],
+            ...$payload,
+            'dateDiscovered' => CarbonImmutable::parse($payload['dateDiscovered'])->format('Y-m-d H:i:s'),
+            'companies' => ['contoso-row' => $payload['companies'][0]],
             ...$overrides,
         ];
     }
