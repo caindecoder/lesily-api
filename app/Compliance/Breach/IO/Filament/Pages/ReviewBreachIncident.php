@@ -3,15 +3,32 @@
 namespace App\Compliance\Breach\IO\Filament\Pages;
 
 use Filament\Pages\Page;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Livewire\Attributes\Locked;
+use App\Companies\Entities\Company;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
+use App\Compliance\Breach\Enums\BreachStage;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Forms\Components\DateTimePicker;
+use Illuminate\Validation\ValidationException;
+use App\Compliance\Breach\Enums\BreachDataType;
+use App\Compliance\Breach\Enums\BreachSeverity;
 use App\Compliance\Breach\Entities\BreachAmendment;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use App\Compliance\Breach\Exceptions\NothingToAmendException;
+use App\Compliance\Breach\UseCases\Commands\AmendBreachCommand;
+use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
+use App\Compliance\Breach\Exceptions\BreachAmendmentRefusedException;
+use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachAsAdminInteractor;
@@ -69,6 +86,112 @@ class ReviewBreachIncident extends Page
         $this->corrections = $this->correctionsOf($reviewedBreachIncident);
         $this->stage = $reviewedBreachIncident->stage->value;
         $this->currentFacts = $this->currentFactsOf($reviewedBreachIncident);
+    }
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('amendBreach')
+                ->label('Correct the incident')
+                ->visible(fn (): bool => in_array($this->stage, [BreachStage::Recorded->value, BreachStage::CompaniesNotified->value], true))
+                ->mountUsing(fn (Schema $schema) => $schema->fill($this->currentFacts))
+                ->schema([
+                    Textarea::make('reason')->label('Why the correction'),
+                    Textarea::make('description')->label('What happened'),
+                    Textarea::make('likelyConsequences')->label('Likely consequences'),
+                    Textarea::make('measures')->label('Measures taken'),
+                    DateTimePicker::make('dateDiscovered')->label('Discovered (UTC)')->seconds()->timezone('UTC')
+                        ->disabled(fn (): bool => $this->isAfterTheNotices()),
+                    Select::make('severity')->label('Severity')
+                        ->disabled(fn (): bool => $this->isAfterTheNotices())
+                        ->options(array_combine(
+                            array_column(BreachSeverity::cases(), 'value'),
+                            array_map(fn (BreachSeverity $breachSeverity): string => $breachSeverity->label(), BreachSeverity::cases()),
+                        )),
+                    Repeater::make('companies')->label('Affected companies')->defaultItems(0)
+                        ->addable(fn (): bool => ! $this->isAfterTheNotices())
+                        ->deletable(fn (): bool => ! $this->isAfterTheNotices())
+                        ->schema([
+                            Select::make('companyId')->label('Company')->searchable()
+                                ->disabled(fn (): bool => $this->isAfterTheNotices())->saved()
+                                ->getSearchResultsUsing(fn (string $search): array => Company::namesMatching($search))
+                                ->getOptionLabelUsing(fn (string $value): ?string => Company::namesOf([$value])[$value] ?? null),
+                            Select::make('dataTypes')->label('Data types')->multiple()
+                                ->options(array_column(BreachDataType::cases(), 'value', 'value')),
+                            TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
+                        ]),
+                ])
+                ->action(fn (array $data) => $this->amendBreach($data)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function amendBreach(array $data): void
+    {
+        try {
+            $amendBreachCommand = AmendBreachCommand::validateAndCreate($this->amendmentInputOf($data));
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
+        }
+
+        try {
+            app(AmendBreachInteractor::class)->execute($amendBreachCommand, $this->platformAdmin(), $this->requestOrigin());
+        } catch (NothingToAmendException|BreachAmendmentRefusedException $refusal) {
+            $this->refuse($refusal->getMessage());
+
+            return;
+        }
+
+        $this->notifySuccess('The breach incident is corrected.');
+        $this->reload();
+    }
+
+    protected function isAfterTheNotices(): bool
+    {
+        return $this->stage === BreachStage::CompaniesNotified->value;
+    }
+
+    protected function refuse(string $message): void
+    {
+        $this->notifyRefusal($message);
+        $this->reload();
+    }
+
+    protected function reload(): void
+    {
+        $this->redirect(static::getUrl(['breachIncident' => $this->breachIncidentId]));
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function amendmentInputOf(array $data): array
+    {
+        $input = ['breachId' => $this->breachIncidentId, 'reason' => $data['reason']];
+
+        foreach (['description', 'likelyConsequences', 'measures', 'severity'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $input[$key] = $data[$key];
+            }
+        }
+
+        if (array_key_exists('dateDiscovered', $data)) {
+            $input['dateDiscovered'] = $data['dateDiscovered'] === null
+                ? null
+                : CarbonImmutable::parse($data['dateDiscovered'], 'UTC')->format(RecordBreachCommand::DATE_DISCOVERED_FORMAT);
+        }
+
+        if (array_key_exists('companies', $data)) {
+            $input['companies'] = array_values($data['companies']);
+        }
+
+        return $input;
     }
 
     public function content(Schema $schema): Schema

@@ -188,22 +188,6 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     /**
      * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
      */
-    protected function anIncidentAt(string $stage, User $otherUser): BreachIncidentRecord
-    {
-        $breachIncident = (match ($stage) {
-            'recorded' => $this->anIncident(),
-            'companies_notified' => $this->anIncident()->companiesNotified(),
-            'resolved' => $this->anIncident()->resolved()->closedBy($otherUser),
-            'false_alarm' => $this->anIncident()->falseAlarm()->closedBy($otherUser),
-        })->createOne();
-        BreachIncidentCompany::factory()->forIncident($breachIncident, $this->contosoCompany)->notified()->createOne();
-
-        return $breachIncident;
-    }
-
-    /**
-     * @param  'recorded'|'companies_notified'|'resolved'|'false_alarm'  $stage
-     */
     protected function assertBreachIncidentStageShown(Testable $testable, string $stage, User $otherUser): void
     {
         $testable->assertSeeTextInOrder(match ($stage) {
