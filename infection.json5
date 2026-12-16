@@ -330,14 +330,14 @@
                 "App\\Companies\\Entities\\Company::owner",
             ],
         },
-        // L-CONSOLE-TOKEN (P5 tuning, PA64 s392): the value the staff console's open-case
-        // form token is claimed with has no observable effect - any value blocks a second
-        // Cache::add of the same key. The claim is its own method so the entry reaches
-        // nothing else. REMOVE WHEN the token moves to a shared helper (W5, the breach
-        // record page) - re-key the entry there.
+        // L-CONSOLE-TOKEN (P5 tuning, PA64 s392; re-keyed to the shared trait PA75 s398):
+        // the value a staff console form token is claimed with has no observable effect -
+        // any value blocks a second Cache::add of the same key. The claim is its own method
+        // so the entry reaches nothing else. REMOVE WHEN the claim stores a value something
+        // reads back.
         "TrueValue": {
             ignore: [
-                "App\\Companies\\IO\\Filament\\Pages\\ViewCompanyDetail::claimOpenCaseToken",
+                "App\\Foundation\\Auth\\IO\\Filament\\Concerns\\SubmitsAFormOnce::claimFormToken",
             ],
         },
         // L-EQUIV-MISC: invitations.role_id and company_user.role_id are NOT NULL + FK

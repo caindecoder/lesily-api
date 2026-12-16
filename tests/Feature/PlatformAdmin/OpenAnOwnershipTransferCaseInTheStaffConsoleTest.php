@@ -63,15 +63,15 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
     {
         // Given Contoso's page is open with its form token
         $testable = $this->openTheCompanyDetail();
-        $openCaseToken = $testable->get('openCaseToken');
+        $formToken = $testable->get('formToken');
 
         // When a client changes the token
         try {
-            $testable->set('openCaseToken', 'a-token-of-their-own');
+            $testable->set('formToken', 'a-token-of-their-own');
             $this->fail('the form token was changed');
         } catch (CannotUpdateLockedPropertyException) {
             // Then the change is refused, and the page keeps its own token
-            $testable->assertSet('openCaseToken', $openCaseToken);
+            $testable->assertSet('formToken', $formToken);
         }
     }
 
