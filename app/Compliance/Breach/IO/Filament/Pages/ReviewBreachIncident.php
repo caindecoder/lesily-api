@@ -48,6 +48,13 @@ class ReviewBreachIncident extends Page
     #[Locked]
     public array $corrections;
 
+    #[Locked]
+    public string $stage;
+
+    /** @var array{description: string, likelyConsequences: string, measures: string, dateDiscovered: string, severity: string, companies: array<int, array{companyId: string, dataTypes: list<string>, estimatedCount: ?int}>} */
+    #[Locked]
+    public array $currentFacts;
+
     public function mount(string $breachIncident): void
     {
         $reviewBreachAsAdminCommand = ReviewBreachAsAdminCommand::validateAndCreate(['breachIncident' => $breachIncident]);
@@ -60,6 +67,8 @@ class ReviewBreachIncident extends Page
         $this->totalPeople = $reviewedBreachIncident->totalEstimatedCount();
         $this->outcome = $this->outcomeOf($reviewedBreachIncident);
         $this->corrections = $this->correctionsOf($reviewedBreachIncident);
+        $this->stage = $reviewedBreachIncident->stage->value;
+        $this->currentFacts = $this->currentFactsOf($reviewedBreachIncident);
     }
 
     public function content(Schema $schema): Schema
@@ -107,6 +116,28 @@ class ReviewBreachIncident extends Page
             'Recorded on' => $breachIncident->recorded_at->format('Y-m-d'),
             'Recorded by' => $breachIncident->recordedBy->name,
             'Companies notified on' => $breachIncident->companies_notified_at?->format('Y-m-d'),
+        ];
+    }
+
+    /**
+     * @return array{description: string, likelyConsequences: string, measures: string, dateDiscovered: string, severity: string, companies: array<int, array{companyId: string, dataTypes: list<string>, estimatedCount: ?int}>}
+     */
+    protected function currentFactsOf(BreachIncidentRecord $breachIncident): array
+    {
+        return [
+            'description' => $breachIncident->description,
+            'likelyConsequences' => $breachIncident->likely_consequences,
+            'measures' => $breachIncident->measures,
+            'dateDiscovered' => $breachIncident->date_discovered->utc()->format('Y-m-d H:i:s'),
+            'severity' => $breachIncident->severity->value,
+            'companies' => $breachIncident->companies
+                ->map(fn (BreachIncidentCompany $breachIncidentCompany): array => [
+                    'companyId' => $breachIncidentCompany->company_id,
+                    'dataTypes' => $breachIncidentCompany->data_types,
+                    'estimatedCount' => $breachIncidentCompany->estimated_count,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 

@@ -160,12 +160,15 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     public static function provideBreachIncidentFields(): array
     {
         return [
+            'the incident id' => ['breachIncidentId', 'breachIncidentId'],
             'the incident' => ['incident', 'incident'],
+            'the stage' => ['stage', 'stage'],
             'a key inside the incident, refused as the incident' => ['incident.Stage', 'incident'],
             'the outcome' => ['outcome', 'outcome'],
             'the companies' => ['companies', 'companies'],
             'the total people' => ['totalPeople', 'totalPeople'],
             'the corrections' => ['corrections', 'corrections'],
+            'the current facts' => ['currentFacts', 'currentFacts'],
         ];
     }
 
