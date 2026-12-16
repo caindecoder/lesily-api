@@ -114,7 +114,7 @@ class ReviewBreachIncident extends Page
                             array_column(BreachSeverity::cases(), 'value'),
                             array_map(fn (BreachSeverity $breachSeverity): string => $breachSeverity->label(), BreachSeverity::cases()),
                         )),
-                    Repeater::make('companies')->label('Affected companies')->defaultItems(0)
+                    Repeater::make('companies')->label('Affected companies')
                         ->addable(fn (): bool => ! $this->isAfterTheNotices())
                         ->deletable(fn (): bool => ! $this->isAfterTheNotices())
                         ->schema([
@@ -150,14 +150,11 @@ class ReviewBreachIncident extends Page
 
         try {
             app(AmendBreachInteractor::class)->execute($amendBreachCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The breach incident is corrected.');
+            $this->reload();
         } catch (NothingToAmendException|BreachAmendmentRefusedException $refusal) {
             $this->refuse($refusal->getMessage());
-
-            return;
         }
-
-        $this->notifySuccess('The breach incident is corrected.');
-        $this->reload();
     }
 
     /**
@@ -179,14 +176,11 @@ class ReviewBreachIncident extends Page
 
         try {
             app(AddBreachCompanyInteractor::class)->execute($addBreachCompanyCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The company is added and told.');
+            $this->reload();
         } catch (LateBreachCompanyRefusedException $lateBreachCompanyRefusedException) {
             $this->refuse($lateBreachCompanyRefusedException->getMessage());
-
-            return;
         }
-
-        $this->notifySuccess('The company is added and told.');
-        $this->reload();
     }
 
     protected function isAfterTheNotices(): bool
@@ -226,7 +220,7 @@ class ReviewBreachIncident extends Page
         }
 
         if (array_key_exists('companies', $data)) {
-            $input['companies'] = array_values($data['companies']);
+            $input['companies'] = $data['companies'];
         }
 
         return $input;

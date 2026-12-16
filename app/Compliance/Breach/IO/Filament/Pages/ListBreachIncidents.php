@@ -105,7 +105,7 @@ class ListBreachIncidents extends Page implements HasTable
                 'measures' => $data['measures'],
                 'dateDiscovered' => $this->discoveredMomentOf($data['dateDiscovered']),
                 'severity' => $data['severity'],
-                'companies' => array_values($data['companies']),
+                'companies' => $data['companies'],
             ]);
         } catch (ValidationException $validationException) {
             $this->releaseFormToken();
@@ -116,13 +116,13 @@ class ListBreachIncidents extends Page implements HasTable
         try {
             $breachIncident = app(RecordBreachInteractor::class)
                 ->execute($recordBreachCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The breach is recorded.');
+            $this->redirect(ReviewBreachIncident::getUrl(['breachIncident' => $breachIncident->getKey()]));
         } catch (Throwable $throwable) {
             $this->releaseFormToken();
 
             throw $throwable;
         }
-        $this->notifySuccess('The breach is recorded.');
-        $this->redirect(ReviewBreachIncident::getUrl(['breachIncident' => $breachIncident->getKey()]));
     }
 
     protected function discoveredMomentOf(?string $enteredMoment): ?string

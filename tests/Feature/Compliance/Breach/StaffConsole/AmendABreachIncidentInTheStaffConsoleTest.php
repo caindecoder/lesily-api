@@ -33,6 +33,21 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
     }
 
     #[Test]
+    public function when_staff_clear_the_discovery_date_then_the_field_shows_why_and_nothing_changes(): void
+    {
+        // Given a recorded incident open on its page
+        $breachId = $this->aRecordedIncident();
+        $testable = $this->reviewTheBreachIncident($breachId);
+
+        // When staff clear the discovery date, giving a reason
+        $testable->callAction('amendBreach', data: ['reason' => self::CORRECTION_REASON, 'dateDiscovered' => null]);
+
+        // Then the field shows why, and nothing changes
+        $testable->assertHasActionErrors(['dateDiscovered' => 'The date discovered field is required.']);
+        $this->assertNotAmended($breachId);
+    }
+
+    #[Test]
     public function when_the_amendment_changes_nothing_then_the_refusal_is_shown_and_the_page_reloads(): void
     {
         // Given a recorded incident open on its page, its form filled with what it holds

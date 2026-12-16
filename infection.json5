@@ -76,6 +76,11 @@
                 // equivalent class as Role::findByCode — protected is still reached. REMOVE WHEN
                 // namesByCode stops being called statically on the model.
                 "App\\Foundation\\CountryConfig\\Entities\\Country::namesByCode",
+                // The staff console's company picker (UC-1-072, UC-1-130): the same Model::__callStatic
+                // equivalent class as Role::findByCode — protected is still reached. REMOVE WHEN
+                // namesMatching / namesOf stop being called statically on the model.
+                "App\\Companies\\Entities\\Company::namesMatching",
+                "App\\Companies\\Entities\\Company::namesOf",
                 // An abstract parent command whose every child overrides rules() publicly
                 // and spreads parent::rules(): spatie calls rules() on the concrete class
                 // (DataValidationRulesResolver), and a protected parent method is still
