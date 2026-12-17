@@ -75,6 +75,10 @@ class ReviewBreachIncident extends Page
     #[Locked]
     public array $currentFacts;
 
+    /** @var list<string> */
+    #[Locked]
+    public array $filingsWaiting;
+
     public function mount(string $breachIncident): void
     {
         $reviewBreachAsAdminCommand = ReviewBreachAsAdminCommand::validateAndCreate(['breachIncident' => $breachIncident]);
@@ -89,6 +93,7 @@ class ReviewBreachIncident extends Page
         $this->corrections = $this->correctionsOf($reviewedBreachIncident);
         $this->stage = $reviewedBreachIncident->stage->value;
         $this->currentFacts = $this->currentFactsOf($reviewedBreachIncident);
+        $this->filingsWaiting = [];
     }
 
     /**

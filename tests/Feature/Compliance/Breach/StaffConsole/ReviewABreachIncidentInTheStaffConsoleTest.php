@@ -169,6 +169,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
             'the total people' => ['totalPeople', 'totalPeople'],
             'the corrections' => ['corrections', 'corrections'],
             'the current facts' => ['currentFacts', 'currentFacts'],
+            'the waiting filings' => ['filingsWaiting', 'filingsWaiting'],
         ];
     }
 
