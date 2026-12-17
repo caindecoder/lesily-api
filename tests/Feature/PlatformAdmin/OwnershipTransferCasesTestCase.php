@@ -10,7 +10,6 @@ use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\AssertsAuditTrail;
 use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
 use Tests\Concerns\AssertsMembershipAuditRows;
 use App\Companies\Entities\OwnershipTransferCase;
@@ -201,14 +200,5 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $testable->assertNotified(Notification::make()->title($message)->danger());
         $testable->assertHasNoActionErrors();
         $testable->assertRedirect(ReviewOwnershipTransferCase::getUrl(['case' => $ownershipTransferCase->getKey()]));
-    }
-
-    /**
-     * @param  list<class-string>  $exceptionClasses
-     */
-    protected function assertReportedExactly(array $exceptionClasses): void
-    {
-        Exceptions::assertReportedCount(count($exceptionClasses));
-        array_map(fn (string $exceptionClass) => Exceptions::assertReported($exceptionClass), $exceptionClasses);
     }
 }

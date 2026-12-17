@@ -16,6 +16,7 @@ use App\Companies\Entities\CompanyUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use App\Companies\Values\PlatformCounts;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
@@ -384,5 +385,14 @@ abstract class PlatformAdminTestCase extends TestCase
             ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
             ['X-Livewire' => 'true'],
         );
+    }
+
+    /**
+     * @param  list<class-string>  $exceptionClasses
+     */
+    protected function assertReportedExactly(array $exceptionClasses): void
+    {
+        Exceptions::assertReportedCount(count($exceptionClasses));
+        array_map(fn (string $exceptionClass) => Exceptions::assertReported($exceptionClass), $exceptionClasses);
     }
 }

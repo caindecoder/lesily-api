@@ -30,8 +30,6 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
 
     protected const string SUMMARY = 'One file reached one outside person, who deleted it; no further reading was found.';
 
-    protected const string PAST_THE_DEADLINE = '2026-05-08T10:00:00Z';
-
     protected const string RESOLVED_AT = '2026-05-08 10:00:00';
 
     protected const string RESOLVED_AT_ISO = '2026-05-08T10:00:00+00:00';

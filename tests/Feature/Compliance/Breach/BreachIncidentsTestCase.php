@@ -30,6 +30,8 @@ use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
+    protected const string PAST_THE_DEADLINE = '2026-05-08T10:00:00Z';
+
     protected Company $contosoCompany;
 
     protected Company $otherCompany;
@@ -73,12 +75,17 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'companyId' => $company->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40,
         ], $companies)]);
 
+        $this->notifyTheCompaniesOf($breachId, ...$companies);
+
+        return $breachId;
+    }
+
+    protected function notifyTheCompaniesOf(string $breachId, Company ...$companies): void
+    {
         $parts = collect($companies)->mapWithKeys(fn (Company $company): array => [
             $company->getKey() => ['description' => 'A payroll export was emailed to the wrong recipient.'],
         ])->all();
         BreachIncident::retrieve($breachId)->notifyCompanies($this->platformAdmin, $parts)->persist();
-
-        return $breachId;
     }
 
     protected function aFilingRequestBy(Company $company, string $breachId): User
@@ -97,11 +104,16 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         $breachId = $this->aNotifiedIncident($company);
         $this->aFilingRequestBy($company, $breachId);
 
+        $this->fileForTheRegulator($breachId, $company);
+
+        return $breachId;
+    }
+
+    protected function fileForTheRegulator(string $breachId, Company $company): void
+    {
         BreachIncident::retrieve($breachId)
             ->fileWithRegulator($this->aFilingCommandFor($breachId, $company), $this->platformAdmin, $this->aRegulatorFiling())
             ->persist();
-
-        return $breachId;
     }
 
     protected function aFilingCommandFor(string $breachId, Company $company): FileBreachWithRegulatorCommand
