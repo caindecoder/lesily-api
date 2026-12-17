@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\Events\BreachFiledWithRegulator;
+use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\Exceptions\RegulatorAddressNotConfiguredException;
 
@@ -143,7 +144,7 @@ class FileABreachWithTheRegulatorInTheStaffConsoleTest extends BreachStaffConsol
 
     protected function assertFiledFromThePage(Testable $testable, string $breachId): void
     {
-        $this->assertSame([$this->contosoCompany->getKey()], LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachFiledWithRegulator::class)->get()->map(fn (LesilyStoredEvent $lesilyStoredEvent): mixed => $lesilyStoredEvent->event_properties['companyId'])->all());
+        $this->assertSame([$this->contosoCompany->getKey()], LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachFiledWithRegulator::class)->get()->map(fn (EloquentStoredEvent $eloquentStoredEvent): mixed => $eloquentStoredEvent->event_properties['companyId'])->all());
         $this->assertDatabaseHas('audit_trail', ['action' => 'breach_filed_with_regulator', 'severity' => 'critical', 'subject_id' => $breachId]);
         $testable->assertActionDoesNotExist($this->theFileButtonOf($this->otherCompany));
         $testable->assertActionExists($this->theFileButtonOf($this->contosoCompany), fn (Action $action): bool => $action->isConfirmationRequired());

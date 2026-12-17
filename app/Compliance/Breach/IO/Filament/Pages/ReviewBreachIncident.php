@@ -88,7 +88,7 @@ class ReviewBreachIncident extends Page
     #[Locked]
     public array $currentFacts;
 
-    /** @var list<string> */
+    /** @var array<int, string> */
     #[Locked]
     public array $filingsWaiting;
 
@@ -425,7 +425,7 @@ class ReviewBreachIncident extends Page
     }
 
     /**
-     * @return list<string>
+     * @return array<int, string>
      */
     protected function filingsWaitingOf(BreachIncidentRecord $breachIncident): array
     {
