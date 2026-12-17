@@ -115,15 +115,15 @@ class ReviewBreachIncident extends Page
     protected function getHeaderActions(): array
     {
         return [
-            $this->notifyCompaniesAction(),
-            $this->resolveIncidentAction(),
-            $this->markFalseAlarmAction(),
-            $this->amendBreachAction(),
-            $this->addLateCompanyAction(),
+            $this->notifyCompaniesButton(),
+            $this->resolveIncidentButton(),
+            $this->markFalseAlarmButton(),
+            $this->amendBreachButton(),
+            $this->addLateCompanyButton(),
         ];
     }
 
-    protected function notifyCompaniesAction(): Action
+    protected function notifyCompaniesButton(): Action
     {
         return Action::make('notifyCompanies')
             ->label('Notify affected companies')
@@ -132,7 +132,7 @@ class ReviewBreachIncident extends Page
             ->action(fn () => $this->notifyCompanies());
     }
 
-    protected function resolveIncidentAction(): Action
+    protected function resolveIncidentButton(): Action
     {
         return Action::make('resolveIncident')
             ->label('Resolve')
@@ -146,7 +146,7 @@ class ReviewBreachIncident extends Page
             ->action(fn (array $data) => $this->resolveIncident($data));
     }
 
-    protected function markFalseAlarmAction(): Action
+    protected function markFalseAlarmButton(): Action
     {
         return Action::make('markFalseAlarm')
             ->label('Mark as false alarm')
@@ -159,7 +159,7 @@ class ReviewBreachIncident extends Page
             ->action(fn (array $data) => $this->markFalseAlarm($data));
     }
 
-    protected function amendBreachAction(): Action
+    protected function amendBreachButton(): Action
     {
         return Action::make('amendBreach')
             ->label('Correct the incident')
@@ -190,7 +190,7 @@ class ReviewBreachIncident extends Page
             ->action(fn (array $data) => $this->amendBreach($data));
     }
 
-    protected function addLateCompanyAction(): Action
+    protected function addLateCompanyButton(): Action
     {
         return Action::make('addLateCompany')
             ->label('Add a company found late')
