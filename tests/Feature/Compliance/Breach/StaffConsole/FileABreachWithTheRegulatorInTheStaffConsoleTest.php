@@ -90,16 +90,19 @@ class FileABreachWithTheRegulatorInTheStaffConsoleTest extends BreachStaffConsol
     #[Test]
     public function when_staff_confirm_the_filing_then_it_is_filed_for_that_company_and_the_page_shows_it(): void
     {
-        // Given an incident on Contoso and the other company, both notified, only Contoso asking Lesily to file, open on its page
+        // Given an incident on Contoso and on the other company - named Fabrikam, so it is listed after Contoso,
+        // and given its owner, who is told of the breach - both notified and both asking Lesily to file, open on its page
+        $this->otherCompany->update(['name' => self::OTHER_COMPANY_NAME]);
         $this->anOwnerOf($this->otherCompany);
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
+        $this->aFilingRequestBy($this->otherCompany, $breachId);
         $testable = $this->reviewTheBreachIncident($breachId);
 
-        // When staff confirm filing the breach for Contoso
-        $testable->callAction($this->theFileButtonOf($this->contosoCompany));
+        // When staff confirm filing the breach for Fabrikam
+        $testable->callAction($this->theFileButtonOf($this->otherCompany));
 
-        // Then the breach is filed for Contoso alone, the success is shown after a confirmation, and the page reloads
+        // Then the breach is filed for Fabrikam alone, Contoso's request still waits, the success is shown after a confirmation, and the page reloads
         $this->assertFiledFromThePage($testable, $breachId);
     }
 
@@ -144,10 +147,10 @@ class FileABreachWithTheRegulatorInTheStaffConsoleTest extends BreachStaffConsol
 
     protected function assertFiledFromThePage(Testable $testable, string $breachId): void
     {
-        $this->assertSame([$this->contosoCompany->getKey()], LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachFiledWithRegulator::class)->get()->map(fn (EloquentStoredEvent $eloquentStoredEvent): mixed => $eloquentStoredEvent->event_properties['companyId'])->all());
+        $this->assertSame([$this->otherCompany->getKey()], LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachFiledWithRegulator::class)->get()->map(fn (EloquentStoredEvent $eloquentStoredEvent): mixed => $eloquentStoredEvent->event_properties['companyId'])->all());
         $this->assertDatabaseHas('audit_trail', ['action' => 'breach_filed_with_regulator', 'severity' => 'critical', 'subject_id' => $breachId]);
-        $testable->assertActionDoesNotExist($this->theFileButtonOf($this->otherCompany));
-        $testable->assertActionExists($this->theFileButtonOf($this->contosoCompany), fn (Action $action): bool => $action->isConfirmationRequired());
+        $testable->assertActionVisible($this->theFileButtonOf($this->contosoCompany));
+        $testable->assertActionExists($this->theFileButtonOf($this->otherCompany), fn (Action $action): bool => $action->isConfirmationRequired());
         $this->assertBreachActionSucceeded($testable, $breachId, self::FILED);
     }
 }

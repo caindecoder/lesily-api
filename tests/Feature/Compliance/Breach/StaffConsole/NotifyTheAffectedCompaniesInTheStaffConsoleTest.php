@@ -52,7 +52,7 @@ class NotifyTheAffectedCompaniesInTheStaffConsoleTest extends BreachStaffConsole
 
     // Happy
     #[Test]
-    public function when_staff_confirm_the_notice_then_every_company_is_notified_and_the_page_shows_it(): void
+    public function when_staff_confirm_the_notice_then_the_companies_are_notified_and_the_page_shows_it(): void
     {
         // Given a recorded incident on Contoso, open on its page
         $breachId = $this->aRecordedIncident();

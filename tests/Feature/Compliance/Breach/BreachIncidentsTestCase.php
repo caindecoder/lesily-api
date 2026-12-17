@@ -90,7 +90,7 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 
     protected function aFilingRequestBy(Company $company, string $breachId): User
     {
-        $owner = $company->is($this->company) ? $this->owner : $this->anOwnerOf($company);
+        $owner = $company->is($this->company) ? $this->owner : ($company->owner() ?? $this->anOwnerOf($company));
 
         BreachIncident::retrieve($breachId)
             ->requestFiling(RequestBreachFilingCommand::from(['breachId' => $breachId, 'company' => $company]), $owner)

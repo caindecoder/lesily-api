@@ -126,7 +126,7 @@ class ReviewBreachIncident extends Page
     protected function notifyCompaniesAction(): Action
     {
         return Action::make('notifyCompanies')
-            ->label('Notify the affected companies')
+            ->label('Notify affected companies')
             ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
             ->requiresConfirmation()
             ->action(fn () => $this->notifyCompanies());
@@ -149,7 +149,7 @@ class ReviewBreachIncident extends Page
     protected function markFalseAlarmAction(): Action
     {
         return Action::make('markFalseAlarm')
-            ->label('Close as a false alarm')
+            ->label('Mark as false alarm')
             ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
             ->requiresConfirmation()
             ->schema([
