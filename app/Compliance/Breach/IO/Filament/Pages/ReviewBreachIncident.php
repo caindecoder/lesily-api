@@ -29,14 +29,17 @@ use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Compliance\Breach\Exceptions\BreachAmendmentRefusedException;
 use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
+use App\Compliance\Breach\Exceptions\BreachFalseAlarmRefusedException;
 use App\Compliance\Breach\IO\Filament\Components\BreachDataTypePicker;
 use App\Compliance\Breach\Exceptions\LateBreachCompanyRefusedException;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
 use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
+use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
 use App\Compliance\Breach\UseCases\Interactors\AddBreachCompanyInteractor;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachAsAdminInteractor;
+use App\Compliance\Breach\UseCases\Interactors\MarkBreachFalseAlarmInteractor;
 use App\Compliance\Breach\UseCases\Interactors\NotifyBreachCompaniesInteractor;
 
 class ReviewBreachIncident extends Page
@@ -110,6 +113,15 @@ class ReviewBreachIncident extends Page
                 ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
                 ->requiresConfirmation()
                 ->action(fn () => $this->notifyCompanies()),
+            Action::make('markFalseAlarm')
+                ->label('Close as a false alarm')
+                ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
+                ->requiresConfirmation()
+                ->schema([
+                    Textarea::make('reason')->label('Why it is a false alarm'),
+                    Textarea::make('findings')->label('What was found'),
+                ])
+                ->action(fn (array $data) => $this->markFalseAlarm($data)),
             Action::make('amendBreach')
                 ->label('Correct the incident')
                 ->visible(fn (): bool => in_array($this->stage, [BreachStage::Recorded->value, BreachStage::CompaniesNotified->value], true))
@@ -160,6 +172,30 @@ class ReviewBreachIncident extends Page
             $this->reload();
         } catch (BreachIncidentNotRecordedException $breachIncidentNotRecordedException) {
             $this->refuse($breachIncidentNotRecordedException->getMessage());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function markFalseAlarm(array $data): void
+    {
+        try {
+            $markBreachFalseAlarmCommand = MarkBreachFalseAlarmCommand::validateAndCreate([
+                'breachId' => $this->breachIncidentId,
+                'reason' => $data['reason'],
+                'findings' => $data['findings'],
+            ]);
+        } catch (ValidationException $validationException) {
+            throw $this->onTheActionForm($validationException);
+        }
+
+        try {
+            app(MarkBreachFalseAlarmInteractor::class)->execute($markBreachFalseAlarmCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The breach incident is closed as a false alarm.');
+            $this->reload();
+        } catch (BreachFalseAlarmRefusedException $breachFalseAlarmRefusedException) {
+            $this->refuse($breachFalseAlarmRefusedException->getMessage());
         }
     }
 
