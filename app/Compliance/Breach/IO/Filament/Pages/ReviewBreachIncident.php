@@ -27,6 +27,7 @@ use App\Compliance\Breach\Exceptions\NothingToAmendException;
 use App\Compliance\Breach\UseCases\Commands\AmendBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
+use App\Compliance\Breach\Exceptions\BreachFilingNotOpenException;
 use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Compliance\Breach\Exceptions\BreachAmendmentRefusedException;
 use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
@@ -41,9 +42,12 @@ use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
 use App\Compliance\Breach\UseCases\Interactors\AddBreachCompanyInteractor;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
+use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
+use App\Compliance\Breach\Exceptions\RegulatorAddressNotConfiguredException;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachAsAdminInteractor;
 use App\Compliance\Breach\UseCases\Interactors\MarkBreachFalseAlarmInteractor;
 use App\Compliance\Breach\UseCases\Interactors\NotifyBreachCompaniesInteractor;
+use App\Compliance\Breach\UseCases\Interactors\FileBreachWithRegulatorInteractor;
 
 class ReviewBreachIncident extends Page
 {
@@ -102,7 +106,7 @@ class ReviewBreachIncident extends Page
         $this->corrections = $this->correctionsOf($reviewedBreachIncident);
         $this->stage = $reviewedBreachIncident->stage->value;
         $this->currentFacts = $this->currentFactsOf($reviewedBreachIncident);
-        $this->filingsWaiting = [];
+        $this->filingsWaiting = $this->filingsWaitingOf($reviewedBreachIncident);
     }
 
     /**
@@ -185,6 +189,22 @@ class ReviewBreachIncident extends Page
             $this->reload();
         } catch (BreachIncidentNotRecordedException $breachIncidentNotRecordedException) {
             $this->refuse($breachIncidentNotRecordedException->getMessage());
+        }
+    }
+
+    protected function fileWithRegulator(string $companyId): void
+    {
+        $fileBreachWithRegulatorCommand = FileBreachWithRegulatorCommand::validateAndCreate(['breachId' => $this->breachIncidentId, 'company' => $companyId]);
+
+        try {
+            app(FileBreachWithRegulatorInteractor::class)->execute($fileBreachWithRegulatorCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The breach is filed with the regulator.');
+            $this->reload();
+        } catch (RegulatorAddressNotConfiguredException $regulatorAddressNotConfiguredException) {
+            report($regulatorAddressNotConfiguredException);
+            $this->refuse('Filing with the regulator is unavailable: no regulator address is configured.');
+        } catch (BreachFilingNotOpenException $breachFilingNotOpenException) {
+            $this->refuse($breachFilingNotOpenException->getMessage());
         }
     }
 
@@ -334,7 +354,13 @@ class ReviewBreachIncident extends Page
             Section::make('Incident')->schema($this->entries($this->incident)),
             Section::make('Companies')->schema([
                 ...array_map(
-                    fn (array $company): Section => Section::make()->schema([
+                    fn (array $company): Section => Section::make()->key('company-'.$company['id'])->afterHeader([
+                        Action::make('fileWithRegulator')
+                            ->label('File with the regulator')
+                            ->visible(fn (): bool => in_array($company['id'], $this->filingsWaiting, true))
+                            ->requiresConfirmation()
+                            ->action(fn () => $this->fileWithRegulator($company['id'])),
+                    ])->schema([
                         TextEntry::make('company')->label('Company')->state($company['name'])
                             ->url(ViewCompanyDetail::getUrl(['company' => $company['id']])),
                         ...$this->entries($company['facts']),
@@ -396,6 +422,18 @@ class ReviewBreachIncident extends Page
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function filingsWaitingOf(BreachIncidentRecord $breachIncident): array
+    {
+        return $breachIncident->companies
+            ->filter(fn (BreachIncidentCompany $breachIncidentCompany): bool => $breachIncidentCompany->filing_requested_at !== null && $breachIncidentCompany->filed_at === null)
+            ->map(fn (BreachIncidentCompany $breachIncidentCompany): string => $breachIncidentCompany->company_id)
+            ->values()
+            ->all();
     }
 
     /**
