@@ -32,9 +32,12 @@ use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
 use App\Compliance\Breach\IO\Filament\Components\BreachDataTypePicker;
 use App\Compliance\Breach\Exceptions\LateBreachCompanyRefusedException;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachAsAdminCommand;
+use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
+use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
 use App\Compliance\Breach\UseCases\Interactors\AddBreachCompanyInteractor;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachAsAdminInteractor;
+use App\Compliance\Breach\UseCases\Interactors\NotifyBreachCompaniesInteractor;
 
 class ReviewBreachIncident extends Page
 {
@@ -102,6 +105,11 @@ class ReviewBreachIncident extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('notifyCompanies')
+                ->label('Notify the affected companies')
+                ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
+                ->requiresConfirmation()
+                ->action(fn () => $this->notifyCompanies()),
             Action::make('amendBreach')
                 ->label('Correct the incident')
                 ->visible(fn (): bool => in_array($this->stage, [BreachStage::Recorded->value, BreachStage::CompaniesNotified->value], true))
@@ -140,6 +148,19 @@ class ReviewBreachIncident extends Page
                 ])
                 ->action(fn (array $data) => $this->addLateCompany($data)),
         ];
+    }
+
+    protected function notifyCompanies(): void
+    {
+        $notifyBreachCompaniesCommand = NotifyBreachCompaniesCommand::validateAndCreate(['breachId' => $this->breachIncidentId]);
+
+        try {
+            app(NotifyBreachCompaniesInteractor::class)->execute($notifyBreachCompaniesCommand, $this->platformAdmin(), $this->requestOrigin());
+            $this->notifySuccess('The affected companies are notified.');
+            $this->reload();
+        } catch (BreachIncidentNotRecordedException $breachIncidentNotRecordedException) {
+            $this->refuse($breachIncidentNotRecordedException->getMessage());
+        }
     }
 
     /**
