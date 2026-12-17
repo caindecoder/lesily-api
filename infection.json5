@@ -359,7 +359,7 @@
                 // false_alarm_at (BreachIncidentProjector onBreachResolved, onBreachMarkedFalseAlarm),
                 // so the person is never null when the outcome shows. REMOVE WHEN a resolution or a
                 // false alarm can be recorded without its person.
-                "App\\Compliance\\Breach\\IO\\Filament\\Pages\\ReviewBreachIncident::outcomeOf",
+                "App\\Compliance\\Breach\\IO\\Filament\\Presenters\\BreachIncidentPresenter::outcomeOf",
             ],
         },
         // L-EQUIV-MISC: whereKey(null) yields IS NULL on a PK (the same empty result);
