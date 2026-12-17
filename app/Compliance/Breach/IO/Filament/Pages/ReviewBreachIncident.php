@@ -115,68 +115,93 @@ class ReviewBreachIncident extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('notifyCompanies')
-                ->label('Notify the affected companies')
-                ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
-                ->requiresConfirmation()
-                ->action(fn () => $this->notifyCompanies()),
-            Action::make('resolveIncident')
-                ->label('Resolve')
-                ->visible(fn (): bool => $this->isAfterTheNotices())
-                ->requiresConfirmation()
-                ->schema([
-                    Textarea::make('rootCause')->label('Root cause'),
-                    Textarea::make('remediationSteps')->label('Remediation steps'),
-                    Textarea::make('summary')->label('Summary'),
-                ])
-                ->action(fn (array $data) => $this->resolveIncident($data)),
-            Action::make('markFalseAlarm')
-                ->label('Close as a false alarm')
-                ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
-                ->requiresConfirmation()
-                ->schema([
-                    Textarea::make('reason')->label('Why it is a false alarm'),
-                    Textarea::make('findings')->label('What was found'),
-                ])
-                ->action(fn (array $data) => $this->markFalseAlarm($data)),
-            Action::make('amendBreach')
-                ->label('Correct the incident')
-                ->visible(fn (): bool => in_array($this->stage, [BreachStage::Recorded->value, BreachStage::CompaniesNotified->value], true))
-                ->mountUsing(fn (Schema $schema) => $schema->fill($this->currentFacts))
-                ->schema([
-                    Textarea::make('reason')->label('Why the correction'),
-                    Textarea::make('description')->label('What happened'),
-                    Textarea::make('likelyConsequences')->label('Likely consequences'),
-                    Textarea::make('measures')->label('Measures taken'),
-                    DateTimePicker::make('dateDiscovered')->label('Discovered (UTC)')->seconds()->timezone('UTC')
-                        ->disabled(fn (): bool => $this->isAfterTheNotices()),
-                    Select::make('severity')->label('Severity')
-                        ->disabled(fn (): bool => $this->isAfterTheNotices())
-                        ->options(array_combine(
-                            array_column(BreachSeverity::cases(), 'value'),
-                            array_map(fn (BreachSeverity $breachSeverity): string => $breachSeverity->label(), BreachSeverity::cases()),
-                        )),
-                    Repeater::make('companies')->label('Affected companies')
-                        ->addable(fn (): bool => ! $this->isAfterTheNotices())
-                        ->deletable(fn (): bool => ! $this->isAfterTheNotices())
-                        ->schema([
-                            CompanyPicker::make('companyId')->disabled(fn (): bool => $this->isAfterTheNotices())->saved(),
-                            BreachDataTypePicker::make(),
-                            TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
-                        ]),
-                ])
-                ->action(fn (array $data) => $this->amendBreach($data)),
-            Action::make('addLateCompany')
-                ->label('Add a company found late')
-                ->visible(fn (): bool => $this->isAfterTheNotices())
-                ->schema([
-                    CompanyPicker::make('companyId'),
-                    BreachDataTypePicker::make(),
-                    TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
-                    Textarea::make('reason')->label('Why it is added'),
-                ])
-                ->action(fn (array $data) => $this->addLateCompany($data)),
+            $this->notifyCompaniesAction(),
+            $this->resolveIncidentAction(),
+            $this->markFalseAlarmAction(),
+            $this->amendBreachAction(),
+            $this->addLateCompanyAction(),
         ];
+    }
+
+    protected function notifyCompaniesAction(): Action
+    {
+        return Action::make('notifyCompanies')
+            ->label('Notify the affected companies')
+            ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
+            ->requiresConfirmation()
+            ->action(fn () => $this->notifyCompanies());
+    }
+
+    protected function resolveIncidentAction(): Action
+    {
+        return Action::make('resolveIncident')
+            ->label('Resolve')
+            ->visible(fn (): bool => $this->isAfterTheNotices())
+            ->requiresConfirmation()
+            ->schema([
+                Textarea::make('rootCause')->label('Root cause'),
+                Textarea::make('remediationSteps')->label('Remediation steps'),
+                Textarea::make('summary')->label('Summary'),
+            ])
+            ->action(fn (array $data) => $this->resolveIncident($data));
+    }
+
+    protected function markFalseAlarmAction(): Action
+    {
+        return Action::make('markFalseAlarm')
+            ->label('Close as a false alarm')
+            ->visible(fn (): bool => $this->stage === BreachStage::Recorded->value)
+            ->requiresConfirmation()
+            ->schema([
+                Textarea::make('reason')->label('Why it is a false alarm'),
+                Textarea::make('findings')->label('What was found'),
+            ])
+            ->action(fn (array $data) => $this->markFalseAlarm($data));
+    }
+
+    protected function amendBreachAction(): Action
+    {
+        return Action::make('amendBreach')
+            ->label('Correct the incident')
+            ->visible(fn (): bool => in_array($this->stage, [BreachStage::Recorded->value, BreachStage::CompaniesNotified->value], true))
+            ->mountUsing(fn (Schema $schema) => $schema->fill($this->currentFacts))
+            ->schema([
+                Textarea::make('reason')->label('Why the correction'),
+                Textarea::make('description')->label('What happened'),
+                Textarea::make('likelyConsequences')->label('Likely consequences'),
+                Textarea::make('measures')->label('Measures taken'),
+                DateTimePicker::make('dateDiscovered')->label('Discovered (UTC)')->seconds()->timezone('UTC')
+                    ->disabled(fn (): bool => $this->isAfterTheNotices()),
+                Select::make('severity')->label('Severity')
+                    ->disabled(fn (): bool => $this->isAfterTheNotices())
+                    ->options(array_combine(
+                        array_column(BreachSeverity::cases(), 'value'),
+                        array_map(fn (BreachSeverity $breachSeverity): string => $breachSeverity->label(), BreachSeverity::cases()),
+                    )),
+                Repeater::make('companies')->label('Affected companies')
+                    ->addable(fn (): bool => ! $this->isAfterTheNotices())
+                    ->deletable(fn (): bool => ! $this->isAfterTheNotices())
+                    ->schema([
+                        CompanyPicker::make('companyId')->disabled(fn (): bool => $this->isAfterTheNotices())->saved(),
+                        BreachDataTypePicker::make(),
+                        TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
+                    ]),
+            ])
+            ->action(fn (array $data) => $this->amendBreach($data));
+    }
+
+    protected function addLateCompanyAction(): Action
+    {
+        return Action::make('addLateCompany')
+            ->label('Add a company found late')
+            ->visible(fn (): bool => $this->isAfterTheNotices())
+            ->schema([
+                CompanyPicker::make('companyId'),
+                BreachDataTypePicker::make(),
+                TextInput::make('estimatedCount')->label('People affected (estimate)')->integer(),
+                Textarea::make('reason')->label('Why it is added'),
+            ])
+            ->action(fn (array $data) => $this->addLateCompany($data));
     }
 
     protected function notifyCompanies(): void

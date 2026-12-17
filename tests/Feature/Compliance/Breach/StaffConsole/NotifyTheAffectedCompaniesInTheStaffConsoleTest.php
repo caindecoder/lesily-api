@@ -29,7 +29,7 @@ class NotifyTheAffectedCompaniesInTheStaffConsoleTest extends BreachStaffConsole
 
         // Then the refusal is shown, the page reloads, and the companies are not notified a second time
         $this->assertBreachActionRefused($testable, $breachId, 'Only a recorded breach incident can have its companies notified; this incident is companies_notified.');
-        $this->assertNotifiedOnlyOnce($breachId);
+        $this->assertNotNotifiedFromThePage($breachId);
     }
 
     // Edge
@@ -65,7 +65,7 @@ class NotifyTheAffectedCompaniesInTheStaffConsoleTest extends BreachStaffConsole
         $this->assertNotifiedFromThePage($testable, $breachId);
     }
 
-    protected function assertNotifiedOnlyOnce(string $breachId): void
+    protected function assertNotNotifiedFromThePage(string $breachId): void
     {
         $this->assertSame(1, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachCompaniesNotified::class)->count());
         $this->assertDatabaseMissing('audit_trail', ['action' => 'breach_companies_notified', 'subject_id' => $breachId]);
