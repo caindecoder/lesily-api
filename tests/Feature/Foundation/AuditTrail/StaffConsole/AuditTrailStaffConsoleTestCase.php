@@ -76,4 +76,12 @@ abstract class AuditTrailStaffConsoleTestCase extends PlatformAdminTestCase
                 ->describedAs('Member removed.')->recordedAt(CarbonImmutable::parse(self::CONTOSO_BY_ITS_ADMIN_AT))->create(),
         ];
     }
+
+    /**
+     * Fifteen platform rows a day after Contoso's — one full page above Contoso's own four.
+     */
+    protected function aFullPageOfRows(): void
+    {
+        AuditEntry::factory()->count(self::PAGE_SIZE)->platformLevel()->system()->recordedAt(CarbonImmutable::parse(self::MADE_AT)->addDay())->create();
+    }
 }
