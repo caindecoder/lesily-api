@@ -307,6 +307,16 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame(1, AuditEntry::query()->where('action', $auditAction)->count());
     }
 
+    /**
+     * A filter form update redraws only the form, so the refusal clears the form and leaves the table as it was drawn.
+     */
+    protected function assertFilterFormRefused(Testable $testable, string $statePath, AuditAction $auditAction): void
+    {
+        $testable->assertNotified('The list\'s filters, search or page could not be read.');
+        $testable->assertSet($statePath, null);
+        $this->assertSame(1, AuditEntry::query()->where('action', $auditAction)->count());
+    }
+
     protected function clearTheOwnersEmergencyContact(): void
     {
         CompanyUser::query()

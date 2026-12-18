@@ -67,12 +67,20 @@ trait ListsRecordsThroughAUseCase
 
     protected function filtersAreReadable(): bool
     {
-        if ($this->tableFilters === null && ! $this->getTable()->isFilterable()) {
+        return $this->filterStateIsReadable($this->tableFilters) && $this->filterStateIsReadable($this->tableDeferredFilters);
+    }
+
+    /**
+     * The applied filters, or the filter form a browser fills in before they are applied.
+     */
+    protected function filterStateIsReadable(mixed $filters): bool
+    {
+        if ($filters === null && ! $this->getTable()->isFilterable()) {
             return true;
         }
 
-        return is_array($this->tableFilters)
-            && collect($this->tableFilters)->every(fn (mixed $filterState): bool => $filterState === null || $this->isAGroupOfValues($filterState));
+        return is_array($filters)
+            && collect($filters)->every(fn (mixed $filterState): bool => $filterState === null || $this->isAGroupOfValues($filterState));
     }
 
     protected function isAGroupOfValues(mixed $filterState): bool

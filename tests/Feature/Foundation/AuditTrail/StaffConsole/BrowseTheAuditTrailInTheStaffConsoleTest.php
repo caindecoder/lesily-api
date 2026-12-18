@@ -72,6 +72,19 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     }
 
     #[Test]
+    public function when_the_filter_form_is_sent_a_company_it_cannot_read_then_staff_see_the_refusal_and_the_form_is_cleared(): void
+    {
+        // Given staff browsing the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // When the filter form's company arrives as a list instead of one id
+        $testable->set('tableDeferredFilters.who.company', [$this->company->getKey()]);
+
+        // Then the refusal is shown, the form is cleared, and only the opening's view is recorded
+        $this->assertFilterFormRefused($testable, 'tableDeferredFilters.who.company', AuditAction::AuditTrailViewed);
+    }
+
+    #[Test]
     #[DataProvider('provideUnreadableAuditTrailStates')]
     public function when_the_audit_trail_is_sent_state_it_cannot_read_then_staff_see_the_refusal_and_no_rows(string $statePath, mixed $value): void
     {
@@ -206,7 +219,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->nameContososMembers();
 
         // When staff pick Contoso and open the who-acted choices
-        $whoActedChoices = $this->whoActedChoicesFor($this->company);
+        $whoActedChoices = $this->whoActedChoicesFor($this->company->getKey());
 
         // Then all Lesily staff and each staff member by name are offered, then Contoso's members by name
         $this->assertSame([
@@ -426,11 +439,11 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     /**
      * @return array<array<string>|string>
      */
-    protected function whoActedChoicesFor(?Company $company): array
+    protected function whoActedChoicesFor(mixed $pickedCompany): array
     {
         $testable = $this->browseTheAuditTrail();
-        if ($company !== null) {
-            $testable->set('tableFilters.who.company', $company->getKey());
+        if ($pickedCompany !== null) {
+            $testable->set('tableDeferredFilters.who.company', $pickedCompany);
         }
 
         $whoActedChoices = [];
