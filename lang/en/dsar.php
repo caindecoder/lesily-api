@@ -121,6 +121,7 @@ return [
     'codes' => [
         'actor' => [
             'lesily_support' => 'Lesily support',
+            'system' => 'System',
         ],
         'action' => [
             'dsar_requested' => 'Asked for a copy of personal data',
@@ -180,6 +181,7 @@ return [
             'company_viewed' => 'Viewed the company',
             'emergency_contact_viewed' => 'Viewed the owner\'s emergency contact',
             'invoice_list_viewed' => 'Viewed the company\'s invoice list',
+            'audit_trail_viewed' => 'Viewed the audit trail',
         ],
         'subject_type' => [
             'dsar_request' => 'A data request',
@@ -194,6 +196,7 @@ return [
             'company' => 'A company',
             'consent' => 'A consent',
             'company_list' => 'The companies',
+            'audit_trail' => 'The audit trail',
         ],
         'policy_type' => [
             'tos' => 'Terms of service',

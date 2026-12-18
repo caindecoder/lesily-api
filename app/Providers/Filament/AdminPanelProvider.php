@@ -26,6 +26,7 @@ use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use App\Foundation\Http\Middleware\AuthenticatePlatformAdmin;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
+use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -74,6 +75,7 @@ class AdminPanelProvider extends PanelProvider
                 ReviewDsarRequest::class,
                 ListBreachIncidents::class,
                 ReviewBreachIncident::class,
+                ListAuditTrail::class,
             ])
             ->middleware([
                 EncryptCookies::class,

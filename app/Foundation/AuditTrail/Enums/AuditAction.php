@@ -61,6 +61,7 @@ enum AuditAction: string
     case CompanyViewed = 'company_viewed';
     case EmergencyContactViewed = 'emergency_contact_viewed';
     case InvoiceListViewed = 'invoice_list_viewed';
+    case AuditTrailViewed = 'audit_trail_viewed';
 
     /**
      * The actions the audit logs show beside the access log.

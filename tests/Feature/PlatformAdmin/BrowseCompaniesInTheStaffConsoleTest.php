@@ -70,16 +70,16 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     #[Test]
-    public function when_staff_apply_filters_the_page_cannot_read_then_they_see_the_refusal_and_no_companies(): void
+    public function when_the_filter_form_is_sent_a_plan_it_cannot_read_then_staff_see_the_refusal_and_the_form_is_cleared(): void
     {
-        // Given Contoso, listed on the open company page, with the filter form holding a plan it cannot read
-        $testable = $this->browseCompanies()->set('tableDeferredFilters.plan.value', ['free']);
+        // Given Contoso, listed on the open company page
+        $testable = $this->browseCompanies();
 
-        // When staff apply the filter form
-        $testable->call('applyTableFilters');
+        // When the filter form's plan arrives as a list instead of one value
+        $testable->set('tableDeferredFilters.plan.value', ['free']);
 
-        // Then staff see the refusal, no company is shown, and only the opening's view is recorded
-        $this->assertTableStateRefused($testable, AuditAction::CompanyListViewed);
+        // Then staff see the refusal, the form is cleared, and only the opening's view is recorded
+        $this->assertFilterFormRefused($testable, 'tableDeferredFilters.plan.value', AuditAction::CompanyListViewed);
     }
 
     #[Test]

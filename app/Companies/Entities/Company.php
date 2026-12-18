@@ -9,6 +9,7 @@ use App\Companies\Enums\CompanyStatus;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Foundation\Billing\Enums\Feature;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use App\Foundation\Billing\Enums\BillingPlan;
 use App\Foundation\RolesPermissions\Entities\Role;
@@ -198,7 +199,7 @@ class Company extends Model
     public static function namesMatching(string $search): array
     {
         $companies = static::query()
-            ->where('name', 'like', "%{$search}%")
+            ->where('name', 'like', '%'.addcslashes($search, '%_\\').'%')
             ->orderBy('name')
             ->orderBy('br_number')
             ->limit(20)
@@ -218,6 +219,20 @@ class Company extends Model
             ->get(['id', 'name', 'br_number']);
 
         return static::labelsOf($companies);
+    }
+
+    /**
+     * The company's current members by name (User::companies leaves a removed member out).
+     *
+     * @return array<string, string>
+     */
+    public static function memberNamesOf(string $companyId): array
+    {
+        return User::query()
+            ->whereHas('companies', fn (Builder $builder) => $builder->whereKey($companyId))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
     }
 
     /**
