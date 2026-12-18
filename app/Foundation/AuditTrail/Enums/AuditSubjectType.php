@@ -16,4 +16,5 @@ enum AuditSubjectType: string
     case Company = 'company';
     case Consent = 'consent';
     case CompanyList = 'company_list';
+    case AuditTrail = 'audit_trail';
 }

@@ -100,6 +100,11 @@ class AuditEntryFactory extends Factory
         return $this->state(['subject_id' => $subjectId]);
     }
 
+    public function describedAs(string $description): static
+    {
+        return $this->state(['description' => $description]);
+    }
+
     public function withSeverity(string $severity): static
     {
         return $this->state(['severity' => $severity]);
