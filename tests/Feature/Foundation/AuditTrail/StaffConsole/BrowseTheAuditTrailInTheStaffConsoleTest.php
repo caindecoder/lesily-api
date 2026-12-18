@@ -11,6 +11,7 @@ use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Actions\Testing\TestAction;
+use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AuditTrail\Enums\AuditAction;
@@ -146,13 +147,13 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         // Given staff on the first page of a trail a full page longer than the rows of 1 December — Contoso's four and that page's own view
         $this->aFullPageOfRows();
         $testable = $this->browseTheAuditTrail();
-        $firstDecemberEntries = AuditEntry::query()->where('recorded_at', self::MADE_AT)->get()->all();
+        $firstDecemberAuditEntries = AuditEntry::query()->where('recorded_at', self::MADE_AT)->get()->all();
 
         // When staff turn to the second page
         $testable->call('gotoPage', 2);
 
         // Then only the rows of 1 December are shown, on pages of 15, the only size offered
-        $this->assertOnlyRowsShown($testable, $firstDecemberEntries);
+        $this->assertOnlyRowsShown($testable, $firstDecemberAuditEntries);
         $this->assertPagesOfFifteenOnly($testable);
     }
 
@@ -214,14 +215,15 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     #[Test]
     public function when_staff_open_the_who_acted_choices_with_a_company_picked_then_its_members_follow_the_staff(): void
     {
-        // Given two staff members, and Contoso's three members, each named apart from the order they were added in
+        // Given two staff members, Contoso's three members, each named apart from the order they were added in, and a member Contoso removed
         $platformAdmin = $this->twoNamedPlatformAdmins();
         $this->nameContososMembers();
+        $this->aRemovedContosoMember();
 
         // When staff pick Contoso and open the who-acted choices
         $whoActedChoices = $this->whoActedChoicesFor($this->company->getKey());
 
-        // Then all Lesily staff and each staff member by name are offered, then Contoso's members by name
+        // Then all Lesily staff and each staff member by name are offered, then Contoso's current members by name
         $this->assertSame([
             'lesily_support' => 'All Lesily staff',
             $platformAdmin->getKey() => 'Amal Silva',
@@ -230,6 +232,33 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
             $this->admin->getKey() => 'Bimal Jayasuriya',
             $this->owner->getKey() => 'Chandra Fernando',
         ], $whoActedChoices);
+    }
+
+    #[Test]
+    public function when_staff_pick_another_company_then_the_person_chosen_is_cleared_and_the_choices_redraw_at_once(): void
+    {
+        // Given staff with Contoso and its admin chosen in the filter form
+        $testable = $this->browseTheAuditTrail()
+            ->set('tableDeferredFilters.who.company', $this->company->getKey())
+            ->set('tableDeferredFilters.who.actor', $this->admin->getKey());
+
+        // When they pick the other company
+        $testable->set('tableDeferredFilters.who.company', $this->otherCompany->getKey());
+
+        // Then the admin is no longer chosen, and the company field redraws the choices as it changes
+        $this->assertCompanyPickRedrawsAtOnce($testable);
+    }
+
+    #[Test]
+    public function when_staff_open_the_filters_then_the_range_takes_two_dates_and_the_action_and_subject_choices_read_in_words(): void
+    {
+        // Given the audit trail page
+
+        // When staff open it
+        $testable = $this->browseTheAuditTrail();
+
+        // Then the range offers a start and an end date, and the action and subject choices read in words
+        $this->assertFilterFormOffersItsChoices($testable);
     }
 
     #[Test]
@@ -461,6 +490,29 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->owner->update(['name' => 'Chandra Fernando']);
         $this->admin->update(['name' => 'Bimal Jayasuriya']);
         $this->member->update(['name' => 'Anura Kumara']);
+    }
+
+    protected function aRemovedContosoMember(): void
+    {
+        $member = $this->aCompanyMember($this->company);
+        $member->update(['name' => 'Aaron Removed']);
+        $this->softDeleteMembership($this->company, $member);
+    }
+
+    protected function assertCompanyPickRedrawsAtOnce(Testable $testable): void
+    {
+        $testable->assertSet('tableDeferredFilters.who.actor', null);
+        $testable->assertFormFieldExists('who.company', 'tableFiltersForm', fn (Select $select): bool => $select->isLive());
+    }
+
+    protected function assertFilterFormOffersItsChoices(Testable $testable): void
+    {
+        $testable->assertFormFieldExists('within.from', 'tableFiltersForm');
+        $testable->assertFormFieldExists('within.until', 'tableFiltersForm');
+        $testable->assertTableFilterExists('action', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail_viewed'] ?? null) === 'Viewed the audit trail'
+            && ($selectFilter->getOptions()['breach_recorded'] ?? null) === 'Recorded a data breach');
+        $testable->assertTableFilterExists('subjectType', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail'] ?? null) === 'The audit trail'
+            && ($selectFilter->getOptions()['breach_incident'] ?? null) === 'A data breach');
     }
 
     /**

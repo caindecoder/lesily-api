@@ -93,40 +93,41 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     public function when_two_rows_are_recorded_in_the_same_second_then_the_later_one_is_listed_first(): void
     {
         // Given two platform rows recorded in the same second, a day after Contoso's
-        [, $laterEntry] = $this->rowsRecordedInOneSecond();
+        [, $laterAuditEntry] = $this->rowsRecordedInOneSecond();
 
         // When staff list one row a page
         $listedAuditEntries = $this->listTheAuditTrailAsStaff(['per_page' => '1']);
 
-        // Then the later of the two is on the first page
-        $this->assertTrailOpensWith($listedAuditEntries, [$laterEntry], self::READY_MADE_AUDIT_ROWS + 2);
+        // Then the later of the two alone is on the first page
+        $this->assertTrailOpensWith($listedAuditEntries, [$laterAuditEntry], self::READY_MADE_AUDIT_ROWS + 2);
+        $this->assertTrailViewRecorded(['filters' => [], 'result_count' => 1, 'page' => 1], null);
     }
 
     #[Test]
     public function when_filtered_by_a_date_range_then_its_end_day_is_included(): void
     {
-        // Given platform rows late on the range's last day and at the start of the day after
-        [$lastDayEntry, $dayAfterEntry] = $this->rowsAroundTheRangesEnd();
+        // Given platform rows the second before the range starts, late on its last day and at the start of the day after
+        [$dayBeforeAuditEntry, $lastDayAuditEntry, $dayAfterAuditEntry] = $this->rowsAroundTheRange();
 
         // When staff filter the audit trail from 1 to 15 December
         $listedAuditEntries = $this->listTheAuditTrailAsStaff(['within' => '2026-12-01,2026-12-15']);
 
-        // Then the last day's row is listed with Contoso's own four, and the day after's is not
-        $this->assertTrailOpensWith($listedAuditEntries, [$lastDayEntry], self::READY_MADE_AUDIT_ROWS + 1);
-        $this->assertNotContains($dayAfterEntry->getKey(), $listedAuditEntries->getCollection()->map(fn (AuditEntry $auditEntry): mixed => $auditEntry->getKey())->all());
+        // Then the last day's row is listed with Contoso's own four, and neither the day before's nor the day after's is
+        $this->assertTrailOpensWith($listedAuditEntries, [$lastDayAuditEntry], self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertTrailLeavesOut($listedAuditEntries, [$dayBeforeAuditEntry, $dayAfterAuditEntry]);
     }
 
     #[Test]
     public function when_filtered_to_a_member_who_also_acted_elsewhere_then_only_their_rows_in_the_picked_company_are_listed(): void
     {
         // Given Contoso's admin acted in Contoso and in another company they also belong to, and Contoso's member acted too
-        [$contosoEntry] = $this->rowsOfTheAdminInBothCompanies();
+        [$contosoAuditEntry] = $this->rowsOfTheAdminInBothCompanies();
 
         // When staff filter the audit trail to Contoso and its admin
         $listedAuditEntries = $this->listTheAuditTrailAsStaff(['company' => $this->company->getKey(), 'actor' => $this->admin->getKey()]);
 
         // Then only the admin's Contoso row is listed, and the view is recorded as Contoso's
-        $this->assertTrailOpensWith($listedAuditEntries, [$contosoEntry], 1);
+        $this->assertTrailOpensWith($listedAuditEntries, [$contosoAuditEntry], 1);
         $this->assertTrailViewRecorded(['filters' => ['company' => $this->company->getKey(), 'actor' => $this->admin->getKey()], 'result_count' => 1, 'page' => 1], $this->company);
     }
 
@@ -213,6 +214,7 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             'a company that is not an id' => [['company' => 'contoso'], 'company', 'The company field must be a valid UUID.'],
             'an empty company' => [['company' => ''], 'company', 'The company field must have a value.'],
             'a company beside platform only' => [['company' => '019b2f4e-0000-7000-8000-000000000001', 'platformOnly' => 'true'], 'company', 'The company field is prohibited when platform only is true.'],
+            'an empty platform only' => [['platformOnly' => ''], 'platformOnly', 'The platform only field must have a value.'],
             'platform only not a flag' => [['platformOnly' => 'yes'], 'platformOnly', 'The selected platform only is invalid.'],
             'a malformed date range' => [['within' => '2026-12-01'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
         ];
@@ -286,14 +288,26 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     }
 
     /**
-     * @return array{AuditEntry, AuditEntry}
+     * @return array{AuditEntry, AuditEntry, AuditEntry}
      */
-    protected function rowsAroundTheRangesEnd(): array
+    protected function rowsAroundTheRange(): array
     {
         return [
+            AuditEntry::factory()->platformLevel()->system()->recordedAt(CarbonImmutable::parse('2026-11-30 23:59:59'))->create(),
             AuditEntry::factory()->platformLevel()->system()->recordedAt(CarbonImmutable::parse('2026-12-15 23:30:00'))->create(),
             AuditEntry::factory()->platformLevel()->system()->recordedAt(CarbonImmutable::parse('2026-12-16 00:00:00'))->create(),
         ];
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, AuditEntry>  $listedAuditEntries
+     * @param  list<AuditEntry>  $auditEntries
+     */
+    protected function assertTrailLeavesOut(LengthAwarePaginator $listedAuditEntries, array $auditEntries): void
+    {
+        $listedIds = $listedAuditEntries->getCollection()->map(fn (AuditEntry $auditEntry): mixed => $auditEntry->getKey())->all();
+        $this->assertNotEmpty($auditEntries);
+        $this->assertSame([], array_values(array_intersect(array_map(fn (AuditEntry $auditEntry): mixed => $auditEntry->getKey(), $auditEntries), $listedIds)));
     }
 
     /**

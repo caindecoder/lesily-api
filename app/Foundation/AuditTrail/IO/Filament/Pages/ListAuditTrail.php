@@ -17,6 +17,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -84,7 +85,7 @@ class ListAuditTrail extends Page implements HasTable
             ])
             ->filters([
                 Filter::make('who')->label('Company and person')->schema([
-                    CompanyPicker::make('company'),
+                    CompanyPicker::make('company')->live()->afterStateUpdated(fn (Set $set) => $set('actor', null)),
                     Select::make('actor')->label('Who acted')->options(fn (Get $get): array => $this->whoActedChoices($get('company'))),
                 ]),
                 Filter::make('platformOnly')->label('Platform only')->toggle(),
@@ -118,7 +119,7 @@ class ListAuditTrail extends Page implements HasTable
             true => 'on',
             false => 'off',
             null => '—',
-            default => (string) $value,
+            default => "{$value}",
         };
     }
 
