@@ -198,7 +198,7 @@ class Company extends Model
     public static function namesMatching(string $search): array
     {
         $companies = static::query()
-            ->where('name', 'like', "%{$search}%")
+            ->where('name', 'like', '%'.addcslashes($search, '%_\\').'%')
             ->orderBy('name')
             ->orderBy('br_number')
             ->limit(20)

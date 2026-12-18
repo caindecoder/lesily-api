@@ -10,6 +10,7 @@ use Tests\Concerns\AssertsAuditTrail;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachRecorded;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
@@ -205,6 +206,20 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         );
     }
 
+    #[Test]
+    #[DataProvider('provideWildcardSearches')]
+    public function when_staff_search_with_a_wildcard_then_only_names_holding_it_are_offered(string $search, string $name): void
+    {
+        // Given a company whose name holds the character, beside Contoso and another company whose names do not
+        $holdingCompany = Company::factory()->named($name)->create();
+
+        // When staff search the company choices for that character alone
+        $offeredLabels = $this->companiesOfferedFor($search);
+
+        // Then only the company holding it is offered
+        $this->assertSame([$holdingCompany->getKey() => "{$holdingCompany->name} ({$holdingCompany->br_number})"], $offeredLabels);
+    }
+
     // Happy
     #[Test]
     public function when_staff_search_companies_by_name_then_only_the_matching_companies_are_offered(): void
@@ -294,6 +309,18 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         });
 
         return $offeredLabels;
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideWildcardSearches(): array
+    {
+        return [
+            'a percent sign' => ['%', 'Acme 100% Lanka'],
+            'an underscore' => ['_', 'Acme_Lanka'],
+            'a backslash' => ['\\', 'Acme\\Lanka'],
+        ];
     }
 
     /**
