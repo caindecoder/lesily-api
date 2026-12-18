@@ -2,6 +2,7 @@
 
 namespace App\Foundation\AuditTrail\Entities;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Database\Factories\AuditEntryFactory;
 use App\Foundation\AuditTrail\Enums\AuditAction;
@@ -14,6 +15,26 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * evidence trail, written by the interactor that performs the action. Rows are
  * written once and never updated or deleted: no update/delete path exists, the
  * table carries no updated_at (UPDATED_AT = null) and no deleted_at.
+ *
+ * @property string $id
+ * @property ?string $company_id
+ * @property ?int $stored_event_id
+ * @property string $event_class
+ * @property AuditSubjectType $subject_type
+ * @property ?string $subject_id
+ * @property ?string $subject_label
+ * @property AuditAction $action
+ * @property ?string $description
+ * @property ?string $actor_user_id
+ * @property ?string $actor_role_code
+ * @property ?string $actor_label
+ * @property ?string $ip_address
+ * @property ?string $user_agent
+ * @property ?string $request_id
+ * @property ?array<string, mixed> $metadata
+ * @property string $severity
+ * @property Carbon $recorded_at
+ * @property ?Carbon $created_at
  */
 class AuditEntry extends Model
 {
