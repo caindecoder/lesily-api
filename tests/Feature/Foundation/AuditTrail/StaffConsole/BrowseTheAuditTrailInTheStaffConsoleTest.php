@@ -4,15 +4,18 @@ namespace Tests\Feature\Foundation\AuditTrail\StaffConsole;
 
 use App\Models\User;
 use Livewire\Livewire;
+use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
+use Filament\Actions\Testing\TestAction;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 
@@ -70,6 +73,32 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     }
 
     // Edge
+    #[Test]
+    public function when_a_row_names_no_actor_then_it_reads_system(): void
+    {
+        // Given a platform row the system wrote, with no person behind it
+        $auditEntry = AuditEntry::factory()->platformLevel()->system()->recordedAt(CarbonImmutable::parse(self::PLATFORM_BY_THE_SYSTEM_AT))->create();
+
+        // When staff open the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // Then its line names "System" as who acted
+        $this->assertLineShows($testable, $auditEntry, ['who' => 'System']);
+    }
+
+    #[Test]
+    public function when_a_change_is_to_an_encrypted_field_then_the_field_is_named_and_no_value_is_shown(): void
+    {
+        // Given the row Contoso's signup wrote when its owner set their emergency contact, every field stored encrypted
+        $auditEntry = AuditEntry::query()->where('action', AuditAction::EmergencyContactUpdated)->sole();
+
+        // When staff open the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // Then the line names each field as hidden, and neither the stored nor the plain phone appears
+        $this->assertChangeHidesItsValues($testable, $auditEntry);
+    }
+
     #[Test]
     public function when_staff_turn_to_the_second_page_then_the_next_rows_are_shown(): void
     {
@@ -176,6 +205,54 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     }
 
     #[Test]
+    public function when_staff_open_the_audit_trail_then_each_line_shows_when_where_who_what_and_how_serious(): void
+    {
+        // Given Contoso's own four rows, and six newer rows of Contoso, another company and the platform
+        $auditEntries = $this->theMixedAuditTrail();
+
+        // When staff open the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // Then a Contoso line and a platform line each show when, where, who with their role, the action and subject in words, the description and the severity
+        $this->assertLineShows($testable, $auditEntries['contoso by staff'], [
+            'recorded_at' => '2026-12-05 10:00', 'company' => $this->company->name, 'who' => $this->platformAdmin->name, 'actor_role_name' => 'Platform Super Admin',
+            'action' => 'Viewed the company', 'subject_type' => 'A company', 'description' => 'Platform admin viewed a company.', 'severity' => 'info',
+        ]);
+        $this->assertLineShows($testable, $auditEntries['platform by staff'], [
+            'recorded_at' => '2026-12-02 10:00', 'company' => 'Platform', 'action' => 'Recorded a data breach', 'subject_type' => 'A data breach', 'severity' => 'critical',
+        ]);
+    }
+
+    #[Test]
+    public function when_a_change_is_to_a_plain_field_then_it_shows_old_and_new(): void
+    {
+        // Given Contoso renamed to Contoso Lanka
+        $auditEntry = AuditEntry::factory()->forCompany($this->company)->byMember($this->owner, 'owner')
+            ->ofAction(AuditAction::CompanyDetailsUpdated, AuditSubjectType::Company)->concerning($this->company->getKey())
+            ->withChanges(['name' => ['from' => 'Contoso', 'to' => 'Contoso Lanka']])->recordedAt(CarbonImmutable::parse(self::CONTOSO_BY_ITS_ADMIN_AT))->create();
+
+        // When staff open the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // Then the line shows the old name and the new
+        $this->assertLineShows($testable, $auditEntry, ['changes' => 'name: Contoso → Contoso Lanka']);
+    }
+
+    #[Test]
+    public function when_staff_open_a_line_then_its_address_device_and_request_id_are_shown(): void
+    {
+        // Given a row Contoso's admin made from a known address and device
+        $auditEntry = AuditEntry::factory()->forCompany($this->company)->byMember($this->admin, 'admin')->fromOrigin('203.0.113.9', 'Edge on Windows')
+            ->recordedAt(CarbonImmutable::parse(self::CONTOSO_BY_ITS_ADMIN_AT))->create();
+
+        // When staff open that line
+        $testable = $this->openALine($this->browseTheAuditTrail(), $auditEntry);
+
+        // Then its address, device and request id are shown
+        $testable->assertMountedActionModalSee(['203.0.113.9', 'Edge on Windows', (string) $auditEntry->request_id]);
+    }
+
+    #[Test]
     public function when_staff_open_the_audit_trail_address_then_the_page_loads_and_the_view_is_recorded(): void
     {
         // Given Contoso's own four rows
@@ -240,6 +317,26 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
             'the person as a list' => ['tableFilters.who.actor', ['lesily_support']],
             'the date range as a word' => ['tableFilters.within', '2026-12-01'],
         ];
+    }
+
+    /**
+     * @param  array<string, string>  $cells
+     */
+    protected function assertLineShows(Testable $testable, AuditEntry $auditEntry, array $cells): void
+    {
+        $this->assertNotEmpty($cells);
+        foreach ($cells as $column => $state) {
+            $testable->assertTableColumnFormattedStateSet($column, $state, $auditEntry);
+        }
+    }
+
+    protected function assertChangeHidesItsValues(Testable $testable, AuditEntry $auditEntry): void
+    {
+        $testable->assertTableColumnStateSet('changes', 'name: hidden; email: hidden; phone: hidden; relationship: hidden', $auditEntry);
+        $testable->assertDontSee(self::READY_MADE_CONTACT_PHONE);
+        /** @var array{changes: array{phone: array{to: string}}} $metadata */
+        $metadata = $auditEntry->metadata;
+        $testable->assertDontSee($metadata['changes']['phone']['to']);
     }
 
     /**
@@ -321,5 +418,10 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         });
 
         return $offeredLabels;
+    }
+
+    protected function openALine(Testable $testable, AuditEntry $auditEntry): Testable
+    {
+        return $testable->mountAction(TestAction::make('details')->table($auditEntry));
     }
 }

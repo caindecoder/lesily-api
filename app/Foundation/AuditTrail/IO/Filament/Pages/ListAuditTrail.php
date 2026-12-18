@@ -5,6 +5,7 @@ namespace App\Foundation\AuditTrail\IO\Filament\Pages;
 use App\Models\User;
 use Filament\Pages\Page;
 use Filament\Tables\Table;
+use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use App\Companies\Entities\Company;
 use Filament\Tables\Filters\Filter;
@@ -13,6 +14,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -59,6 +61,26 @@ class ListAuditTrail extends Page implements HasTable
             ->paginated([self::PAGE_SIZE])
             ->columns([
                 TextColumn::make('recorded_at')->label('When')->dateTime('Y-m-d H:i'),
+                TextColumn::make('company')
+                    ->state(fn (AuditEntry $auditEntry): string => $auditEntry->getAttribute('company_name') ?? 'Platform'),
+                TextColumn::make('who')->label('Who acted')
+                    ->state(fn (AuditEntry $auditEntry): string => $auditEntry->actor_label ?? __('dsar.codes.actor.system')),
+                TextColumn::make('actor_role_name')->label('Role'),
+                TextColumn::make('action')
+                    ->state(fn (AuditEntry $auditEntry): string => __("dsar.codes.action.{$auditEntry->action->value}")),
+                TextColumn::make('subject_type')->label('Subject')
+                    ->state(fn (AuditEntry $auditEntry): string => __("dsar.codes.subject_type.{$auditEntry->subject_type->value}")),
+                TextColumn::make('description'),
+                TextColumn::make('severity'),
+                TextColumn::make('changes')->state(fn (AuditEntry $auditEntry): ?string => $this->changesOf($auditEntry)),
+            ])
+            ->recordActions([
+                Action::make('details')->label('Details')->modalHeading('Where the action came from')->modalSubmitAction(false)
+                    ->schema([
+                        TextEntry::make('ip_address')->label('Address')->placeholder('—'),
+                        TextEntry::make('user_agent')->label('Device')->placeholder('—'),
+                        TextEntry::make('request_id')->label('Request id')->placeholder('—'),
+                    ]),
             ])
             ->filters([
                 Filter::make('who')->label('Company and person')->schema([
@@ -73,6 +95,25 @@ class ListAuditTrail extends Page implements HasTable
                 SelectFilter::make('action')->options($this->wordsOf(AuditAction::cases(), 'action')),
                 SelectFilter::make('subjectType')->label('Subject')->options($this->wordsOf(AuditSubjectType::cases(), 'subject_type')),
             ]);
+    }
+
+    /**
+     * Each changed field: old → new, or "hidden" for a field stored encrypted (SA3) — nothing is decrypted.
+     */
+    protected function changesOf(AuditEntry $auditEntry): ?string
+    {
+        /** @var array<string, array<string, mixed>> $fieldChanges */
+        $fieldChanges = $auditEntry->metadata['changes'] ?? [];
+
+        if ($fieldChanges === []) {
+            return null;
+        }
+
+        return collect($fieldChanges)
+            ->map(fn (array $fieldChange, string $field): string => ($fieldChange['encrypted'] ?? false) === true
+                ? "{$field}: hidden"
+                : "{$field}: {$fieldChange['from']} → {$fieldChange['to']}")
+            ->implode('; ');
     }
 
     /**

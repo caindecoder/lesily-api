@@ -121,6 +121,7 @@ return [
     'codes' => [
         'actor' => [
             'lesily_support' => 'Lesily support',
+            'system' => 'System',
         ],
         'action' => [
             'dsar_requested' => 'Asked for a copy of personal data',
