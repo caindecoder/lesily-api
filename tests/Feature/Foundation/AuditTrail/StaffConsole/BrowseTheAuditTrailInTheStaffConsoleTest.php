@@ -40,8 +40,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $response = $this->openTheAuditTrailAs($this->owner);
 
         // Then nothing is found, and no view is recorded
-        $response->assertNotFound();
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
+        $this->assertTrailPageRefused($response);
     }
 
     #[Test]
@@ -56,6 +55,20 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
 
         // Then the refusal is shown, no row is listed, and no further view is recorded
         $this->assertRefusalShown($testable, 'The company field is prohibited when platform only is true.', $viewsBeforeTheFilter);
+    }
+
+    #[Test]
+    public function when_staff_pick_only_the_start_of_a_date_range_then_they_see_the_refusal_and_no_rows(): void
+    {
+        // Given staff browsing the audit trail
+        $testable = $this->browseTheAuditTrail();
+        $viewsBeforeTheFilter = $this->viewsRecorded();
+
+        // When they pick only the date the range starts on
+        $testable->filterTable('within', ['from' => '2026-12-01']);
+
+        // Then the range's refusal is shown, no row is listed, and no further view is recorded
+        $this->assertRefusalShown($testable, 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.', $viewsBeforeTheFilter);
     }
 
     #[Test]
@@ -97,6 +110,21 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
 
         // Then the line names each field as hidden, and neither the stored nor the plain phone appears
         $this->assertChangeHidesItsValues($testable, $auditEntry);
+    }
+
+    #[Test]
+    #[DataProvider('provideStoredValues')]
+    public function when_a_plain_change_holds_a_switch_an_empty_value_or_a_number_then_each_reads_in_words(mixed $from, mixed $to, string $line): void
+    {
+        // Given a member's change whose stored values are of that kind
+        $auditEntry = AuditEntry::factory()->forCompany($this->company)->byMember($this->member, 'employee')
+            ->withChanges(['setting' => ['from' => $from, 'to' => $to]])->recordedAt(CarbonImmutable::parse(self::CONTOSO_BY_ITS_ADMIN_AT))->create();
+
+        // When staff open the audit trail
+        $testable = $this->browseTheAuditTrail();
+
+        // Then the change reads in words
+        $this->assertLineShows($testable, $auditEntry, ['changes' => $line]);
     }
 
     #[Test]
@@ -261,8 +289,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $response = $this->openTheAuditTrailAs($this->platformAdmin);
 
         // Then the page loads under its title, and the view is recorded from the page
-        $response->assertOk();
-        $response->assertSee('Audit trail');
+        $this->assertTrailPageShown($response);
         $this->assertTrailViewRecordedFromThePage([], null);
     }
 
@@ -271,6 +298,12 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->actingAs($user);
 
         return $this->get($this->consoleUrl('/audit-trail'));
+    }
+
+    protected function assertTrailPageRefused(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
     }
 
     /**
@@ -337,6 +370,18 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         /** @var array{changes: array{phone: array{to: string}}} $metadata */
         $metadata = $auditEntry->metadata;
         $testable->assertDontSee($metadata['changes']['phone']['to']);
+    }
+
+    /**
+     * @return array<string, array{mixed, mixed, string}>
+     */
+    public static function provideStoredValues(): array
+    {
+        return [
+            'a switch turned off' => [true, false, 'setting: on → off'],
+            'an empty value' => ['Asia/Colombo', null, 'setting: Asia/Colombo → —'],
+            'a number' => [5, 6, 'setting: 5 → 6'],
+        ];
     }
 
     /**
@@ -423,5 +468,11 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     protected function openALine(Testable $testable, AuditEntry $auditEntry): Testable
     {
         return $testable->mountAction(TestAction::make('details')->table($auditEntry));
+    }
+
+    protected function assertTrailPageShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSee('Audit trail');
     }
 }

@@ -72,7 +72,7 @@ class ListAuditTrail extends Page implements HasTable
                     ->state(fn (AuditEntry $auditEntry): string => __("dsar.codes.subject_type.{$auditEntry->subject_type->value}")),
                 TextColumn::make('description'),
                 TextColumn::make('severity'),
-                TextColumn::make('changes')->state(fn (AuditEntry $auditEntry): ?string => $this->changesOf($auditEntry)),
+                TextColumn::make('changes')->state(fn (AuditEntry $auditEntry): string => $this->changesOf($auditEntry)),
             ])
             ->recordActions([
                 Action::make('details')->label('Details')->modalHeading('Where the action came from')->modalSubmitAction(false)
@@ -98,22 +98,28 @@ class ListAuditTrail extends Page implements HasTable
     }
 
     /**
-     * Each changed field: old → new, or "hidden" for a field stored encrypted (SA3) — nothing is decrypted.
+     * Each changed field: old → new, or "hidden" for a field stored encrypted — nothing is decrypted.
      */
-    protected function changesOf(AuditEntry $auditEntry): ?string
+    protected function changesOf(AuditEntry $auditEntry): string
     {
-        /** @var array<string, array<string, mixed>> $fieldChanges */
+        /** @var array<string, array{from: bool|int|string|null, to: bool|int|string|null, encrypted?: bool}> $fieldChanges */
         $fieldChanges = $auditEntry->metadata['changes'] ?? [];
-
-        if ($fieldChanges === []) {
-            return null;
-        }
 
         return collect($fieldChanges)
             ->map(fn (array $fieldChange, string $field): string => ($fieldChange['encrypted'] ?? false) === true
                 ? "{$field}: hidden"
-                : "{$field}: {$fieldChange['from']} → {$fieldChange['to']}")
+                : "{$field}: {$this->wordFor($fieldChange['from'])} → {$this->wordFor($fieldChange['to'])}")
             ->implode('; ');
+    }
+
+    protected function wordFor(bool|int|string|null $value): string
+    {
+        return match ($value) {
+            true => 'on',
+            false => 'off',
+            null => '—',
+            default => (string) $value,
+        };
     }
 
     /**
