@@ -69,6 +69,15 @@ class User extends Authenticatable implements CanResetPassword, FilamentUser, Ha
     }
 
     /**
+     * @param  array<int, string>  $userIds
+     * @return array<string, string>
+     */
+    public static function namesOf(array $userIds): array
+    {
+        return static::query()->whereKey($userIds)->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    /**
      * Route the "reset your password" link through our queued, web-app-targeted notification
      * (UC-1-008) instead of Laravel's default. The broker passes the plain single-use token.
      *
