@@ -46,7 +46,7 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     #[Test]
     public function when_the_view_cannot_be_recorded_then_nothing_is_listed(): void
     {
-        // Given the audit trail fails after its row is inserted — only the read's transaction can take it back
+        // Given the audit trail fails after its row is inserted â€” only the read's transaction can take it back
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
         // When staff open the audit trail
@@ -204,6 +204,20 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
         $this->assertTrailViewRecorded(['filters' => ['company' => $this->company->getKey()], 'result_count' => self::READY_MADE_AUDIT_ROWS + 2, 'page' => 1], $this->company);
     }
 
+    #[Test]
+    public function when_filtered_to_one_subject_then_only_its_rows_are_listed_and_the_subject_is_recorded(): void
+    {
+        // Given staff reviewed two of Contoso's invoices
+        $auditEntries = $this->twoInvoicesReviewed();
+
+        // When staff filter the audit trail to the first invoice
+        $listedAuditEntries = $this->listTheAuditTrailAsStaff(['subject_type' => 'invoice', 'subjectId' => self::FIRST_INVOICE_ID]);
+
+        // Then only the first invoice's review is listed, and the subject is recorded with the view
+        $this->assertTrailOpensWith($listedAuditEntries, [$auditEntries['first invoice']], 1);
+        $this->assertTrailViewRecorded(['filters' => ['subject_type' => 'invoice', 'subject_id' => self::FIRST_INVOICE_ID], 'result_count' => 1, 'page' => 1], null);
+    }
+
     /**
      * @return array<string, array{array<string, string>, string, string}>
      */
@@ -217,6 +231,9 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             'an empty platform only' => [['platformOnly' => ''], 'platformOnly', 'The platform only field must have a value.'],
             'platform only not a flag' => [['platformOnly' => 'yes'], 'platformOnly', 'The selected platform only is invalid.'],
             'a malformed date range' => [['within' => '2026-12-01'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
+            'a subject without its type' => [['subjectId' => '019b2f4e-0000-7000-8000-000000000003'], 'subject_type', 'The subject type field is required when subject id is present.'],
+            'an empty subject' => [['subject_type' => 'invoice', 'subjectId' => ''], 'subjectId', 'The subject id field must have a value.'],
+            'a subject that is not an id' => [['subject_type' => 'invoice', 'subjectId' => 'INV-2026-000101'], 'subjectId', 'The subject id field must be a valid UUID.'],
         ];
     }
 
