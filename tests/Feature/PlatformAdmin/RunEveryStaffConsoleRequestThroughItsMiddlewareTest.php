@@ -24,7 +24,7 @@ class RunEveryStaffConsoleRequestThroughItsMiddlewareTest extends PlatformAdminT
     public function when_the_console_is_set_up_then_every_page_runs_its_middleware_in_order(): void
     {
         // Given the staff console as the app registers it
-        $panel = Filament::getPanel('admin');
+        $panel = Filament::getDefaultPanel();
 
         // When its middleware is read
         [$middleware, $authMiddleware] = [$panel->getMiddleware(), $panel->getAuthMiddleware()];
