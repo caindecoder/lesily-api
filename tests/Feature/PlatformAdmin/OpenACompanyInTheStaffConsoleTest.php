@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
+use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
@@ -229,6 +230,18 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then its Breach incidents button opens the breach queue for Contoso alone
         $testable->assertActionHasUrl('breachIncidents', ListBreachIncidents::getUrl(['company' => $this->company->getKey()]));
+    }
+
+    #[Test]
+    public function when_staff_click_audit_trail_then_the_companys_audit_trail_opens(): void
+    {
+        // Given Contoso
+
+        // When staff open its page in the console
+        $testable = $this->openTheCompanyDetail();
+
+        // Then its Audit trail button opens the audit trail filtered to Contoso
+        $testable->assertActionHasUrl('auditTrail', ListAuditTrail::getUrl(['filters' => ['who' => ['company' => $this->company->getKey()]]]));
     }
 
     #[Test]
