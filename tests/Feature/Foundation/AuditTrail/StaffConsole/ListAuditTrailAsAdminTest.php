@@ -275,6 +275,7 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             'an empty platform only' => [['platformOnly' => ''], 'platformOnly', 'The platform only field must have a value.'],
             'platform only not a flag' => [['platformOnly' => 'yes'], 'platformOnly', 'The selected platform only is invalid.'],
             'a malformed date range' => [['within' => '2026-12-01'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
+            'an empty person' => [['actor' => ''], 'actor', 'The actor field must have a value.'],
             'a person who is not staff with no company picked' => [['actor' => '019b2f4e-0000-7000-8000-000000000002'], 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.'],
             'a subject without its type' => [['subjectId' => '019b2f4e-0000-7000-8000-000000000003'], 'subject_type', 'The subject type field is required when subject id is present.'],
             'an empty subject' => [['subject_type' => 'invoice', 'subjectId' => ''], 'subjectId', 'The subject id field must have a value.'],

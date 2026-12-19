@@ -224,7 +224,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $testable = $this->browseTheAuditTrailAt(['who' => ['company' => $this->company->getKey()]]);
 
         // Then only Contoso's rows are shown, and the view is recorded as Contoso's
-        $this->assertOnlyRowsShown($testable, [$auditEntries['contoso by staff'], $auditEntries['contoso by its admin'], ...AuditEntry::query()->where('company_id', $this->company->getKey())->whereNot('action', AuditAction::AuditTrailViewed)->oldest('recorded_at')->limit(self::READY_MADE_AUDIT_ROWS)->get()->all()]);
+        $this->assertOnlyRowsShown($testable, [$auditEntries['contoso by staff'], $auditEntries['contoso by its admin'], ...$this->contososReadyMadeRows()]);
         $this->assertTrailViewRecordedFromThePage(['company' => $this->company->getKey()], $this->company);
     }
 
@@ -526,6 +526,14 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->assertEquals($filters, $auditEntry->metadata['filters'] ?? null);
     }
 
+    /**
+     * @return array<int, AuditEntry>
+     */
+    protected function contososReadyMadeRows(): array
+    {
+        return AuditEntry::query()->where('company_id', $this->company->getKey())->whereNot('action', AuditAction::AuditTrailViewed)->where('recorded_at', self::MADE_AT)->get()->all();
+    }
+
     protected function twoNamedPlatformAdmins(): User
     {
         $this->platformAdmin->update(['name' => 'Zoe Perera']);
@@ -579,6 +587,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     {
         $testable->assertFormFieldExists('within.from', 'tableFiltersForm');
         $testable->assertFormFieldExists('within.until', 'tableFiltersForm');
+        $testable->assertFormFieldExists('subjectId.subjectId', 'tableFiltersForm');
         $testable->assertTableFilterExists('action', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail_viewed'] ?? null) === 'Viewed the audit trail'
             && ($selectFilter->getOptions()['breach_recorded'] ?? null) === 'Recorded a data breach');
         $testable->assertTableFilterExists('subjectType', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail'] ?? null) === 'The audit trail'

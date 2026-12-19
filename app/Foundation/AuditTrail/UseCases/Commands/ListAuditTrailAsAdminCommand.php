@@ -36,6 +36,7 @@ class ListAuditTrailAsAdminCommand extends ListAuditTrailCommand
             'company' => ['prohibited_if:platformOnly,true', 'filled', 'sometimes', 'uuid', Rule::exists('companies', 'id')],
             'platformOnly' => ['filled', 'sometimes', Rule::in(['true', 'false'])],
             'actor' => ['filled', 'sometimes', 'bail', 'string', new StaffOrMemberOfThePickedCompany],
+            // No 'sometimes': it would skip an absent subject type, so required_with could never fire.
             'subject_type' => ['required_with:subjectId', 'filled', 'string', Rule::enum(AuditSubjectType::class)],
             'subjectId' => ['filled', 'sometimes', 'uuid'],
         ];
