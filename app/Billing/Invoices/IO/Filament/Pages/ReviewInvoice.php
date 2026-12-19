@@ -150,7 +150,7 @@ class ReviewInvoice extends Page
     /**
      * @param  array<string, int|string|null>  $values
      * @param  array<string, string>  $labels
-     * @return list<TextEntry>
+     * @return array<int, TextEntry>
      */
     protected function entriesOf(array $values, array $labels): array
     {
