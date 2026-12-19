@@ -19,7 +19,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 class RunEveryStaffConsoleRequestThroughItsMiddlewareTest extends PlatformAdminTestCase
 {
     // Happy
-    // The forgery check is off whenever tests run, so this list is its only proof.
+    // Laravel switches the forgery check off under tests, so no request can show it missing.
     #[Test]
     public function when_the_console_is_set_up_then_every_page_runs_its_middleware_in_order(): void
     {
