@@ -99,8 +99,8 @@ class UpdateCompanyTest extends CompaniesTestCase
         // Given a member of Company A holding a foreign Company B's id
         $otherCompany = Company::factory()->withSettings()->create();
 
-        // When they submit an update against Company B
-        $response = $this->updateCompanyDetails($this->owner, $otherCompany->getKey(), ['name' => 'New Name']);
+        // When they submit a new name and timezone against Company B
+        $response = $this->updateCompanyDetails($this->owner, $otherCompany->getKey(), ['name' => 'New Name', 'timezone' => 'Asia/Singapore']);
 
         // Then company access is denied and Company B, its settings included, is untouched
         $this->assertCompanyAccessDenied($response);

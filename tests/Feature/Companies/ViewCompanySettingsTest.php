@@ -55,7 +55,7 @@ class ViewCompanySettingsTest extends CompaniesTestCase
 
         // Then company access is denied and none of B's settings are shown
         $this->assertCompanyAccessDenied($response);
-        $this->assertNotContains('Asia/Singapore', Arr::flatten($response->json()));
+        $this->assertNoOwnSettingShown($response, $otherCompany);
     }
 
     #[Test]
@@ -215,6 +215,13 @@ class ViewCompanySettingsTest extends CompaniesTestCase
         Sanctum::actingAs($user);
 
         return $this->getJson('/api/v1/companies/'.$companyId.'/settings');
+    }
+
+    protected function assertNoOwnSettingShown(TestResponse $response, Company $company): void
+    {
+        $ownTimezone = CompanySettings::query()->where('company_id', $company->getKey())->sole()->timezone;
+        $this->assertIsString($ownTimezone);
+        $this->assertNotContains($ownTimezone, Arr::flatten($response->json()));
     }
 
     /**
