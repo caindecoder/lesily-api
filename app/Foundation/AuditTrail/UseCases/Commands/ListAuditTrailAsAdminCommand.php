@@ -10,6 +10,7 @@ use Spatie\LaravelData\Casts\BuiltinTypeCast;
 use App\Foundation\UseCases\Attributes\OpaqueString;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use Spatie\LaravelData\Support\Validation\ValidationContext;
+use App\Foundation\AuditTrail\UseCases\Rules\StaffOrMemberOfThePickedCompany;
 
 class ListAuditTrailAsAdminCommand extends ListAuditTrailCommand
 {
@@ -18,6 +19,9 @@ class ListAuditTrailAsAdminCommand extends ListAuditTrailCommand
 
     #[WithCast(BuiltinTypeCast::class, 'bool')]
     public ?bool $platformOnly = null;
+
+    #[OpaqueString('lesily_support, a staff member or a member of the picked company; anyone else is refused')]
+    public ?string $actor = null;
 
     #[OpaqueString('names a row of any subject type; an id with no rows lists nothing')]
     public ?string $subjectId = null;
@@ -31,6 +35,7 @@ class ListAuditTrailAsAdminCommand extends ListAuditTrailCommand
             ...parent::rules($context),
             'company' => ['prohibited_if:platformOnly,true', 'filled', 'sometimes', 'uuid', Rule::exists('companies', 'id')],
             'platformOnly' => ['filled', 'sometimes', Rule::in(['true', 'false'])],
+            'actor' => ['filled', 'sometimes', 'bail', 'string', new StaffOrMemberOfThePickedCompany],
             'subject_type' => ['required_with:subjectId', 'filled', 'string', Rule::enum(AuditSubjectType::class)],
             'subjectId' => ['filled', 'sometimes', 'uuid'],
         ];
