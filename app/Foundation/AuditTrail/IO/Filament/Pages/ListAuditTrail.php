@@ -7,11 +7,13 @@ use Filament\Pages\Page;
 use Filament\Tables\Table;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
+use Livewire\Attributes\Url;
 use App\Companies\Entities\Company;
 use Filament\Tables\Filters\Filter;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Infolists\Components\TextEntry;
@@ -42,6 +44,12 @@ class ListAuditTrail extends Page implements HasTable
 
     protected static ?string $title = 'Audit trail';
 
+    /**
+     * @var array<string, mixed> | null
+     */
+    #[Url(as: 'filters')]
+    public ?array $tableFilters = null;
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([EmbeddedTable::make()]);
@@ -57,6 +65,7 @@ class ListAuditTrail extends Page implements HasTable
                 'within' => $this->withinOf($filters['within'] ?? []),
                 'action' => $filters['action']['value'] ?? null,
                 'subject_type' => $filters['subjectType']['value'] ?? null,
+                'subjectId' => $filters['subjectId']['subjectId'] ?? null,
                 'page' => $page,
             ]))
             ->paginated([self::PAGE_SIZE])
@@ -95,6 +104,7 @@ class ListAuditTrail extends Page implements HasTable
                 ]),
                 SelectFilter::make('action')->options($this->wordsOf(AuditAction::cases(), 'action')),
                 SelectFilter::make('subjectType')->label('Subject')->options($this->wordsOf(AuditSubjectType::cases(), 'subject_type')),
+                Filter::make('subjectId')->label('Subject id')->schema([TextInput::make('subjectId')->label('Subject id')]),
             ]);
     }
 
