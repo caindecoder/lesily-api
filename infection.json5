@@ -303,7 +303,7 @@
                 // The staff audit trail's page default (UC-1-148): Builder::paginate reads a falsy page as
                 // none and resolves the current page (Builder.php:1181), 1 for every caller of this use
                 // case, so ?? 0 lists the same page. REMOVE WHEN the page is resolved another way.
-                "App\\Foundation\\AuditTrail\\UseCases\\Interactors\\ListAuditTrailAsAdminInteractor::execute::41", // at: ->paginate(perPage: $listAuditTrailAsAdminCommand->perPage ?? 15, page: $listAuditTrailAsAdminCommand->page ?? 1);
+                "App\\Foundation\\AuditTrail\\UseCases\\Interactors\\ListAuditTrailAsAdminInteractor::execute::42", // at: ->paginate(perPage: $listAuditTrailAsAdminCommand->perPage ?? 15, page: $listAuditTrailAsAdminCommand->page ?? 1);
                 "App\\Foundation\\Auth\\Totp\\CacheLoginChallengeStore::recordFailure::55", // at: Cache::lock($this->lockKey($challengeId), seconds: 5)
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\RegenerateRecoveryCodesInteractor::execute",
                 "App\\Foundation\\Auth\\UseCases\\Interactors\\VerifyTwoFactorInteractor::consumeMatchingRecoveryCode",
