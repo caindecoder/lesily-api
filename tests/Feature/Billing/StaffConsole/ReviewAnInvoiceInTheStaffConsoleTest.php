@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
+use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 
 class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
@@ -129,6 +130,24 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
 
         // Then the company's name links to Contoso's page in the console
         $testable->assertSeeHtml('href="'.ViewCompanyDetail::getUrl(['company' => $this->company->getKey()]).'"');
+    }
+
+    #[Test]
+    public function when_staff_click_the_audit_trail_for_the_invoice_then_it_opens_filtered_to_the_invoice(): void
+    {
+        // Given one of Contoso's paid invoices
+        $invoice = $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000101', 60000);
+
+        // When staff open the invoice
+        $testable = $this->reviewTheInvoice($invoice);
+
+        // Then its audit trail links to the console's audit trail filtered to Contoso and the invoice, and no audit summary waits to be built
+        $testable->assertSeeHtml('href="'.e(ListAuditTrail::getUrl(['filters' => [
+            'who' => ['company' => $this->company->getKey()],
+            'subjectType' => ['value' => 'invoice'],
+            'subjectId' => ['subjectId' => $invoice->getKey()],
+        ]])).'"');
+        $testable->assertDontSeeText('Audit summary');
     }
 
     #[Test]
@@ -279,7 +298,7 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         $response->assertSeeTextInOrder([
             'Not built yet',
             'Payment attempts', 'Not available yet', 'Next retry', 'Not available yet', 'Dispute timeline', 'Not available yet',
-            'Audit summary', 'Not available yet', 'Legal hold', 'Not available yet', 'Company deleted', 'Not available yet',
+            'Legal hold', 'Not available yet', 'Company deleted', 'Not available yet',
         ]);
     }
 

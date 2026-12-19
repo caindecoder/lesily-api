@@ -56,7 +56,7 @@ class InvoiceAdminResource extends JsonResource
             'payment_attempts' => null,
             // Null until the dispute slice builds the thread (UC-1-054; F-c).
             'dispute_timeline' => null,
-            // Null until the platform-admin audit readers are built (G11).
+            // Null: the console's invoice review links to the audit trail instead; the field leaves with this route.
             'audit_trail_summary' => null,
             // Constant false until the platform-admin slice builds company
             // soft-deletion (UC-1-095 pathway; s137 F-a ruling).
