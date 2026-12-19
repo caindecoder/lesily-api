@@ -301,6 +301,12 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertSame([[$message, 'danger']], array_map(fn (array $notification): array => [$notification['title'], $notification['status']], $notifications));
     }
 
+    protected function assertRefusedWithoutReload(TestResponse $response, string $message): void
+    {
+        $this->assertRefusalSentWith($response, $message);
+        $this->assertNull($response->json('components.0.effects.redirect'));
+    }
+
     protected function assertPagesOfFifteenOnly(Testable $testable): void
     {
         $component = $testable->instance();
