@@ -58,7 +58,7 @@ class InvoiceAdminResource extends JsonResource
             'dispute_timeline' => null,
             // Null: the console's invoice review links to the audit trail instead; the field leaves with this route.
             'audit_trail_summary' => null,
-            // Constant false until the platform-admin slice builds company
+            // Constant false until the company-closure slice builds company
             // soft-deletion (UC-1-095 pathway; s137 F-a ruling).
             'tenant_soft_deleted' => false,
             // Null until OQ-1-135 builds the legal-hold columns.
