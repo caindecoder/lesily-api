@@ -3,6 +3,7 @@
 namespace Tests\Feature\Companies;
 
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
@@ -46,14 +47,15 @@ class ViewCompanySettingsTest extends CompaniesTestCase
     #[Test]
     public function when_a_member_requests_another_companys_settings_then_company_access_is_denied(): void
     {
-        // Given a member of company A holding company B's id
-        $otherCompany = Company::factory()->withSettings()->create();
+        // Given a member of company A holding company B's id, B with its own settings
+        $otherCompany = Company::factory()->withOwnSettings()->create();
 
         // When they request company B's settings
         $response = $this->viewCompanySettings($this->member, $otherCompany->getKey());
 
-        // Then company access is denied
+        // Then company access is denied and none of B's settings are shown
         $this->assertCompanyAccessDenied($response);
+        $this->assertNotContains('Asia/Singapore', Arr::flatten($response->json()));
     }
 
     #[Test]

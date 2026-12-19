@@ -102,8 +102,9 @@ class UpdateCompanyTest extends CompaniesTestCase
         // When they submit an update against Company B
         $response = $this->updateCompanyDetails($this->owner, $otherCompany->getKey(), ['name' => 'New Name']);
 
-        // Then company access is denied
+        // Then company access is denied and Company B, its settings included, is untouched
         $this->assertCompanyAccessDenied($response);
+        $this->assertCompanyUnchanged($otherCompany, $otherCompany->name, 0);
     }
 
     // A plain 404, so the update route leaks no more about existence than the view route.
