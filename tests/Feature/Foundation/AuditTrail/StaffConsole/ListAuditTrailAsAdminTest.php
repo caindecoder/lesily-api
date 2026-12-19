@@ -44,6 +44,21 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     }
 
     #[Test]
+    public function when_filtered_to_a_member_with_no_company_picked_then_nothing_is_listed_and_no_view_is_recorded(): void
+    {
+        // Given Contoso's audit trail, its admin among its members
+
+        // When staff ask for the audit trail by Contoso's admin without picking Contoso
+        try {
+            $this->listTheAuditTrailAsStaff(['actor' => $this->admin->getKey()]);
+            $this->fail('A member was accepted with no company picked.');
+        } catch (ValidationException $validationException) {
+            // Then the person is refused, and no view is recorded
+            $this->assertRefusedWithoutRecord($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+        }
+    }
+
+    #[Test]
     public function when_filtered_to_a_company_and_a_person_outside_it_then_nothing_is_listed_and_no_view_is_recorded(): void
     {
         // Given a member of another company
@@ -62,7 +77,7 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     #[Test]
     public function when_the_view_cannot_be_recorded_then_nothing_is_listed(): void
     {
-        // Given the audit trail fails after its row is inserted â€” only the read's transaction can take it back
+        // Given the audit trail fails after its row is inserted — only the read's transaction can take it back
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
         // When staff open the audit trail
@@ -308,7 +323,8 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     public static function provideFiltersMatchingNothing(): array
     {
         return [
-            'a date range before any row' => [['within' => '2026-11-01,2026-11-30'], ['within' => '2026-11-01,2026-11-30']],        ];
+            'a date range before any row' => [['within' => '2026-11-01,2026-11-30'], ['within' => '2026-11-01,2026-11-30']],
+        ];
     }
 
     /**

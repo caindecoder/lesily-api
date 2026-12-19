@@ -147,6 +147,7 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
             'subjectType' => ['value' => 'invoice'],
             'subjectId' => ['subjectId' => $invoice->getKey()],
         ]])).'"');
+        $testable->assertSeeTextInOrder(['Invoice', 'Audit trail', 'Audit trail for this invoice', 'Company']);
         $testable->assertDontSeeText('Audit summary');
     }
 

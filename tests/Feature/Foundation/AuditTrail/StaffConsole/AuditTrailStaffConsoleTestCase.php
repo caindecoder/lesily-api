@@ -97,7 +97,7 @@ abstract class AuditTrailStaffConsoleTestCase extends PlatformAdminTestCase
     }
 
     /**
-     * Fifteen platform rows a day after Contoso's â€” one full page above Contoso's own four.
+     * Fifteen platform rows a day after Contoso's — one full page above Contoso's own four.
      */
     protected function aFullPageOfRows(): void
     {
