@@ -44,6 +44,37 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     }
 
     #[Test]
+    public function when_filtered_to_a_member_with_no_company_picked_then_nothing_is_listed_and_no_view_is_recorded(): void
+    {
+        // Given Contoso's audit trail, its admin among its members
+
+        // When staff ask for the audit trail by Contoso's admin without picking Contoso
+        try {
+            $this->listTheAuditTrailAsStaff(['actor' => $this->admin->getKey()]);
+            $this->fail('A member was accepted with no company picked.');
+        } catch (ValidationException $validationException) {
+            // Then the person is refused, and no view is recorded
+            $this->assertRefusedWithoutRecord($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+        }
+    }
+
+    #[Test]
+    public function when_filtered_to_a_company_and_a_person_outside_it_then_nothing_is_listed_and_no_view_is_recorded(): void
+    {
+        // Given a member of another company
+        $member = $this->aCompanyMember($this->otherCompany);
+
+        // When staff ask for Contoso's audit trail by that member
+        try {
+            $this->listTheAuditTrailAsStaff(['company' => $this->company->getKey(), 'actor' => $member->getKey()]);
+            $this->fail('A person outside the picked company was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then the person is refused, and no view is recorded
+            $this->assertRefusedWithoutRecord($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+        }
+    }
+
+    #[Test]
     public function when_the_view_cannot_be_recorded_then_nothing_is_listed(): void
     {
         // Given the audit trail fails after its row is inserted — only the read's transaction can take it back
@@ -73,6 +104,20 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
         // Then nothing is listed, and the view is recorded with a count of 0
         $this->assertTrailOpensWith($listedAuditEntries, [], 0);
         $this->assertTrailViewRecorded(['filters' => $filters, 'result_count' => 0, 'page' => 1], null);
+    }
+
+    #[Test]
+    public function when_filtered_to_a_staff_member_with_no_rows_then_the_list_is_empty_and_the_view_is_still_recorded(): void
+    {
+        // Given a second staff member who has done nothing yet
+        $platformAdmin = $this->aSecondPlatformAdmin();
+
+        // When staff filter the audit trail to them
+        $listedAuditEntries = $this->listTheAuditTrailAsStaff(['actor' => $platformAdmin->getKey()]);
+
+        // Then nothing is listed, and the view is recorded with a count of 0
+        $this->assertTrailOpensWith($listedAuditEntries, [], 0);
+        $this->assertTrailViewRecorded(['filters' => ['actor' => $platformAdmin->getKey()], 'result_count' => 0, 'page' => 1], null);
     }
 
     #[Test]
@@ -204,6 +249,34 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
         $this->assertTrailViewRecorded(['filters' => ['company' => $this->company->getKey()], 'result_count' => self::READY_MADE_AUDIT_ROWS + 2, 'page' => 1], $this->company);
     }
 
+    #[Test]
+    public function when_filtered_to_one_subject_then_only_its_rows_are_listed_and_the_subject_is_recorded(): void
+    {
+        // Given staff reviewed two of Contoso's invoices
+        $auditEntries = $this->twoInvoicesReviewed();
+
+        // When staff filter the audit trail to the first invoice
+        $listedAuditEntries = $this->listTheAuditTrailAsStaff(['subject_type' => 'invoice', 'subjectId' => self::FIRST_INVOICE_ID]);
+
+        // Then only the first invoice's review is listed, and the subject is recorded with the view
+        $this->assertTrailOpensWith($listedAuditEntries, [$auditEntries['first invoice']], 1);
+        $this->assertTrailViewRecorded(['filters' => ['subject_type' => 'invoice', 'subject_id' => self::FIRST_INVOICE_ID], 'result_count' => 1, 'page' => 1], null);
+    }
+
+    #[Test]
+    public function when_filtered_to_a_company_and_one_staff_member_then_only_their_rows_there_are_listed(): void
+    {
+        // Given Contoso's own four rows, and six newer rows of Contoso, another company and the platform
+        $auditEntries = $this->theMixedAuditTrail();
+
+        // When staff filter the audit trail to Contoso and one staff member
+        $listedAuditEntries = $this->listTheAuditTrailAsStaff(['company' => $this->company->getKey(), 'actor' => $this->platformAdmin->getKey()]);
+
+        // Then only that staff member's Contoso row is listed, and the view is recorded as Contoso's
+        $this->assertTrailOpensWith($listedAuditEntries, [$auditEntries['contoso by staff']], 1);
+        $this->assertTrailViewRecorded(['filters' => ['company' => $this->company->getKey(), 'actor' => $this->platformAdmin->getKey()], 'result_count' => 1, 'page' => 1], $this->company);
+    }
+
     /**
      * @return array<string, array{array<string, string>, string, string}>
      */
@@ -217,6 +290,11 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             'an empty platform only' => [['platformOnly' => ''], 'platformOnly', 'The platform only field must have a value.'],
             'platform only not a flag' => [['platformOnly' => 'yes'], 'platformOnly', 'The selected platform only is invalid.'],
             'a malformed date range' => [['within' => '2026-12-01'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
+            'an empty person' => [['actor' => ''], 'actor', 'The actor field must have a value.'],
+            'a person who is not staff with no company picked' => [['actor' => '019b2f4e-0000-7000-8000-000000000002'], 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.'],
+            'a subject without its type' => [['subjectId' => '019b2f4e-0000-7000-8000-000000000003'], 'subject_type', 'The subject type field is required when subject id is present.'],
+            'an empty subject' => [['subject_type' => 'invoice', 'subjectId' => ''], 'subjectId', 'The subject id field must have a value.'],
+            'a subject that is not an id' => [['subject_type' => 'invoice', 'subjectId' => 'INV-2026-000101'], 'subjectId', 'The subject id field must be a valid UUID.'],
         ];
     }
 
@@ -246,7 +324,6 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
     {
         return [
             'a date range before any row' => [['within' => '2026-11-01,2026-11-30'], ['within' => '2026-11-01,2026-11-30']],
-            'a person with no rows' => [['actor' => '019b2f4e-0000-7000-8000-000000000002'], ['actor' => '019b2f4e-0000-7000-8000-000000000002']],
         ];
     }
 

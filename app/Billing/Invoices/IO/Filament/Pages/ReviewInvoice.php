@@ -11,7 +11,9 @@ use App\Billing\Invoices\Entities\Invoice;
 use Filament\Infolists\Components\TextEntry;
 use App\Billing\Invoices\Entities\InvoiceLineItem;
 use Filament\Infolists\Components\RepeatableEntry;
+use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
+use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 use App\Billing\Invoices\UseCases\Commands\ReviewInvoiceAsAdminCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\ActsAsTheSignedInStaffMember;
 use App\Billing\Invoices\UseCases\Interactors\ReviewInvoiceAsAdminInteractor;
@@ -24,7 +26,6 @@ class ReviewInvoice extends Page
         'paymentAttempts' => 'Payment attempts',
         'nextRetry' => 'Next retry',
         'disputeTimeline' => 'Dispute timeline',
-        'auditSummary' => 'Audit summary',
         'legalHold' => 'Legal hold',
         'companyDeleted' => 'Company deleted',
     ];
@@ -88,7 +89,7 @@ class ReviewInvoice extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            $this->sectionOf('Invoice', $this->header, ['number' => 'Number', 'status' => 'Status', 'issuedOn' => 'Issued', 'dueOn' => 'Due', 'amount' => 'Amount', 'source' => 'Source', 'disputed' => 'Disputed']),
+            $this->invoiceSection(),
             $this->sectionOf('Payment', $this->payment, ['paidOn' => 'Paid', 'payhereTransactionId' => 'PayHere transaction id']),
             $this->sectionOf('Payment failure', $this->failure, ['failedAt' => 'Failed at', 'failureCount' => 'Failures', 'lastFailureCode' => 'Last failure code']),
             $this->sectionOf('Voided', $this->void, ['voidedAt' => 'Voided at', 'voidedBy' => 'Voided by', 'voidReason' => 'Reason', 'voidSource' => 'Source']),
@@ -122,6 +123,19 @@ class ReviewInvoice extends Page
         ]);
     }
 
+    protected function invoiceSection(): Section
+    {
+        return Section::make('Invoice')->schema([
+            ...$this->entriesOf($this->header, ['number' => 'Number', 'status' => 'Status', 'issuedOn' => 'Issued', 'dueOn' => 'Due', 'amount' => 'Amount', 'source' => 'Source', 'disputed' => 'Disputed']),
+            TextEntry::make('auditTrail')->label('Audit trail')->state('Audit trail for this invoice')
+                ->url(ListAuditTrail::getUrl(['filters' => [
+                    'who' => ['company' => $this->company['id']],
+                    'subjectType' => ['value' => AuditSubjectType::Invoice->value],
+                    'subjectId' => ['subjectId' => $this->invoiceId],
+                ]])),
+        ]);
+    }
+
     /**
      * @param  array<string, int|string|null>  $values
      * @param  array<string, string>  $labels
@@ -130,10 +144,20 @@ class ReviewInvoice extends Page
     {
         return Section::make($heading)
             ->visible($values !== [])
-            ->schema(collect($labels)
-                ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state($values[$key] ?? null)->placeholder('—'))
-                ->values()
-                ->all());
+            ->schema($this->entriesOf($values, $labels));
+    }
+
+    /**
+     * @param  array<string, int|string|null>  $values
+     * @param  array<string, string>  $labels
+     * @return array<int, TextEntry>
+     */
+    protected function entriesOf(array $values, array $labels): array
+    {
+        return collect($labels)
+            ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label)->state($values[$key] ?? null)->placeholder('—'))
+            ->values()
+            ->all();
     }
 
     /**

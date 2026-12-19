@@ -99,6 +99,19 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->assertTableStateRefused($testable, AuditAction::AuditTrailViewed);
     }
 
+    #[Test]
+    #[DataProvider('provideUnreadableAddresses')]
+    public function when_the_audit_trail_address_carries_filters_it_cannot_read_then_staff_see_the_refusal_and_no_rows(array $filters): void
+    {
+        // Given Contoso's audit trail
+
+        // When staff open it at an address whose filters are the wrong shape
+        $testable = $this->browseTheAuditTrailAt($filters);
+
+        // Then the refusal is shown, no row is listed, and no view is recorded
+        $this->assertRefusalShown($testable, 'The list\'s filters, search or page could not be read.', 0);
+    }
+
     // Edge
     #[Test]
     public function when_a_row_names_no_actor_then_it_reads_system(): void
@@ -170,6 +183,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
             'within' => ['from' => '2026-12-01', 'until' => '2026-12-07'],
             'action' => 'member_removed',
             'subjectType' => 'user',
+            'subjectId' => ['subjectId' => $this->member->getKey()],
         ]);
 
         // Then only the admin's removal is shown, and the filters reach the view recorded as Contoso's
@@ -180,6 +194,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
             'actor' => $this->admin->getKey(),
             'action' => 'member_removed',
             'subject_type' => 'user',
+            'subject_id' => $this->member->getKey(),
         ], $this->company);
     }
 
@@ -197,6 +212,38 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         // Then only the rows with no company are shown, and the switch reaches the view recorded as the platform's
         $this->assertOnlyRowsShown($testable, [$auditEntries['platform by the system'], $auditEntries['platform by the second staff member'], $auditEntries['platform by staff'], $firstViewAuditEntry]);
         $this->assertTrailViewRecordedFromThePage(['platform_only' => true], null);
+    }
+
+    #[Test]
+    public function when_staff_open_the_audit_trail_at_an_address_naming_a_company_then_only_its_rows_are_shown_and_the_view_is_the_companys(): void
+    {
+        // Given Contoso's own four rows, and six newer rows of Contoso, another company and the platform
+        $auditEntries = $this->theMixedAuditTrail();
+
+        // When staff open the audit trail at an address naming Contoso, as its company page links to it
+        $testable = $this->browseTheAuditTrailAt(['who' => ['company' => $this->company->getKey()]]);
+
+        // Then only Contoso's rows are shown, and the view is recorded as Contoso's
+        $this->assertOnlyRowsShown($testable, [$auditEntries['contoso by staff'], $auditEntries['contoso by its admin'], ...$this->contososReadyMadeRows()]);
+        $this->assertTrailViewRecordedFromThePage(['company' => $this->company->getKey()], $this->company);
+    }
+
+    #[Test]
+    public function when_staff_open_the_audit_trail_at_an_address_naming_an_invoice_then_only_its_rows_are_shown_and_the_view_is_the_companys(): void
+    {
+        // Given staff reviewed two of Contoso's invoices
+        $auditEntries = $this->twoInvoicesReviewed();
+
+        // When staff open the audit trail at an address naming Contoso and the first invoice, as the invoice review links to it
+        $testable = $this->browseTheAuditTrailAt([
+            'who' => ['company' => $this->company->getKey()],
+            'subjectType' => ['value' => 'invoice'],
+            'subjectId' => ['subjectId' => self::FIRST_INVOICE_ID],
+        ]);
+
+        // Then only the first invoice's review is shown, and the view is recorded as Contoso's with the invoice
+        $this->assertOnlyRowsShown($testable, [$auditEntries['first invoice']]);
+        $this->assertTrailViewRecordedFromThePage(['company' => $this->company->getKey(), 'subject_type' => 'invoice', 'subject_id' => self::FIRST_INVOICE_ID], $this->company);
     }
 
     #[Test]
@@ -395,6 +442,29 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     }
 
     /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function provideUnreadableAddresses(): array
+    {
+        return [
+            'the company as a list' => [['who' => ['company' => ['019b2f4e-0000-7000-8000-000000000001']]]],
+            'a group as a word' => [['who' => 'contoso']],
+            'the switch as a list' => [['platformOnly' => ['isActive' => ['true']]]],
+            'a date as a list' => [['within' => ['from' => ['2026-12-01']]]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    protected function browseTheAuditTrailAt(array $filters): Testable
+    {
+        $this->actingAs($this->platformAdmin);
+
+        return Livewire::withQueryParams(['filters' => $filters])->test(ListAuditTrail::class);
+    }
+
+    /**
      * @param  array<string, string>  $cells
      */
     protected function assertLineShows(Testable $testable, AuditEntry $auditEntry, array $cells): void
@@ -456,6 +526,14 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->assertEquals($filters, $auditEntry->metadata['filters'] ?? null);
     }
 
+    /**
+     * @return array<int, AuditEntry>
+     */
+    protected function contososReadyMadeRows(): array
+    {
+        return AuditEntry::query()->where('company_id', $this->company->getKey())->whereNot('action', AuditAction::AuditTrailViewed)->where('recorded_at', self::MADE_AT)->get()->all();
+    }
+
     protected function twoNamedPlatformAdmins(): User
     {
         $this->platformAdmin->update(['name' => 'Zoe Perera']);
@@ -509,6 +587,7 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     {
         $testable->assertFormFieldExists('within.from', 'tableFiltersForm');
         $testable->assertFormFieldExists('within.until', 'tableFiltersForm');
+        $testable->assertFormFieldExists('subjectId.subjectId', 'tableFiltersForm');
         $testable->assertTableFilterExists('action', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail_viewed'] ?? null) === 'Viewed the audit trail'
             && ($selectFilter->getOptions()['breach_recorded'] ?? null) === 'Recorded a data breach');
         $testable->assertTableFilterExists('subjectType', fn (SelectFilter $selectFilter): bool => ($selectFilter->getOptions()['audit_trail'] ?? null) === 'The audit trail'

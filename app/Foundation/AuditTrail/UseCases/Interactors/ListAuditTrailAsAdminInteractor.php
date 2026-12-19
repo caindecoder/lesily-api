@@ -36,6 +36,7 @@ class ListAuditTrailAsAdminInteractor
                 ->when($listAuditTrailAsAdminCommand->actor, fn (Builder $builder, string $actor) => $this->byActor($builder, $actor))
                 ->when($listAuditTrailAsAdminCommand->action, fn (Builder $builder, AuditAction $auditAction) => $builder->where('audit_trail.action', $auditAction))
                 ->when($listAuditTrailAsAdminCommand->subjectType, fn (Builder $builder, AuditSubjectType $auditSubjectType) => $builder->where('audit_trail.subject_type', $auditSubjectType))
+                ->when($listAuditTrailAsAdminCommand->subjectId, fn (Builder $builder, string $subjectId) => $builder->where('audit_trail.subject_id', $subjectId))
                 ->orderByDesc('audit_trail.recorded_at')
                 ->orderByDesc('audit_trail.id')
                 ->paginate(perPage: $listAuditTrailAsAdminCommand->perPage ?? 15, page: $listAuditTrailAsAdminCommand->page ?? 1);
@@ -75,6 +76,7 @@ class ListAuditTrailAsAdminInteractor
                 'actor' => $listAuditTrailAsAdminCommand->actor,
                 'action' => $listAuditTrailAsAdminCommand->action?->value,
                 'subject_type' => $listAuditTrailAsAdminCommand->subjectType?->value,
+                'subject_id' => $listAuditTrailAsAdminCommand->subjectId,
             ], fn (mixed $value): bool => $value !== null),
             'result_count' => count($auditEntries->items()),
             'page' => $auditEntries->currentPage(),

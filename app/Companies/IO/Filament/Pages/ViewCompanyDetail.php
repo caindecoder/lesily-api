@@ -21,6 +21,7 @@ use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Companies\UseCases\Commands\ViewCompanyDetailCommand;
 use App\Foundation\Auth\IO\Filament\Concerns\SubmitsAFormOnce;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
+use App\Foundation\AuditTrail\IO\Filament\Pages\ListAuditTrail;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use App\Companies\UseCases\Interactors\ViewCompanyDetailInteractor;
 use App\Companies\UseCases\Commands\OpenOwnershipTransferCaseCommand;
@@ -140,6 +141,9 @@ class ViewCompanyDetail extends Page
             Action::make('breachIncidents')
                 ->label('Breach incidents')
                 ->url(fn (): string => ListBreachIncidents::getUrl(['company' => $this->companyId])),
+            Action::make('auditTrail')
+                ->label('Audit trail')
+                ->url(fn (): string => ListAuditTrail::getUrl(['filters' => ['who' => ['company' => $this->companyId]]])),
             Action::make('showEmergencyContact')
                 ->label('Show emergency contact')
                 ->visible(fn (): bool => $this->ownerHasEmergencyContact)

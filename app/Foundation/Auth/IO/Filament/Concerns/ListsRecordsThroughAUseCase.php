@@ -10,6 +10,21 @@ trait ListsRecordsThroughAUseCase
 {
     protected bool $tableStateRefused = false;
 
+    /**
+     * Filters read from the page's address, checked before Filament fills its filter form with them.
+     */
+    #[Unexposed]
+    public function mountListsRecordsThroughAUseCase(): void
+    {
+        if ($this->filterStateIsReadable($this->tableFilters ?? [])) {
+            return;
+        }
+
+        $this->tableFilters = null;
+        $this->notifyRefusal('The list\'s filters, search or page could not be read.');
+        $this->tableStateRefused = true;
+    }
+
     #[Unexposed]
     public function callListsRecordsThroughAUseCase(): void
     {
