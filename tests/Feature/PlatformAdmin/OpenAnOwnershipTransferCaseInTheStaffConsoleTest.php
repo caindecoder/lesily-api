@@ -53,8 +53,8 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         // When staff submit the same form again
         $response = $this->submitToTheConsole($snapshot, ['mountedActions.0.data.requestedContext' => self::ASKED_CONTEXT], 'callMountedAction');
 
-        // Then the second is refused, and one case is opened
-        $this->assertRefusalSentWith($response, self::FORM_ALREADY_SUBMITTED);
+        // Then the second is refused on the page, and one case is opened
+        $this->assertRefusedWithoutReload($response, self::FORM_ALREADY_SUBMITTED);
         $this->assertOneCaseOpened();
     }
 

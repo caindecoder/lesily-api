@@ -152,8 +152,9 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         // When staff turn to the second page
         $testable = $this->browseTheInvoices()->call('gotoPage', 2);
 
-        // Then only the oldest invoice is shown
+        // Then only the oldest invoice is shown, on pages of 15, the only size offered
         $this->assertOnlyInvoicesShown($testable, [$oldestInvoice]);
+        $this->assertPagesOfFifteenOnly($testable);
     }
 
     // Happy

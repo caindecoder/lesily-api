@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Dsar\Entities;
 
+use Carbon\Carbon;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -17,6 +18,29 @@ use App\Compliance\Dsar\Exceptions\DsarExportNotReadyException;
 use App\Compliance\Dsar\Exceptions\DsarExportFileMissingException;
 
 /**
+ * @property string $id
+ * @property string $company_id
+ * @property string $subject_user_id
+ * @property string $requested_by
+ * @property string $requested_by_role
+ * @property string $request_type
+ * @property DsarRequestStatus $status
+ * @property CarbonImmutable $requested_at
+ * @property CarbonImmutable $sla_deadline
+ * @property ?CarbonImmutable $sla_breached_at
+ * @property ?CarbonImmutable $completed_at
+ * @property ?string $file_path
+ * @property ?CarbonImmutable $download_expires_at
+ * @property ?CarbonImmutable $download_expired_at
+ * @property ?CarbonImmutable $rejected_at
+ * @property ?string $rejection_reason
+ * @property ?CarbonImmutable $cancelled_at
+ * @property ?string $cancelled_by
+ * @property ?int $open_request_flag
+ * @property Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property ?string $created_by
+ * @property ?string $updated_by
  * @property-read User $subject subject_user_id is NOT NULL + restrictOnDelete
  * @property-read User $requestedBy requested_by is NOT NULL + restrictOnDelete
  * @property-read Company $company company_id is NOT NULL + restrictOnDelete

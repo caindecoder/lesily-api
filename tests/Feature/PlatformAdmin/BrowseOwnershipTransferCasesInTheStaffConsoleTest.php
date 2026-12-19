@@ -109,8 +109,9 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         // When staff turn to the second page
         $testable = $this->browseTheCaseQueue()->call('gotoPage', 2);
 
-        // Then only the oldest case is shown
+        // Then only the oldest case is shown, on pages of 15, the only size offered
         $this->assertPageShowsOnly($testable, $oldestOwnershipTransferCase);
+        $this->assertPagesOfFifteenOnly($testable);
     }
 
     #[Test]

@@ -87,8 +87,8 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // When staff submit the same form again
         $response = $this->submitTheRecordForm($snapshot, $this->aRecordForm());
 
-        // Then the second is refused, and one incident is recorded
-        $this->assertRefusalSentWith($response, self::FORM_ALREADY_SUBMITTED);
+        // Then the second is refused on the page, and one incident is recorded
+        $this->assertRefusedWithoutReload($response, self::FORM_ALREADY_SUBMITTED);
         $this->assertOneIncidentRecorded();
     }
 

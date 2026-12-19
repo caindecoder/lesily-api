@@ -149,8 +149,9 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         // When staff turn to the second page
         $testable = $this->browseCompanies()->call('gotoPage', 2);
 
-        // Then the oldest company is shown and Contoso, the newest, is not
+        // Then the oldest company is shown and Contoso, the newest, is not, on pages of 15, the only size offered
         $this->assertPageShows($testable, $oldestCompany);
+        $this->assertPagesOfFifteenOnly($testable);
     }
 
     // Happy

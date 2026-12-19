@@ -509,13 +509,6 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
         $this->assertCount(count($auditEntries), $listedAuditEntries->items());
     }
 
-    protected function assertPagesOfFifteenOnly(Testable $testable): void
-    {
-        $component = $testable->instance();
-        $this->assertInstanceOf(ListAuditTrail::class, $component);
-        $this->assertSame([self::PAGE_SIZE], $component->getTable()->getPaginationPageOptions());
-    }
-
     /**
      * @param  array<string, mixed>  $filters
      */
