@@ -127,8 +127,9 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // When staff turn to the second page
         $testable = $this->browseTheBreachQueue()->call('gotoPage', 2);
 
-        // Then only the incident due last is shown
+        // Then only the incident due last is shown, on pages of 15, the only size offered
         $this->assertBreachPageShowsOnly($testable, $breachIncidents[15]);
+        $this->assertPagesOfFifteenOnly($testable);
     }
 
     #[Test]

@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use App\Companies\Enums\CompanyStatus;
 use Database\Factories\CompanyFactory;
 use App\Companies\Entities\CompanyUser;
+use Filament\Tables\Contracts\HasTable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use App\Companies\Values\PlatformCounts;
@@ -298,6 +299,13 @@ abstract class PlatformAdminTestCase extends TestCase
 
         $notifications = app(NotificationMailbox::class)->pull([$batch]);
         $this->assertSame([[$message, 'danger']], array_map(fn (array $notification): array => [$notification['title'], $notification['status']], $notifications));
+    }
+
+    protected function assertPagesOfFifteenOnly(Testable $testable): void
+    {
+        $component = $testable->instance();
+        $this->assertInstanceOf(HasTable::class, $component);
+        $this->assertSame([self::PAGE_SIZE], $component->getTable()->getPaginationPageOptions());
     }
 
     protected function assertTableStateRefused(Testable $testable, AuditAction $auditAction): void

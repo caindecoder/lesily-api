@@ -135,8 +135,9 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // When staff turn to the second page
         $testable = $this->browseTheDsarQueue()->call('gotoPage', 2);
 
-        // Then only the request due last is shown
+        // Then only the request due last is shown, on pages of 15, the only size offered
         $this->assertDsarPageShowsOnly($testable, $latestDsarRequest);
+        $this->assertPagesOfFifteenOnly($testable);
     }
 
     // Happy
