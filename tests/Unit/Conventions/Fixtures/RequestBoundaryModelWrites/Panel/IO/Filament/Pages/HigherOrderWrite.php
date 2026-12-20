@@ -14,4 +14,12 @@ class HigherOrderWrite
     {
         $users->each->delete();
     }
+
+    /**
+     * @param  Collection<int, User|null>  $users
+     */
+    public function runOverNullableValues(Collection $users): void
+    {
+        $users->each->delete();
+    }
 }

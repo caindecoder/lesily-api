@@ -163,22 +163,23 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
     }
 
     #[Test]
-    public function when_a_controller_makes_a_filament_record_writer_then_it_passes(): void
+    public function when_a_controller_uses_a_filament_record_writer_then_it_passes(): void
     {
-        // Given a controller making a Filament record action
-        // When the rule analyses it
+        // Given controllers making a Filament record action, extending a record page and saving a form's relations
+        // When the rule analyses them
         // Then nothing is reported
-        $this->assertPasses('Panel/IO/Http/Controllers/MakesARecordAction.php');
+        $this->assertPasses('Panel/IO/Http/Controllers/MakesARecordAction.php', 'Panel/IO/Http/Controllers/ExtendsEditRecord.php', 'Panel/IO/Http/Controllers/SavesRelationships.php');
     }
 
     #[Test]
     public function when_larastan_loads_its_rules_then_the_boundary_rule_is_among_them(): void
     {
         // Given the project's phpstan.neon
+
         // When it is read
-        // Then the boundary rule is registered
         $neon = (string) file_get_contents(__DIR__.'/../../../phpstan.neon');
 
+        // Then the boundary rule is registered
         $this->assertStringContainsString('- '.RequestBoundaryModelWriteRule::class, $neon);
     }
 
@@ -243,9 +244,11 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
             ]],
             'a write on every model of a collection' => ['Panel/IO/Filament/Pages/HigherOrderWrite.php', [
                 15 => sprintf(self::WRITE, 'delete', User::class),
+                23 => sprintf(self::WRITE, 'delete', User::class),
             ]],
             'a controller' => ['Panel/IO/Http/Controllers/SavesAModel.php', [
                 11 => sprintf(self::WRITE, 'save', User::class),
+                12 => sprintf(self::STATIC_WRITE, User::class, 'create'),
             ]],
             'a component under the panel folder' => ['Panel/IO/Filament/Components/SavesAModel.php', [
                 11 => sprintf(self::WRITE, 'save', User::class),
@@ -295,6 +298,12 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
             'a form saving its relations' => ['Panel/IO/Filament/Pages/SavesRelationships.php', [
                 11 => sprintf(self::WRITE, 'saveRelationships', Schema::class),
             ]],
+            'an anonymous subclass of a record action' => ['Panel/IO/Filament/Pages/AnonymousRecordAction.php', [
+                11 => sprintf(self::USES, DeleteAction::class),
+            ]],
+            'a record action made in capitals' => ['Panel/IO/Filament/Pages/UpperCaseMake.php', [
+                11 => sprintf(self::USES, DeleteAction::class),
+            ]],
         ];
     }
 
@@ -334,6 +343,9 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
             'a filter switch' => ['Panel/IO/Filament/Pages/FilterToggle.php'],
             'a form fill and a collection push' => ['Panel/IO/Filament/Pages/FillAndPush.php'],
             'a save method of the page itself' => ['Panel/IO/Filament/Pages/OwnSaveMethod.php'],
+            'a new object that is no record writer' => ['Panel/IO/Filament/Pages/NewPlainObject.php'],
+            'a write on every item of a collection that holds no models' => ['Panel/IO/Filament/Pages/HigherOrderNonModel.php'],
+            'a method or class named at run time' => ['Panel/IO/Filament/Pages/DynamicNames.php'],
         ];
     }
 
@@ -346,6 +358,8 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
             'an interactor' => ['Panel/UseCases/Interactors/SavesAModel.php'],
             'a sibling of the panel folder' => ['Panel/IO/FilamentX/SavesAModel.php'],
             'an HTTP resource' => ['Panel/IO/Http/Resources/SavesAModel.php'],
+            'a sibling of the controllers folder' => ['Panel/IO/Http/ControllersX/SavesAModel.php'],
+            'a folder whose name ends in IO' => ['Panel/XIO/Filament/SavesAModel.php'],
         ];
     }
 

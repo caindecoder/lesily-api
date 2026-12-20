@@ -9,5 +9,6 @@ class SavesAModel
     public function run(User $user): void
     {
         $user->save();
+        User::create([]);
     }
 }
