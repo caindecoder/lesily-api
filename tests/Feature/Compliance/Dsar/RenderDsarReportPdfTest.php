@@ -81,7 +81,9 @@ class RenderDsarReportPdfTest extends DsarTestCase
             $this->fail('A Chromium failure should fail the rendering.');
         } catch (DsarReportRenderingFailedException) {
             // Then the page left behind is reported
-            Exceptions::assertReported(fn (RuntimeException $runtimeException): bool => str_contains($runtimeException->getMessage(), $directory));
+            Exceptions::assertReported(
+                fn (RuntimeException $runtimeException): bool => str_contains($runtimeException->getMessage(), $directory),
+            );
         }
     }
 

@@ -59,16 +59,16 @@ class RequestBoundaryModelWriteRule implements Rule
         'updateorinsert', 'upsert', 'create', 'forcecreate', 'createmany', 'savemany', 'push', 'forcefill',
         'increment', 'decrement', 'touch', 'updateorcreate', 'firstorcreate', 'attach', 'detach', 'sync',
         'syncwithoutdetaching', 'toggle', 'associate', 'dissociate', 'truncate', 'incrementeach', 'decrementeach',
-        'insertusing', 'createorfirst', 'incrementorcreate', 'saveorignore', 'updateexistingpivot', 'syncwithpivotvalues',
-        'updatefrom', 'insertorignorereturning', 'insertorignoreusing', 'restoreorcreate', 'createorrestore', 'touchowners',
-        'touchiftouching', 'forcecreatemany',
+        'insertusing', 'createorfirst', 'incrementorcreate', 'saveorignore', 'updateexistingpivot',
+        'syncwithpivotvalues', 'updatefrom', 'insertorignorereturning', 'insertorignoreusing', 'restoreorcreate',
+        'createorrestore', 'touchowners', 'touchiftouching', 'forcecreatemany',
     ];
 
     protected const array STATIC_WRITES = [
         'create', 'forcecreate', 'insert', 'insertgetid', 'insertorignore', 'updateorinsert', 'upsert',
-        'updateorcreate', 'firstorcreate', 'destroy', 'forcedestroy', 'truncate', 'insertusing', 'insertorignoreusing',
-        'insertorignorereturning', 'createorfirst', 'incrementorcreate', 'updatefrom', 'restoreorcreate', 'createorrestore',
-        'incrementeach', 'decrementeach', 'increment', 'decrement',
+        'updateorcreate', 'firstorcreate', 'destroy', 'forcedestroy', 'truncate', 'insertusing',
+        'insertorignoreusing', 'insertorignorereturning', 'createorfirst', 'incrementorcreate', 'updatefrom',
+        'restoreorcreate', 'createorrestore', 'incrementeach', 'decrementeach', 'increment', 'decrement',
     ];
 
     protected const array WRITE_RECEIVERS = [Model::class, Builder::class, Relation::class, QueryBuilder::class];
