@@ -2,6 +2,7 @@
 
 namespace App\Foundation\AccessLog\Entities;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Database\Factories\AccessLogEntryFactory;
 use App\Foundation\AccessLog\Enums\AccessEvent;
@@ -12,6 +13,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 /**
  * One access_log row: an access outcome, never a data change. Rows are written
  * once; only a folded refusal's occurrences and last_seen_at may move.
+ *
+ * @property string $id
+ * @property ?string $company_id
+ * @property ?string $user_id
+ * @property AccessEvent $event
+ * @property ?AccessEventReason $reason
+ * @property string $http_method
+ * @property string $route
+ * @property int<0, max> $status
+ * @property ?string $error_code
+ * @property ?string $ip_address
+ * @property ?string $user_agent
+ * @property ?string $request_id
+ * @property int<0, max> $occurrences
+ * @property Carbon $first_seen_at
+ * @property Carbon $last_seen_at
  */
 class AccessLogEntry extends Model
 {

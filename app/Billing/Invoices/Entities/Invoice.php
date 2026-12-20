@@ -2,9 +2,12 @@
 
 namespace App\Billing\Invoices\Entities;
 
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Database\Factories\InvoiceFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Collection;
 use App\Billing\Invoices\Enums\InvoiceStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,8 +21,41 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * invoice (voided/refunded are terminal); rows are never physically deleted
  * (Companies Act 10-yr retention, anonymized on Company hard-delete per R-038).
  *
+ * @property string $id
+ * @property string $company_id
+ * @property string $subscription_id
+ * @property string $invoice_number
+ * @property InvoiceStatus $status
+ * @property string $source
+ * @property bool $has_dispute
+ * @property int<0, max> $amount_cents
+ * @property string $currency
+ * @property CarbonImmutable $due_date
+ * @property CarbonImmutable $issued_at
+ * @property ?CarbonImmutable $paid_at
+ * @property ?string $payhere_transaction_id
+ * @property ?CarbonImmutable $failed_at
+ * @property int<0, max> $failure_count
+ * @property ?string $last_failure_code
+ * @property ?CarbonImmutable $voided_at
+ * @property ?string $voided_by
+ * @property ?string $void_reason
+ * @property ?string $void_source
+ * @property ?CarbonImmutable $refunded_at
+ * @property int<0, max>|null $refund_amount_cents
+ * @property ?string $payhere_refund_transaction_id
+ * @property ?string $refund_reason
+ * @property ?string $refund_source
+ * @property string $recipient_name
+ * @property string $recipient_email
+ * @property array<string, mixed>|null $recipient_billing_address
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property ?string $created_by
+ * @property ?string $updated_by
  * @property-read Company $company company_id is NOT NULL + restrictOnDelete —
  *                the owning tenant always exists
+ * @property-read Collection<int, InvoiceLineItem> $lineItems
  */
 class Invoice extends Model
 {

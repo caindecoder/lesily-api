@@ -37,11 +37,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property ?BillingPlan $current_billing_plan
  * @property CompanyStatus $status
  * @property ?CarbonImmutable $trial_ends_at
- * @property int $access_log_retention_years
+ * @property int<0, max> $access_log_retention_years
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read User $ownerAccount
  * @property-read Collection<int, CompanyUser> $memberships
+ * @property-read Collection<int, CompanyAddon> $addons
+ * @property-read ?CompanySettings $settings
+ * @property-read ?CompanyDataProtectionOfficer $dataProtectionOfficer
+ * @property-read Collection<int, User&object{pivot: CompanyUser}> $users
  */
 class Company extends Model
 {

@@ -2,6 +2,7 @@
 
 namespace App\Foundation\CountryConfig\Entities;
 
+use Carbon\Carbon;
 use Database\Factories\CountryFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,9 +18,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property string $timezone
  * @property string $currency
  * @property string $locale_default
- * @property int $fiscal_year_start_month
- * @property int $working_days_per_week
+ * @property int<0, max> $fiscal_year_start_month
+ * @property int<0, max> $working_days_per_week
  * @property float $default_work_hours_per_day
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
  */
 class Country extends Model
 {

@@ -36,7 +36,7 @@ use App\Compliance\Dsar\Exceptions\DsarExportFileMissingException;
  * @property ?string $rejection_reason
  * @property ?CarbonImmutable $cancelled_at
  * @property ?string $cancelled_by
- * @property ?int $open_request_flag
+ * @property ?bool $open_request_flag
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
  * @property ?string $created_by

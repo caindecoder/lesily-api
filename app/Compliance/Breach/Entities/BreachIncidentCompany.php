@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use Carbon\Carbon;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property string $breach_incident_id
  * @property string $company_id
  * @property list<string> $data_types
- * @property ?int $estimated_count
+ * @property int<0, max>|null $estimated_count
  * @property CarbonImmutable $added_at
  * @property string $added_by
  * @property ?string $added_reason
@@ -28,6 +29,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?CarbonImmutable $filed_at
  * @property ?string $filed_by
  * @property ?string $filed_body_hash
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
  * @property-read Company $company company_id is NOT NULL + restrictOnDelete
  * @property-read ?User $filingRequestedBy filing_requested_by is nullable — set once the company's owner asks Lesily to file
  * @property-read BreachIncidentRecord $breach breach_incident_id is NOT NULL

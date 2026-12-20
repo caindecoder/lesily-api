@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use Carbon\Carbon;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -38,12 +39,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?string $false_alarm_by
  * @property ?string $false_alarm_reason
  * @property ?string $false_alarm_findings
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
  * @property-read Collection<int, BreachIncidentCompany> $companies
  * @property-read Collection<int, BreachAmendment> $amendments
  * @property-read User $recordedBy recorded_by is NOT NULL
  * @property-read ?User $resolvedBy resolved_by is nullable — set once the incident is resolved
  * @property-read ?User $falseAlarmBy false_alarm_by is nullable — set once the incident is closed as a false alarm
- * @property-read int $companies_count the queue's withCount
+ * @property-read int<0, max> $companies_count the queue's withCount
  * @property-read string|int|null $companies_sum_estimated_count the queue's withSum — the driver returns a decimal string; null when no count is known
  */
 class BreachIncidentRecord extends Model

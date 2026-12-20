@@ -2,6 +2,7 @@
 
 namespace App\Companies\Entities;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,9 @@ use Database\Factories\CompanyDataProtectionOfficerFactory;
  * @property string $name
  * @property string $email
  * @property ?string $phone
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property-read Company $company
  */
 class CompanyDataProtectionOfficer extends Model
 {

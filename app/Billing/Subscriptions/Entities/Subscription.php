@@ -2,6 +2,8 @@
 
 namespace App\Billing\Subscriptions\Entities;
 
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,6 +19,14 @@ use App\Billing\Subscriptions\Enums\SubscriptionStatus;
  * (set on subscribe per ERD-1-03), and later lifecycle columns land with their increments.
  *
  * @property-read Company $company
+ * @property string $id
+ * @property string $company_id
+ * @property SubscriptionStatus $status
+ * @property ?CarbonImmutable $trial_ends_at
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property ?string $ended_source
+ * @property ?CarbonImmutable $cancelled_at
  */
 class Subscription extends Model
 {

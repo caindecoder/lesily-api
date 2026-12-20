@@ -17,8 +17,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property string $breach_incident_id
  * @property ?string $company_id
  * @property BreachAmendmentField $field
- * @property mixed $old_value
- * @property mixed $new_value
+ * @property array<string, mixed>|null $old_value
+ * @property array<string, mixed>|null $new_value
  * @property string $reason
  * @property CarbonImmutable $amended_at
  * @property string $amended_by
