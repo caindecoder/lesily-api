@@ -8,6 +8,7 @@ rules:
     - Conventions\PHPStan\TestBandRule
     - Conventions\PHPStan\FactoryInlineArrayRule
     - Conventions\PHPStan\ModelPropertyBlockRule
+    - Conventions\PHPStan\RequestBoundaryModelWriteRule
 
 services:
     - {class: Conventions\PHPStan\VariableNames\MethodParametersCollector, tags: [phpstan.collector]}
