@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * primary key (ERD-1-01, R-042) that the raw pivot statement would skip.
  *
  * Soft-deletes model removal (UC-1-024, D5): the global scope applies ONLY to
- * CompanyUser-model queries — belongsToMany reads (Company::users() etc.) must
- * filter the pivot column explicitly (wherePivotNull('deleted_at')).
+ * CompanyUser-model queries — a belongsToMany read filters the pivot column
+ * itself (Company::users() and User::companies() do, wherePivotNull('deleted_at')).
  *
  * @property string $id
  * @property string $company_id

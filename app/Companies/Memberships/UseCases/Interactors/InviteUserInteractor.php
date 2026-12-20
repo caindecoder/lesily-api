@@ -51,9 +51,7 @@ class InviteUserInteractor
         $company = $inviteUserCommand->company;
         $userId = User::query()->where('email', $inviteUserCommand->email)->value('id');
 
-        // A soft-deleted (removed) membership is NOT a member — its re-invite is
-        // the D5b undelete-in-place path below, not an ALREADY_MEMBER rejection.
-        if ($userId !== null && $company->users()->whereKey($userId)->wherePivotNull('deleted_at')->exists()) {
+        if ($userId !== null && $company->users()->whereKey($userId)->exists()) {
             throw new AlreadyMemberException;
         }
 
