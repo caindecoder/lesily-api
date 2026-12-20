@@ -103,7 +103,7 @@ class RequestBoundaryModelWriteRule implements Rule
         }
 
         $message = match (true) {
-            $node instanceof MethodCall => $this->instanceWrite($node, $scope),
+            $node instanceof MethodCall => $this->instanceWrite($node, $scope, $isPanel),
             $node instanceof StaticCall => $this->staticWrite($node, $scope, $isPanel),
             $node instanceof New_ && $isPanel => $this->newRecordWriter($node, $scope),
             $node instanceof Class_ && $isPanel => $this->extendedRecordWriter($node, $scope),
@@ -113,14 +113,14 @@ class RequestBoundaryModelWriteRule implements Rule
         return $message === null ? [] : [$this->error($message)];
     }
 
-    protected function instanceWrite(MethodCall $methodCall, Scope $scope): ?string
+    protected function instanceWrite(MethodCall $methodCall, Scope $scope, bool $isPanel): ?string
     {
         if (! $methodCall->name instanceof Identifier) {
             return null;
         }
         $method = $methodCall->name->toString();
         $type = TypeCombinator::removeNull($scope->getType($methodCall->var));
-        if (strtolower($method) === 'saverelationships' && $this->isA($type, Schema::class)) {
+        if ($isPanel && strtolower($method) === 'saverelationships' && $this->isA($type, Schema::class)) {
             return sprintf(self::WRITE, $method, Schema::class);
         }
         if (! $this->isWrite($method, self::INSTANCE_WRITES, ['quietly', 'orfail'])) {
@@ -150,10 +150,11 @@ class RequestBoundaryModelWriteRule implements Rule
 
     protected function newRecordWriter(New_ $new_, Scope $scope): ?string
     {
-        if (! $new_->class instanceof Name) {
+        $name = $new_->class instanceof Class_ ? $new_->class->extends : $new_->class;
+        if (! $name instanceof Name) {
             return null;
         }
-        $class = $scope->resolveName($new_->class);
+        $class = $scope->resolveName($name);
 
         return $this->isAnyOf($class, self::RECORD_WRITERS) ? sprintf(self::USES, $class) : null;
     }
