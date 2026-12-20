@@ -7,6 +7,7 @@ use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Conventions\PHPStan\ModelPropertyBlockRule;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Larastan\Larastan\Properties\ModelPropertyHelper;
 
 /**
@@ -21,6 +22,13 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         parent::setUpBeforeClass();
 
         self::getContainer();
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        HandleExceptions::flushState();
+
+        parent::tearDownAfterClass();
     }
 
     // Sad
