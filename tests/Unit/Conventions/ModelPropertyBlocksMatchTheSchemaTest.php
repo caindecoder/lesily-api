@@ -116,6 +116,15 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
     }
 
     #[Test]
+    public function when_a_write_only_line_fits_its_column_then_it_passes(): void
+    {
+        // Given a column written as a write-only line of the column's type
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('WriteOnlyLine');
+    }
+
+    #[Test]
     public function when_a_class_that_is_not_a_model_has_property_lines_then_it_passes(): void
     {
         // Given a plain class with a property line

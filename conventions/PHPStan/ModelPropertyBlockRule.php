@@ -150,7 +150,8 @@ class ModelPropertyBlockRule implements Rule
     protected function relationFinding(ClassReflection $classReflection, Model $model, string $relationName): ?string
     {
         $writtenType = $this->writtenType($classReflection, $relationName);
-        $inferredType = $this->relationTypesOf($classReflection)[$relationName]->getTemplateType(Relation::class, 'TResult');
+        $returnType = $classReflection->getNativeMethod($relationName)->getVariants()[0]->getReturnType();
+        $inferredType = $returnType->getTemplateType(Relation::class, 'TResult');
 
         return $this->typeFinding("@property-read \${$relationName}", [$writtenType, $inferredType], 'relation')
             ?? $this->nullFinding("@property-read \${$relationName}", [$writtenType, $inferredType], $this->nullReasonOf($classReflection, $model, $relationName));
@@ -213,7 +214,9 @@ class ModelPropertyBlockRule implements Rule
 
     protected function writtenType(ClassReflection $classReflection, string $name): Type
     {
-        return $classReflection->getPropertyTags()[$name]->getReadableType() ?? $classReflection->getPropertyTags()[$name]->getWritableType() ?? new MixedType;
+        $propertyTag = $classReflection->getPropertyTags()[$name];
+
+        return $propertyTag->getReadableType() ?? $propertyTag->getWritableType() ?? new MixedType;
     }
 
     protected function finding(ClassReflection $classReflection, string $finding): IdentifierRuleError
