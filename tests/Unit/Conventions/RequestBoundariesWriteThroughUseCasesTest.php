@@ -99,6 +99,9 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
             33 => sprintf(self::STATIC_WRITE, User::class, 'decrementEach'),
             34 => sprintf(self::STATIC_WRITE, User::class, 'increment'),
             35 => sprintf(self::STATIC_WRITE, User::class, 'decrement'),
+            36 => sprintf(self::STATIC_WRITE, User::class, 'fillAndInsert'),
+            37 => sprintf(self::STATIC_WRITE, User::class, 'fillAndInsertOrIgnore'),
+            38 => sprintf(self::STATIC_WRITE, User::class, 'fillAndInsertGetId'),
         ]);
     }
 
@@ -263,6 +266,10 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
                 56 => sprintf(self::WRITE, 'touchOwners', User::class),
                 57 => sprintf(self::WRITE, 'touchIfTouching', User::class),
                 58 => sprintf(self::WRITE, 'forceCreateMany', User::class),
+                59 => sprintf(self::WRITE, 'disassociate', User::class),
+                60 => sprintf(self::WRITE, 'fillAndInsert', User::class),
+                61 => sprintf(self::WRITE, 'fillAndInsertOrIgnore', User::class),
+                62 => sprintf(self::WRITE, 'fillAndInsertGetId', User::class),
             ]],
             'an Eloquent query, a relation and a database query' => ['Panel/IO/Filament/Pages/WriteReceivers.php', [
                 12 => sprintf(self::WRITE, 'update', Builder::class),

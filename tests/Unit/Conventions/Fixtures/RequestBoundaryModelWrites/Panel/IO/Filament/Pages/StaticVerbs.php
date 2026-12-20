@@ -33,5 +33,8 @@ class StaticVerbs
         User::decrementEach();
         User::increment();
         User::decrement();
+        User::fillAndInsert();
+        User::fillAndInsertOrIgnore();
+        User::fillAndInsertGetId();
     }
 }

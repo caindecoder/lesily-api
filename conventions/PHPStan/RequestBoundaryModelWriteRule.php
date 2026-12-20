@@ -61,7 +61,8 @@ class RequestBoundaryModelWriteRule implements Rule
         'syncwithoutdetaching', 'toggle', 'associate', 'dissociate', 'truncate', 'incrementeach', 'decrementeach',
         'insertusing', 'createorfirst', 'incrementorcreate', 'saveorignore', 'updateexistingpivot',
         'syncwithpivotvalues', 'updatefrom', 'insertorignorereturning', 'insertorignoreusing', 'restoreorcreate',
-        'createorrestore', 'touchowners', 'touchiftouching', 'forcecreatemany',
+        'createorrestore', 'touchowners', 'touchiftouching', 'forcecreatemany', 'disassociate', 'fillandinsert',
+        'fillandinsertorignore', 'fillandinsertgetid',
     ];
 
     protected const array STATIC_WRITES = [
@@ -69,6 +70,7 @@ class RequestBoundaryModelWriteRule implements Rule
         'updateorcreate', 'firstorcreate', 'destroy', 'forcedestroy', 'truncate', 'insertusing',
         'insertorignoreusing', 'insertorignorereturning', 'createorfirst', 'incrementorcreate', 'updatefrom',
         'restoreorcreate', 'createorrestore', 'incrementeach', 'decrementeach', 'increment', 'decrement',
+        'fillandinsert', 'fillandinsertorignore', 'fillandinsertgetid',
     ];
 
     protected const array WRITE_RECEIVERS = [Model::class, Builder::class, Relation::class, QueryBuilder::class];

@@ -56,5 +56,9 @@ class InstanceVerbs
         $user->touchOwners();
         $user->touchIfTouching();
         $user->forceCreateMany();
+        $user->disassociate();
+        $user->fillAndInsert();
+        $user->fillAndInsertOrIgnore();
+        $user->fillAndInsertGetId();
     }
 }
