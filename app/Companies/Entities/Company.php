@@ -159,7 +159,8 @@ class Company extends Model
         return $this->belongsToMany(User::class, 'company_user', 'company_id', 'user_id')
             ->using(CompanyUser::class)
             ->withPivot('role_id')
-            ->withTimestamps();
+            ->withTimestamps()
+            ->wherePivotNull('deleted_at');
     }
 
     /**
@@ -193,7 +194,6 @@ class Company extends Model
     {
         return $this->users()
             ->wherePivotIn('role_id', Role::query()->whereIn('code', ['owner', 'admin'])->pluck('id'))
-            ->wherePivotNull('deleted_at')
             ->get();
     }
 

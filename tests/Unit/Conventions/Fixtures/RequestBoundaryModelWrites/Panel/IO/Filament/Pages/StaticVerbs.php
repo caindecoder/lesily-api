@@ -19,5 +19,22 @@ class StaticVerbs
         User::firstOrCreate();
         User::destroy();
         User::createQuietly();
+        User::forceDestroy();
+        User::truncate();
+        User::insertUsing();
+        User::insertOrIgnoreUsing();
+        User::insertOrIgnoreReturning();
+        User::createOrFirst();
+        User::incrementOrCreate();
+        User::updateFrom();
+        User::restoreOrCreate();
+        User::createOrRestore();
+        User::incrementEach();
+        User::decrementEach();
+        User::increment();
+        User::decrement();
+        User::fillAndInsert();
+        User::fillAndInsertOrIgnore();
+        User::fillAndInsertGetId();
     }
 }

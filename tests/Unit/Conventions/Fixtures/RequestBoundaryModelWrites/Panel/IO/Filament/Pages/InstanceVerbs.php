@@ -39,5 +39,26 @@ class InstanceVerbs
         $user->saveQuietly();
         $user->deleteOrFail();
         $user->SAVE();
+        $user->truncate();
+        $user->incrementEach();
+        $user->decrementEach();
+        $user->insertUsing();
+        $user->createOrFirst();
+        $user->incrementOrCreate();
+        $user->saveOrIgnore();
+        $user->updateExistingPivot();
+        $user->syncWithPivotValues();
+        $user->updateFrom();
+        $user->insertOrIgnoreReturning();
+        $user->insertOrIgnoreUsing();
+        $user->restoreOrCreate();
+        $user->createOrRestore();
+        $user->touchOwners();
+        $user->touchIfTouching();
+        $user->forceCreateMany();
+        $user->disassociate();
+        $user->fillAndInsert();
+        $user->fillAndInsertOrIgnore();
+        $user->fillAndInsertGetId();
     }
 }

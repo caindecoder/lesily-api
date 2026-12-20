@@ -3,6 +3,7 @@
 namespace App\Compliance\Dsar\IO\Pdf;
 
 use Throwable;
+use RuntimeException;
 use Illuminate\Support\Str;
 use Spatie\LaravelPdf\Facades\Pdf;
 use Spatie\Browsershot\Browsershot;
@@ -48,7 +49,9 @@ class ChromiumDsarReportRenderer implements DsarReportRendererInterface
         } catch (Throwable $throwable) {
             throw new DsarReportRenderingFailedException('The report could not be rendered.', previous: $throwable);
         } finally {
-            $this->filesystem->delete($page);
+            if (! $this->filesystem->delete($page)) {
+                report(new RuntimeException("The DSAR report page {$page} could not be deleted."));
+            }
         }
 
         if (! str_starts_with($bytes, '%PDF')) {

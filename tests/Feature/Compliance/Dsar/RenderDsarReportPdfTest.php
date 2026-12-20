@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\Process;
+use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\UseCases\Reports\DsarReport;
 use App\Compliance\Dsar\UseCases\Reports\DsarReportCover;
@@ -44,6 +45,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
     public function when_rendering_fails_then_no_page_file_outlives_it(): void
     {
         // Given a renderer working in an empty directory of its own, and Chromium dying while printing
+        Exceptions::fake();
         $directory = $this->anEmptyWorkDirectory();
         Pdf::shouldReceive('html')->once()->andThrow(new RuntimeException('Chromium process died'));
 
@@ -52,8 +54,36 @@ class RenderDsarReportPdfTest extends DsarTestCase
             (new ChromiumDsarReportRenderer(new Filesystem, $directory))->render($this->aReport());
             $this->fail('A Chromium failure should fail the rendering.');
         } catch (DsarReportRenderingFailedException) {
-            // Then nothing of the report's page is left there
+            // Then nothing of the report's page is left there, and nothing is reported
             $this->assertSame([], (new Filesystem)->files($directory));
+            Exceptions::assertNothingReported();
+        }
+    }
+
+    #[Test]
+    public function when_rendering_fails_and_its_page_cannot_be_deleted_then_the_page_left_behind_is_reported(): void
+    {
+        // Given a renderer whose page cannot be deleted, and Chromium dying while printing
+        Exceptions::fake();
+        $directory = $this->anEmptyWorkDirectory();
+        Pdf::shouldReceive('html')->once()->andThrow(new RuntimeException('Chromium process died'));
+        $filesystem = new class extends Filesystem
+        {
+            public function delete($paths): bool
+            {
+                return false;
+            }
+        };
+
+        try {
+            // When it renders a report
+            (new ChromiumDsarReportRenderer($filesystem, $directory))->render($this->aReport());
+            $this->fail('A Chromium failure should fail the rendering.');
+        } catch (DsarReportRenderingFailedException) {
+            // Then the page left behind is reported
+            Exceptions::assertReported(
+                fn (RuntimeException $runtimeException): bool => str_contains($runtimeException->getMessage(), $directory),
+            );
         }
     }
 
