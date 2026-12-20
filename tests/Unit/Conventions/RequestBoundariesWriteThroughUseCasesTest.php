@@ -138,10 +138,10 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
     #[Test]
     public function when_the_receiver_is_not_known_to_be_a_model_then_it_passes(): void
     {
-        // Given a page saving a value whose type is unknown
-        // When the rule analyses it
+        // Given a page saving a value whose type is unknown, and one typed by an interface a model may implement
+        // When the rule analyses them
         // Then nothing is reported
-        $this->assertPasses('Panel/IO/Filament/Pages/MixedReceiver.php');
+        $this->assertPasses('Panel/IO/Filament/Pages/MixedReceiver.php', 'Panel/IO/Filament/Pages/InterfaceReceiver.php');
     }
 
     #[Test, DataProvider('provideOutsideTheBoundaries')]
@@ -284,7 +284,7 @@ class RequestBoundariesWriteThroughUseCasesTest extends RuleTestCase
                 11 => sprintf(self::USES, DeleteAction::class),
             ]],
             'a subclass of a record action' => ['Panel/IO/Filament/Pages/RecordActionSubclass.php', [
-                13 => sprintf(self::USES, ArchiveAction::class),
+                9 => sprintf(self::USES, ArchiveAction::class),
             ]],
             'every editable column' => ['Panel/IO/Filament/Pages/EditableColumns.php', [
                 14 => sprintf(self::USES, ToggleColumn::class),
