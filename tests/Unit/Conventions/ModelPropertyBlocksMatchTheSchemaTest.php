@@ -117,6 +117,15 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
     }
 
     #[Test]
+    public function when_a_model_class_is_abstract_then_it_is_not_checked(): void
+    {
+        // Given an abstract model base with no block
+        // When the rule analyses it
+        // Then nothing is reported, the models below it are checked instead
+        $this->assertPasses('AbstractModelBase');
+    }
+
+    #[Test]
     public function when_larastan_loads_its_rules_then_the_model_block_rule_is_among_them(): void
     {
         // Given (the project's Larastan configuration)

@@ -22,4 +22,8 @@ class DateWithoutNull extends Model
     use HasUuids;
 
     protected $table = 'notifications';
+
+    protected $casts = [
+        'read_at' => 'datetime',
+    ];
 }

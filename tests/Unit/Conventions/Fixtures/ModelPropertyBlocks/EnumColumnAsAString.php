@@ -7,7 +7,7 @@ use App\Foundation\Billing\Enums\Addon;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * @property int $id
+ * @property int<0, max> $id
  * @property string $company_id
  * @property string $addon
  * @property ?Carbon $created_at

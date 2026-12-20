@@ -26,6 +26,10 @@ class BelongsToWithoutNullOverANullableKey extends Model
 
     protected $table = 'notifications';
 
+    protected $casts = [
+        'read_at' => 'datetime',
+    ];
+
     /**
      * @return BelongsTo<Company, $this>
      */

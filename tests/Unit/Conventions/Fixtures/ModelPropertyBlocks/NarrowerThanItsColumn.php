@@ -24,6 +24,7 @@ class NarrowerThanItsColumn extends Model
     protected $table = 'notifications';
 
     protected $casts = [
+        'read_at' => 'datetime',
         'data' => 'array',
     ];
 }
