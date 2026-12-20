@@ -35,8 +35,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?RejectionReasonCode $rejection_reason_code
  * @property ?CarbonImmutable $executed_at
  * @property ?string $executed_by
- * @property ?int $verification_event_id
- * @property ?int $transfer_event_id
+ * @property int<0, max>|null $verification_event_id
+ * @property int<0, max>|null $transfer_event_id
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Company $company

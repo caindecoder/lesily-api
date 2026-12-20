@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  *
  * @property string $id
  * @property ?string $company_id
- * @property ?int $stored_event_id
+ * @property int<0, max>|null $stored_event_id
  * @property string $event_class
  * @property AuditSubjectType $subject_type
  * @property ?string $subject_id

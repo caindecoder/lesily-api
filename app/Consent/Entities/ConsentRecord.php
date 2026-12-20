@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
  * by ConsentRecordProjector and never updated or deleted.
  *
  * @property string $id
- * @property int $stored_event_id
+ * @property int<0, max> $stored_event_id
  * @property string $user_id
  * @property string $company_id
  * @property string $policy_type

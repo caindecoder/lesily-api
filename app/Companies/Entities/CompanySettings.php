@@ -2,6 +2,7 @@
 
 namespace App\Companies\Entities;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Database\Factories\CompanySettingsFactory;
 use App\Foundation\CountryConfig\Entities\Country;
@@ -13,6 +14,18 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
  * Per-tenant company settings read model (ERD-1-02 `company_settings`). An
  * empty setting follows the company's country; a value is the company's own
  * (UC-1-032/033).
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property ?string $timezone
+ * @property ?string $currency
+ * @property ?string $locale_default
+ * @property int<0, max>|null $fiscal_year_start_month
+ * @property int<0, max>|null $working_days_per_week
+ * @property ?float $default_work_hours_per_day
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property-read ?Country $country
  */
 class CompanySettings extends Model
 {

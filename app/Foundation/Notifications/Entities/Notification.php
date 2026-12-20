@@ -4,6 +4,7 @@ namespace App\Foundation\Notifications\Entities;
 
 use Carbon\Carbon;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Notifications\DatabaseNotification;
 
@@ -17,6 +18,7 @@ use Illuminate\Notifications\DatabaseNotification;
  * @property ?Carbon $read_at
  * @property Carbon $created_at
  * @property ?Carbon $updated_at
+ * @property-read Model $notifiable
  */
 class Notification extends DatabaseNotification
 {

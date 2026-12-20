@@ -21,6 +21,7 @@ services:
 
 parameters:
     level: 8
+    parseModelCastsMethod: true  # Larastan types a column from a model's casts() method too, not only from $casts
     paths:
         - app
         - database/factories

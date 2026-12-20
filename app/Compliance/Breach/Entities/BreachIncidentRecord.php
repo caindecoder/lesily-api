@@ -2,6 +2,7 @@
 
 namespace App\Compliance\Breach\Entities;
 
+use Carbon\Carbon;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -38,6 +39,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?string $false_alarm_by
  * @property ?string $false_alarm_reason
  * @property ?string $false_alarm_findings
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
  * @property-read Collection<int, BreachIncidentCompany> $companies
  * @property-read Collection<int, BreachAmendment> $amendments
  * @property-read User $recordedBy recorded_by is NOT NULL

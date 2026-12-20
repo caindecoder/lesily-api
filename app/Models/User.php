@@ -8,10 +8,14 @@ use Laravel\Sanctum\HasApiTokens;
 use App\Companies\Entities\Company;
 use Database\Factories\UserFactory;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\PersonalAccessToken;
 use App\Foundation\Billing\Enums\Feature;
 use Filament\Models\Contracts\FilamentUser;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\CanResetPassword;
+use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -39,6 +43,19 @@ use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecover
  * @property Carbon|null $google_unlinked_at
  * @property string|null $app_authentication_secret
  * @property array<int, string>|null $app_authentication_recovery_codes
+ * @property string $id
+ * @property string $name
+ * @property string $email
+ * @property string $password
+ * @property ?string $remember_token
+ * @property ?Carbon $created_at
+ * @property ?Carbon $updated_at
+ * @property ?string $default_company_id
+ * @property-read Collection<int, Company&object{pivot: Pivot}> $companies
+ * @property-read Collection<int, PersonalAccessToken> $tokens
+ * @property-read Collection<int, DatabaseNotification> $notifications
+ * @property-read Collection<int, DatabaseNotification> $readNotifications
+ * @property-read Collection<int, DatabaseNotification> $unreadNotifications
  */
 #[Fillable(['name', 'email', 'password', 'locale'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
@@ -108,6 +125,8 @@ class User extends Authenticatable implements CanResetPassword, FilamentUser, Ha
             'two_factor_recovery_codes' => 'array',
             'two_factor_confirmed_at' => 'datetime',
             'google_unlinked_at' => 'datetime',
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
         ];
     }
 
