@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
  * @property ?string $description
  * @property string $module
  * @property Carbon $created_at
- * @property ?Carbon $updated_at
+ * @property Carbon $updated_at
  */
 class TimestampWithoutNullWithTimestampsOn extends Model
 {

@@ -80,6 +80,24 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
     }
 
     #[Test]
+    public function when_a_count_line_names_a_two_word_relation_then_it_passes(): void
+    {
+        // Given a read-only role_assignments_count line beside a roleAssignments relation
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('CountOfATwoWordRelation');
+    }
+
+    #[Test]
+    public function when_a_sum_line_names_a_column_ending_in_count_then_it_is_not_read_as_a_count(): void
+    {
+        // Given a read-only roles_sum_member_count line beside a roles relation
+        // When the rule analyses it
+        // Then nothing is reported
+        $this->assertPasses('SumOverAColumnNamedLikeACount');
+    }
+
+    #[Test]
     public function when_a_vendor_parent_carries_the_line_then_it_passes(): void
     {
         // Given a stored-event model whose meta_data line sits on the vendor parent
@@ -185,6 +203,10 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
             'a table not in the migrations' => ['TableNotInTheMigrations', ': its table permission is not in the migrations.', 18],
             'a timestamp without null with timestamps off' => ['TimestampWithoutNullWithTimestampsOff', ': @property $created_at leaves out null, but its column can be null.', 18],
             'a count written as a column' => ['CountWrittenAsAColumn', ': @property $roles_count names no column or relation.', 23],
+            'null added to a relation that cannot be null' => ['RelationLineWithNull', ': @property-read $roles adds null, but its relation cannot be null.', 22],
+            'a belongs-to whose foreign key is no column' => ['ForeignKeyThatIsNoColumn', ': @property-read $role names a foreign key role_id that its table permissions does not have.', 21],
+            'a suffix that is no aggregate beside a real relation' => ['SuffixThatIsNoAggregate', ': @property $roles_typo names no column or relation.', 23],
+            'a count of the wrong type' => ['CountOfTheWrongType', ': @property-read $roles_count is string, but its count reads as int<0, max>.', 23],
         ];
     }
 

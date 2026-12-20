@@ -21,7 +21,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * invoice (voided/refunded are terminal); rows are never physically deleted
  * (Companies Act 10-yr retention, anonymized on Company hard-delete per R-038).
  *
- * @property-read Company $company company_id is NOT NULL + restrictOnDelete —
  * @property string $id
  * @property string $company_id
  * @property string $subscription_id
@@ -54,7 +53,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property ?Carbon $updated_at
  * @property ?string $created_by
  * @property ?string $updated_by
- *                               the owning tenant always exists
+ * @property-read Company $company company_id is NOT NULL + restrictOnDelete —
+ *                the owning tenant always exists
  * @property-read Collection<int, InvoiceLineItem> $lineItems
  */
 class Invoice extends Model

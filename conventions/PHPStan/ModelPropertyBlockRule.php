@@ -12,6 +12,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Node\InClassNode;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\PhpDoc\Tag\PropertyTag;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\IdentifierRuleError;
@@ -29,7 +30,7 @@ use Larastan\Larastan\Properties\ModelPropertyHelper;
  */
 class ModelPropertyBlockRule implements Rule
 {
-    protected const string AGGREGATE = '/^(?<relation>.+?)_(count|exists|(sum|avg|min|max)_.+)$/';
+    protected const string AGGREGATE = '/^(?<relation>.+?)_(?<aggregate>count|exists|(sum|avg|min|max)_.+)$/';
 
     public function __construct(protected ModelPropertyHelper $modelPropertyHelper) {}
 
@@ -126,7 +127,7 @@ class ModelPropertyBlockRule implements Rule
             $finding = match (true) {
                 $this->modelPropertyHelper->hasDatabaseProperty($model->getTable(), $name) => $this->columnFinding($classReflection, $model, $name),
                 array_key_exists($name, $relationTypes) => $this->relationFinding($classReflection, $model, $name),
-                $this->isAggregate($name, $propertyTag, $relationTypes) => null,
+                $this->isAggregate($name, $propertyTag, $relationTypes) => $this->aggregateFinding($classReflection, $name),
                 default => ": @property \${$name} names no column or relation.",
             };
             if ($finding !== null) {
@@ -153,13 +154,30 @@ class ModelPropertyBlockRule implements Rule
         $returnType = $classReflection->getNativeMethod($relationName)->getVariants()[0]->getReturnType();
         $inferredType = $returnType->getTemplateType(Relation::class, 'TResult');
 
+        $relation = $model->{$relationName}();
+        if ($relation instanceof BelongsTo && ! $this->modelPropertyHelper->hasDatabaseProperty($model->getTable(), $relation->getForeignKeyName())) {
+            return ": @property-read \${$relationName} names a foreign key {$relation->getForeignKeyName()} that its table {$model->getTable()} does not have.";
+        }
+
         return $this->typeFinding("@property-read \${$relationName}", [$writtenType, $inferredType], 'relation')
-            ?? $this->nullFinding("@property-read \${$relationName}", [$writtenType, $inferredType], $this->nullReasonOf($classReflection, $model, $relationName));
+            ?? $this->nullFinding("@property-read \${$relationName}", [$writtenType, $inferredType], $this->nullReasonOf($classReflection, $relation));
     }
 
-    protected function nullReasonOf(ClassReflection $classReflection, Model $model, string $relationName): ?string
+    protected function aggregateFinding(ClassReflection $classReflection, string $name): ?string
     {
-        $relation = $model->{$relationName}();
+        preg_match(self::AGGREGATE, $name, $matches);
+        if (($matches['aggregate'] ?? null) !== 'count') {
+            return null;
+        }
+
+        return $this->typeFinding("@property-read \${$name}", [$this->writtenType($classReflection, $name), IntegerRangeType::createAllGreaterThanOrEqualTo(0)], 'count');
+    }
+
+    /**
+     * @param  Relation<Model, Model, mixed>  $relation
+     */
+    protected function nullReasonOf(ClassReflection $classReflection, Relation $relation): ?string
+    {
         if (! $relation instanceof BelongsTo) {
             return 'its relation can be null';
         }

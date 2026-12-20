@@ -46,7 +46,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property-read User $recordedBy recorded_by is NOT NULL
  * @property-read ?User $resolvedBy resolved_by is nullable — set once the incident is resolved
  * @property-read ?User $falseAlarmBy false_alarm_by is nullable — set once the incident is closed as a false alarm
- * @property-read int $companies_count the queue's withCount
+ * @property-read int<0, max> $companies_count the queue's withCount
  * @property-read string|int|null $companies_sum_estimated_count the queue's withSum — the driver returns a decimal string; null when no count is known
  */
 class BreachIncidentRecord extends Model
