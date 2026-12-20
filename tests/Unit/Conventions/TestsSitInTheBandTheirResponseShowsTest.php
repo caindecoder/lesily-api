@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     // Sad
     #[Test]
     #[DataProvider('refusalsOutsideSad')]
@@ -142,19 +144,6 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
         ];
     }
 
-    protected function assertFlags(string $fixture, array $expected): void
-    {
-        $this->analyse(
-            [$this->fixturePath($fixture)],
-            array_map(fn (int $line, string $message): array => [$message, $line], array_keys($expected), $expected),
-        );
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/TestBand/'.$fixture;
-    }
-
     protected function refusedOutsideSad(string $method, string $band, string $assert): string
     {
         return "`{$method}()` sits under `// {$band}` but its response is refused (`{$assert}`); a refusal is Sad (coding-conventions §2.2 Rule 1).";
@@ -186,13 +175,13 @@ class TestsSitInTheBandTheirResponseShowsTest extends RuleTestCase
         ];
     }
 
-    protected function assertPasses(string ...$fixtures): void
-    {
-        $this->analyse(array_map($this->fixturePath(...), $fixtures), []);
-    }
-
     protected function getRule(): Rule
     {
         return new TestBandRule;
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'TestBand';
     }
 }

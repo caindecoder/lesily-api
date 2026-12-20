@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class TestClassesAreLaidOutInOrderTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     // Sad
     #[Test]
     public function when_a_helper_sits_between_tests_then_it_is_flagged(): void
@@ -258,19 +260,6 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         $this->assertPasses('LaidOut.php');
     }
 
-    protected function assertFlags(string $fixture, array $expected): void
-    {
-        $this->analyse(
-            [$this->fixturePath($fixture)],
-            array_map(fn (int $line, string $message): array => [$message, $line], array_keys($expected), $expected),
-        );
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/TestClassLayout/'.$fixture;
-    }
-
     protected function beforeTheLastTest(string $method): string
     {
         return "`{$method}()` sits before the last test; helpers and data providers go after every test (coding-conventions §2.2 Rule 13).";
@@ -318,13 +307,13 @@ class TestClassesAreLaidOutInOrderTest extends RuleTestCase
         return "`{$method}()` sits after a test; setUp and tearDown go before every test (coding-conventions §2.2 Rule 13).";
     }
 
-    protected function assertPasses(string ...$fixtures): void
-    {
-        $this->analyse(array_map($this->fixturePath(...), $fixtures), []);
-    }
-
     protected function getRule(): Rule
     {
         return new TestClassLayoutRule;
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'TestClassLayout';
     }
 }

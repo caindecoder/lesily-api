@@ -16,6 +16,8 @@ use Conventions\PHPStan\ModelKeyReadRule;
  */
 class ModelKeyReadsUseGetKeyTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     private const string MESSAGE = 'Read a model key with getKey(), not ->id (coding-conventions §2.21).';
 
     // Sad
@@ -25,7 +27,7 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         // Given a User read with ->id
         // When the rule analyses it
         // Then the read's line is reported
-        $this->assertFlagsLines('ModelRead.php', 11);
+        $this->assertFlagsLines('ModelRead.php', self::MESSAGE, 11);
     }
 
     #[Test]
@@ -34,7 +36,7 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         // Given Role::findByCode(...)?->id
         // When the rule analyses it
         // Then the read's line is reported
-        $this->assertFlagsLines('NullsafeModelRead.php', 11);
+        $this->assertFlagsLines('NullsafeModelRead.php', self::MESSAGE, 11);
     }
 
     #[Test]
@@ -43,7 +45,7 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         // Given a JsonResource emitting $this->id
         // When the rule analyses it
         // Then the read's line is reported
-        $this->assertFlagsLines('ResourceProxyRead.php', 19);
+        $this->assertFlagsLines('ResourceProxyRead.php', self::MESSAGE, 19);
     }
 
     #[Test]
@@ -52,7 +54,7 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         // Given a resource whose $resource is a User, emitting $this->resource->id
         // When the rule analyses it
         // Then the read's line is reported
-        $this->assertFlagsLines('ModelTypedResourceRead.php', 19);
+        $this->assertFlagsLines('ModelTypedResourceRead.php', self::MESSAGE, 19);
     }
 
     // Edge
@@ -102,26 +104,13 @@ class ModelKeyReadsUseGetKeyTest extends RuleTestCase
         $this->assertPasses('GetKeyRead.php');
     }
 
-    protected function assertFlagsLines(string $fixture, int ...$lines): void
-    {
-        $this->analyse(
-            [$this->fixturePath($fixture)],
-            array_map(fn (int $line): array => [self::MESSAGE, $line], array_values($lines)),
-        );
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/ModelKeyReads/'.$fixture;
-    }
-
-    protected function assertPasses(string $fixture): void
-    {
-        $this->analyse([$this->fixturePath($fixture)], []);
-    }
-
     protected function getRule(): Rule
     {
         return new ModelKeyReadRule;
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'ModelKeyReads';
     }
 }

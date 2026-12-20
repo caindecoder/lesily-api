@@ -15,6 +15,8 @@ use Larastan\Larastan\Properties\ModelPropertyHelper;
  */
 class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     private const string FIXTURES = 'Tests\Unit\Conventions\Fixtures\ModelPropertyBlocks\\';
 
     public static function setUpBeforeClass(): void
@@ -39,7 +41,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a model whose block leaves out a column or relation, or says something its schema does not
         // When the rule analyses it
         // Then that one gap is reported on the model's class line
-        $this->assertFlags($fixture, $finding, $line);
+        $this->assertFlagsFinding($fixture, $finding, $line);
     }
 
     // Edge
@@ -49,7 +51,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given an array-cast column written as array<string, mixed>
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('NarrowerThanItsColumn');
+        $this->assertPasses('NarrowerThanItsColumn.php');
     }
 
     #[Test]
@@ -58,7 +60,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a belongs-to line without null over a foreign key that cannot be null
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('BelongsToWithoutNullOverANotNullKey');
+        $this->assertPasses('BelongsToWithoutNullOverANotNullKey.php');
     }
 
     #[Test]
@@ -67,7 +69,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a read-only roles_count line beside a roles relation
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('CountOfARealRelation');
+        $this->assertPasses('CountOfARealRelation.php');
     }
 
     #[Test]
@@ -76,7 +78,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a read-only roles_sum_sort_order line beside a roles relation
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('SumOfARealRelation');
+        $this->assertPasses('SumOfARealRelation.php');
     }
 
     #[Test]
@@ -85,7 +87,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a read-only role_assignments_count line beside a roleAssignments relation
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('CountOfATwoWordRelation');
+        $this->assertPasses('CountOfATwoWordRelation.php');
     }
 
     #[Test]
@@ -94,7 +96,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a read-only roles_sum_member_count line beside a roles relation
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('SumOverAColumnNamedLikeACount');
+        $this->assertPasses('SumOverAColumnNamedLikeACount.php');
     }
 
     #[Test]
@@ -103,7 +105,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a stored-event model whose meta_data line sits on the vendor parent
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('LineFromAVendorParent');
+        $this->assertPasses('LineFromAVendorParent.php');
     }
 
     #[Test]
@@ -112,7 +114,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given timestamps written with Laravel's Carbon, a subclass of the one Larastan reads
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('TimestampAsLaravelsCarbon');
+        $this->assertPasses('TimestampAsLaravelsCarbon.php');
     }
 
     #[Test]
@@ -121,7 +123,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given created_at written without null on a model whose timestamps are on
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('TimestampWithoutNullWithTimestampsOn');
+        $this->assertPasses('TimestampWithoutNullWithTimestampsOn.php');
     }
 
     #[Test]
@@ -130,7 +132,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a belongs-to method with no generic return type and a nullable line for it
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('RelationWithoutAGenericType');
+        $this->assertPasses('RelationWithoutAGenericType.php');
     }
 
     #[Test]
@@ -139,7 +141,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a column written as a write-only line of the column's type
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('WriteOnlyLine');
+        $this->assertPasses('WriteOnlyLine.php');
     }
 
     #[Test]
@@ -148,7 +150,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a plain class with a property line
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('NotAModel');
+        $this->assertPasses('NotAModel.php');
     }
 
     #[Test]
@@ -157,7 +159,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given an abstract model base with no block
         // When the rule analyses it
         // Then nothing is reported, the models below it are checked instead
-        $this->assertPasses('AbstractModelBase');
+        $this->assertPasses('AbstractModelBase.php');
     }
 
     #[Test]
@@ -179,7 +181,7 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         // Given a model whose block names every column with its type
         // When the rule analyses it
         // Then nothing is reported
-        $this->assertPasses('FullAndTrueBlock');
+        $this->assertPasses('FullAndTrueBlock.php');
     }
 
     /**
@@ -210,19 +212,9 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
         ];
     }
 
-    protected function assertFlags(string $fixture, string $finding, int $line): void
+    protected function assertFlagsFinding(string $fixture, string $finding, int $line): void
     {
-        $this->analyse([$this->fixturePath($fixture)], [['Model '.self::FIXTURES.$fixture.$finding, $line]]);
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/ModelPropertyBlocks/'.$fixture.'.php';
-    }
-
-    protected function assertPasses(string $fixture): void
-    {
-        $this->analyse([$this->fixturePath($fixture)], []);
+        $this->assertFlags($fixture.'.php', [$line => 'Model '.self::FIXTURES.$fixture.$finding]);
     }
 
     public static function getAdditionalConfigFiles(): array
@@ -233,5 +225,10 @@ class ModelPropertyBlocksMatchTheSchemaTest extends RuleTestCase
     protected function getRule(): Rule
     {
         return new ModelPropertyBlockRule(self::getContainer()->getByType(ModelPropertyHelper::class));
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'ModelPropertyBlocks';
     }
 }

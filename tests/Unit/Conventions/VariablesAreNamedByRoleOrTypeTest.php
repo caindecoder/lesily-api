@@ -15,6 +15,8 @@ use Conventions\PHPStan\VariableNameRule;
  */
 class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     // Sad
     #[Test]
     public function when_a_parameter_is_not_named_after_its_type_then_it_is_flagged(): void
@@ -347,22 +349,6 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
         $this->assertPasses('WellNamed.php');
     }
 
-    /**
-     * @param  array<int, string>  $expected
-     */
-    protected function assertFlags(string $fixture, array $expected): void
-    {
-        $this->analyse(
-            [$this->fixturePath($fixture)],
-            array_map(fn (int $line, string $message): array => [$message, $line], array_keys($expected), $expected),
-        );
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/VariableNames/'.$fixture;
-    }
-
     protected function message(string $declared, string $expected): string
     {
         return "`{$declared}` should be named `\${$expected}` (coding-conventions §2.26).";
@@ -376,11 +362,6 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
     protected function unnamedDate(string $declared): string
     {
         return "`{$declared}` does not say what happened — end it in At, On, Date, Deadline or Until (coding-conventions §2.26).";
-    }
-
-    protected function assertPasses(string ...$fixtures): void
-    {
-        $this->analyse(array_map($this->fixturePath(...), $fixtures), []);
     }
 
     /**
@@ -414,5 +395,10 @@ class VariablesAreNamedByRoleOrTypeTest extends RuleTestCase
     protected function getCollectors(): array
     {
         return array_map(fn (string $collector): Collector => new $collector, VariableNameRule::COLLECTORS);
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'VariableNames';
     }
 }

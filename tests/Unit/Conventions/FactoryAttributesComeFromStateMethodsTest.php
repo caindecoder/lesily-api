@@ -17,6 +17,8 @@ use Conventions\PHPStan\FactoryInlineArrayRule;
  */
 class FactoryAttributesComeFromStateMethodsTest extends RuleTestCase
 {
+    use AnalysesRuleFixtures;
+
     private const string MESSAGE = 'Pass factory attributes through a state method, not an inline array (coding-conventions §2.13).';
 
     // Sad
@@ -27,7 +29,7 @@ class FactoryAttributesComeFromStateMethodsTest extends RuleTestCase
         // Given a factory call handed an inline attribute array
         // When the rule analyses it
         // Then each call's line is reported
-        $this->assertFlagsLines($fixture, ...$lines);
+        $this->assertFlagsLines($fixture, self::MESSAGE, ...$lines);
     }
 
     // Edge
@@ -107,26 +109,13 @@ class FactoryAttributesComeFromStateMethodsTest extends RuleTestCase
         ];
     }
 
-    protected function assertFlagsLines(string $fixture, int ...$lines): void
-    {
-        $this->analyse(
-            [$this->fixturePath($fixture)],
-            array_map(fn (int $line): array => [self::MESSAGE, $line], array_values($lines)),
-        );
-    }
-
-    protected function fixturePath(string $fixture): string
-    {
-        return __DIR__.'/Fixtures/FactoryInlineArrays/'.$fixture;
-    }
-
-    protected function assertPasses(string $fixture): void
-    {
-        $this->analyse([$this->fixturePath($fixture)], []);
-    }
-
     protected function getRule(): Rule
     {
         return new FactoryInlineArrayRule;
+    }
+
+    protected function fixtureFolder(): string
+    {
+        return 'FactoryInlineArrays';
     }
 }
