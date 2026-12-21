@@ -31,7 +31,7 @@ class ReviewDsarRequestQueueInteractor
                 ->orderBy('sla_deadline')
                 ->orderBy('id')
                 // page defaults here, never through Laravel's resolver, which would
-                // honour a body-supplied page past the validated query filters.
+                // honour a page the request carries outside the validated command.
                 ->paginate(perPage: $reviewDsarRequestQueueCommand->perPage ?? 15, page: $reviewDsarRequestQueueCommand->page ?? 1);
             $counts = $this->countInProgress($this->selectedBy($reviewDsarRequestQueueCommand, $viewedAt), $viewedAt);
 

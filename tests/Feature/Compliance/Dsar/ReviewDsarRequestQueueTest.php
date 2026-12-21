@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Tests\Concerns\AssertsFilterEmptyValueRejection;
 use App\Compliance\Dsar\UseCases\Responses\DsarRequestQueue;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -223,6 +224,19 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_queue_read_keeps_them_cut_to_size(): void
+    {
+        // Given a request in a company, and a staff request whose browser and request id are 300 characters each
+        DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
+
+        // When staff review the queue from that request
+        $this->reviewQueue([], new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+
+        // Then the read is recorded with both cut to the column's size
+        $this->assertStaffReadKeptCutToSize('dsar_queue_viewed');
+    }
+
     // Happy
     #[Test]
     public function when_requests_exist_across_companies_then_the_queue_lists_them_soonest_deadline_first(): void
@@ -341,10 +355,10 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
      *
      * @param  array<string, mixed>  $input
      */
-    protected function reviewQueue(array $input): DsarRequestQueue
+    protected function reviewQueue(array $input, ?RequestOrigin $requestOrigin = null): DsarRequestQueue
     {
         return app(ReviewDsarRequestQueueInteractor::class)
-            ->execute(ReviewDsarRequestQueueCommand::validateAndCreate($input), $this->platformAdmin, $this->staffOrigin());
+            ->execute(ReviewDsarRequestQueueCommand::validateAndCreate($input), $this->platformAdmin, $requestOrigin ?? $this->staffOrigin());
     }
 
     protected function assertNoQueueReadRecorded(): void

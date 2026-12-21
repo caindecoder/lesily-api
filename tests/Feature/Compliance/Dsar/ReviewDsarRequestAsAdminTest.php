@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\Aggregates\DsarRequest;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
@@ -152,6 +153,19 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->staffOrigin());
     }
 
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_detail_read_keeps_them_cut_to_size(): void
+    {
+        // Given a submitted request, and a staff request whose browser and request id are 300 characters each
+        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
+
+        // When staff review it from that request
+        $this->reviewDsarRequest($dsarRequest->getKey(), new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+
+        // Then the read is recorded with both cut to the column's size
+        $this->assertStaffReadKeptCutToSize('dsar_admin_viewed');
+    }
+
     // Happy
     #[Test]
     public function when_staff_review_a_fulfilled_request_then_its_download_expiry_shows_and_nothing_changes(): void
@@ -181,10 +195,10 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
      * Staff review one request as the panel page does — the command validated
      * from its id, the staff person, and the origin the request recorded.
      */
-    protected function reviewDsarRequest(string $dsarRequestId): DsarRequestRecord
+    protected function reviewDsarRequest(string $dsarRequestId, ?RequestOrigin $requestOrigin = null): DsarRequestRecord
     {
         return app(ReviewDsarRequestAsAdminInteractor::class)
-            ->execute(ReviewDsarRequestAsAdminCommand::validateAndCreate(['dsarRequest' => $dsarRequestId]), $this->platformAdmin, $this->staffOrigin());
+            ->execute(ReviewDsarRequestAsAdminCommand::validateAndCreate(['dsarRequest' => $dsarRequestId]), $this->platformAdmin, $requestOrigin ?? $this->staffOrigin());
     }
 
     protected function assertRefusedAsUnknownRequest(ModelNotFoundException $modelNotFoundException): void

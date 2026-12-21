@@ -10,6 +10,15 @@ use App\Foundation\AuditTrail\Values\RequestOrigin;
 trait AssertsDsarStaffReads
 {
     /**
+     * The one $action read was recorded with its browser and request id cut to the column's 255 characters.
+     */
+    protected function assertStaffReadKeptCutToSize(string $action): void
+    {
+        $auditEntry = AuditEntry::query()->where('action', $action)->sole();
+        $this->assertSame([str_repeat('a', 255), str_repeat('b', 255)], [$auditEntry->user_agent, $auditEntry->request_id]);
+    }
+
+    /**
      * Exactly one read of the queue is recorded — platform-level, by
      * $platformAdmin, from $requestOrigin, with $metadata as its query context.
      *
