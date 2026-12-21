@@ -149,7 +149,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'sla_breached', 'at' => '2026-10-31T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
     }
 
     #[Test]
@@ -169,7 +169,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'rejected', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
     }
 
     #[Test]
@@ -189,7 +189,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
             ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
             ['event' => 'cancelled', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
     }
 
     // Happy
@@ -230,7 +230,7 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
                 ['event' => 'download_expired', 'at' => '2026-10-15T09:00:00.000000Z'],
             ],
         ]]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
         $this->assertStreamUnchanged($dsarRequest, 3);
     }
 

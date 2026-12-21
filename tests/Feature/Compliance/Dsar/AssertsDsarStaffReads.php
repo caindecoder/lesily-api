@@ -3,22 +3,20 @@
 namespace Tests\Feature\Compliance\Dsar;
 
 use App\Models\User;
-use Illuminate\Testing\TestResponse;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 
 trait AssertsDsarStaffReads
 {
     /**
      * Exactly one read of the queue is recorded — platform-level, by
-     * $platformAdmin, with the request's context and $metadata as its query context.
+     * $platformAdmin, from $requestOrigin, with $metadata as its query context.
      *
      * @param  array<string, mixed>  $metadata
      */
-    protected function assertDsarQueueReadAudited(User $platformAdmin, TestResponse $response, array $metadata): void
+    protected function assertDsarQueueReadAudited(User $platformAdmin, RequestOrigin $requestOrigin, array $metadata): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('action', 'dsar_queue_viewed')->sole();
 
         $this->assertDatabaseHas('audit_trail', [
@@ -34,9 +32,9 @@ trait AssertsDsarStaffReads
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
         ]);
         /** @var array{filters: array<string, mixed>} $stored */
         $stored = $auditEntry->metadata;
@@ -46,9 +44,9 @@ trait AssertsDsarStaffReads
 
     /**
      * Exactly one read of $dsarRequest by $platformAdmin is recorded — against
-     * the request and its company, with the request's context.
+     * the request and its company, from $requestOrigin.
      */
-    protected function assertDsarRequestReadAudited(User $platformAdmin, DsarRequestRecord $dsarRequest, TestResponse $response): void
+    protected function assertDsarRequestReadAudited(User $platformAdmin, DsarRequestRecord $dsarRequest, RequestOrigin $requestOrigin): void
     {
         $this->assertSame(1, AuditEntry::query()->where('action', 'dsar_admin_viewed')->count());
         $this->assertDatabaseHas('audit_trail', [
@@ -64,14 +62,10 @@ trait AssertsDsarStaffReads
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'metadata' => null,
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('action', 'dsar_admin_viewed')->sole();
-        $this->assertSame($correlationId, $auditEntry->request_id);
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }

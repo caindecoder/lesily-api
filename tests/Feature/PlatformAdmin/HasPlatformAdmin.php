@@ -7,6 +7,12 @@ use Filament\Auth\MultiFactor\App\AppAuthentication;
 
 trait HasPlatformAdmin
 {
+    protected const string ORIGIN_IP = '198.51.100.7';
+
+    protected const string ORIGIN_USER_AGENT = 'Staff console browser';
+
+    protected const string ORIGIN_REQUEST_ID = 'staff-read-request';
+
     protected function aPlatformAdmin(): User
     {
         $platformAdmin = User::factory()->create();

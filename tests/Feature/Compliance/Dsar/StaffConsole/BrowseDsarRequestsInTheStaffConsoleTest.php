@@ -220,7 +220,7 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // Then each request shows its details soonest deadline first, the counts show, and the view is recorded
         $this->assertRequestsShownSoonestFirst($response, $dsarRequests);
         $this->assertCountsShown($response, 'Open: 3 · Overdue: 1 · Due within 7 days: 2');
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 4, 'page' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 4, 'page' => 1]);
     }
 
     protected function openTheDsarQueueAs(User $user, string $query = ''): TestResponse
