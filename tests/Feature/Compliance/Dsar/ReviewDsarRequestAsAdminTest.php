@@ -250,10 +250,9 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
     protected function assertReviewedRequestShows(DsarRequestRecord $reviewedDsarRequest, DsarRequestRecord $dsarRequest, array $fields): void
     {
         $this->assertTrue($reviewedDsarRequest->is($dsarRequest));
-        $this->assertSame($fields, array_map(
-            fn (string $column): mixed => $this->shownValueOf($reviewedDsarRequest->getAttribute($column)),
-            array_combine(array_keys($fields), array_keys($fields)),
-        ));
+        $this->assertSame($fields, collect($fields)
+            ->map(fn (mixed $value, string $column): mixed => $this->shownValueOf($reviewedDsarRequest->getAttribute($column)))
+            ->all());
     }
 
     protected function shownValueOf(mixed $value): mixed

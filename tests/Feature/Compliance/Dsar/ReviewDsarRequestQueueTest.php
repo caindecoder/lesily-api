@@ -58,8 +58,8 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     #[Test]
-    #[DataProvider('provideEmptyAdminFilterValues')]
-    public function when_a_dsar_admin_filter_is_built_with_an_empty_value_then_it_is_rejected(string $field, string $value): void
+    #[DataProvider('provideEmptyQueueFilterValues')]
+    public function when_a_staff_queue_filter_is_built_with_an_empty_value_then_it_is_rejected(string $field, string $value): void
     {
         // Given an empty value for a filter key
         // When the filter is built, then construction is rejected on that field
@@ -179,7 +179,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     #[Test]
-    public function when_a_dsar_admin_filter_is_built_without_values_then_defaults_apply(): void
+    public function when_a_staff_queue_filter_is_built_without_values_then_defaults_apply(): void
     {
         // Given no values at all
         // When the filter is built
@@ -355,7 +355,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     /**
      * @return array<string, array{string, string}>
      */
-    public static function provideEmptyAdminFilterValues(): array
+    public static function provideEmptyQueueFilterValues(): array
     {
         return [
             'empty status' => ['status', ''],
