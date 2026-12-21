@@ -13,7 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
-use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Tests\Concerns\AssertsFilterEmptyValueRejection;
 use App\Compliance\Dsar\UseCases\Responses\DsarRequestQueue;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -112,7 +111,7 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $dsarRequestQueue = $this->reviewQueue([]);
 
         // Then the counts place it by calendar day: overdue through the deadline day, due within seven days after it
-        $this->assertCountsShown($dsarRequestQueue, $counts);
+        $this->assertCountsReturned($dsarRequestQueue, $counts);
     }
 
     #[Test]
@@ -348,11 +347,6 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
             ->execute(ReviewDsarRequestQueueCommand::validateAndCreate($input), $this->platformAdmin, $this->staffOrigin());
     }
 
-    protected function staffOrigin(): RequestOrigin
-    {
-        return new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID);
-    }
-
     protected function assertNoQueueReadRecorded(): void
     {
         $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_queue_viewed']);
@@ -393,13 +387,13 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
             array_map(fn (DsarRequestRecord $dsarRequest): string => $dsarRequest->getKey(), $dsarRequests),
             array_map(fn (DsarRequestRecord $dsarRequest): string => $dsarRequest->getKey(), $dsarRequestQueue->dsarRequests->items()),
         );
-        $this->assertCountsShown($dsarRequestQueue, $counts);
+        $this->assertCountsReturned($dsarRequestQueue, $counts);
     }
 
     /**
      * @param  array{open: int, overdue: int, dueInSevenDays: int}  $counts
      */
-    protected function assertCountsShown(DsarRequestQueue $dsarRequestQueue, array $counts): void
+    protected function assertCountsReturned(DsarRequestQueue $dsarRequestQueue, array $counts): void
     {
         $this->assertSame($counts, ['open' => $dsarRequestQueue->open, 'overdue' => $dsarRequestQueue->overdue, 'dueInSevenDays' => $dsarRequestQueue->dueInSevenDays]);
     }

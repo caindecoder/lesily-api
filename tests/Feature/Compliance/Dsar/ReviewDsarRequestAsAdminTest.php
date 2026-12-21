@@ -13,7 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\Aggregates\DsarRequest;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
-use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
@@ -186,11 +185,6 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
     {
         return app(ReviewDsarRequestAsAdminInteractor::class)
             ->execute(ReviewDsarRequestAsAdminCommand::validateAndCreate(['dsarRequest' => $dsarRequestId]), $this->platformAdmin, $this->staffOrigin());
-    }
-
-    protected function staffOrigin(): RequestOrigin
-    {
-        return new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID);
     }
 
     protected function assertRefusedAsUnknownRequest(ModelNotFoundException $modelNotFoundException): void
