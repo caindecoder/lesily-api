@@ -43,7 +43,6 @@ use App\Companies\Memberships\IO\Http\Controllers\AcceptInvitationController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationsController;
 use App\Foundation\Auth\IO\Http\Controllers\RegenerateRecoveryCodesController;
 use App\Foundation\Auth\IO\Http\Controllers\ResendVerificationEmailController;
-use App\Compliance\Dsar\IO\Http\Controllers\PlatformAdminDsarRequestsController;
 use App\Companies\IO\Http\Controllers\PlatformAdminOwnershipTransferCasesController;
 use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationPreferencesController;
@@ -495,16 +494,6 @@ Route::patch('/v1/dsar-requests/{requestId}/cancel', [DsarRequestsController::cl
 // Request a DSAR export (UC-1-070) - a member for themselves, Owner/Admin for a member.
 Route::post('/v1/dsar-requests', [DsarRequestsController::class, 'store'])
     ->middleware(['auth:sanctum', 'auth.company', 'idempotency-key:required']);
-
-// A platform admin reviews the DSAR queue across companies (UC-1-123) - auth:sanctum + platform.admin
-// only, no auth.company; one audit row per read, written with the read.
-Route::get('/v1/admin/dsar-requests', [PlatformAdminDsarRequestsController::class, 'index'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin views one DSAR request across companies (UC-1-124) - auth:sanctum + platform.admin
-// only, no auth.company; one audit row per read, written with the read (an audit failure vetoes it).
-Route::get('/v1/admin/dsar-requests/{requestId}', [PlatformAdminDsarRequestsController::class, 'show'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
 
 // A platform admin records a data breach (UC-1-072) - auth:sanctum + platform.admin only, no auth.company;
 // idempotency-key:required - a replay must never open a second incident with its own 72-hour clock.
