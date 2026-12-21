@@ -11,6 +11,7 @@ use Illuminate\Testing\TestResponse;
 use Database\Seeders\CountriesSeeder;
 use Illuminate\Support\Facades\Context;
 use Database\Seeders\RolesPermissionsSeeder;
+use Illuminate\Validation\ValidationException;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\RolesPermissions\Entities\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -138,6 +139,11 @@ abstract class TestCase extends BaseTestCase
         $response->assertUnprocessable();
         $response->assertJsonPath('error_code', 'VALIDATION_FAILED');
         $response->assertJsonValidationErrors([$invalidField => $expectedMessage]);
+    }
+
+    protected function assertFieldRefused(ValidationException $validationException, string $field, string $message): void
+    {
+        $this->assertContains($message, $validationException->errors()[$field] ?? []);
     }
 
     protected function assertUnauthenticated(TestResponse $response): void
