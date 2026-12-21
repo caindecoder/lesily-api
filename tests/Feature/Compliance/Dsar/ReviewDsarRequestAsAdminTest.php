@@ -2,17 +2,22 @@
 
 namespace Tests\Feature\Compliance\Dsar;
 
+use Throwable;
+use BackedEnum;
 use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Laravel\Sanctum\Sanctum;
-use Illuminate\Testing\TestResponse;
+use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\Aggregates\DsarRequest;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestAsAdminCommand;
+use App\Compliance\Dsar\UseCases\Interactors\ReviewDsarRequestAsAdminInteractor;
 
 class ReviewDsarRequestAsAdminTest extends DsarTestCase
 {
@@ -27,233 +32,198 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
 
     // Sad
     #[Test]
-    public function when_no_token_is_presented_then_the_detail_request_is_rejected_as_unauthenticated(): void
-    {
-        // Given a submitted request
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
-
-        // When a guest asks for it on the admin surface
-        $response = $this->viewAsAdmin(null, $dsarRequest->getKey());
-
-        // Then the guest is refused and no read is recorded
-        $this->assertUnauthenticated($response);
-        $this->assertNoAdminReadRecorded();
-    }
-
-    #[Test]
-    #[DataProvider('provideTenantRolesDeniedTheAdminSurface')]
-    public function when_a_tenant_member_requests_a_dsar_detail_then_the_admin_surface_is_not_acknowledged(string $roleCode): void
-    {
-        // Given a member of the company in this role, not a platform admin, and another member's request in that company
-        $member = $this->memberWithRole($roleCode);
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->aCompanyMember($this->company));
-
-        // When they ask for it on the admin surface
-        $response = $this->viewAsAdmin($member, $dsarRequest->getKey());
-
-        // Then the admin surface is not acknowledged and no read is recorded
-        $this->assertHiddenAsNotFound($response, $dsarRequest->getKey());
-        $this->assertNoAdminReadRecorded();
-    }
-
-    #[Test]
     #[DataProvider('provideUnknownRequestIds')]
-    public function when_the_request_id_is_unknown_then_nothing_is_found_and_no_read_is_recorded(string $unknownId): void
+    public function when_the_request_id_is_unknown_then_it_is_refused_and_no_read_is_recorded(string $unknownId): void
     {
-        // Given a platform admin and a request that is not the one asked for
+        // Given a request that is not the one asked for
         $this->aSubmittedRequest($this->company, $this->member);
 
-        // When the admin asks for an id no request has
-        $response = $this->viewAsAdmin($this->platformAdmin, $unknownId);
-
-        // Then nothing is found and no read is recorded
-        $this->assertHiddenAsNotFound($response, $unknownId);
-        $this->assertNoAdminReadRecorded();
+        try {
+            // When staff review an id no request has
+            $this->reviewDsarRequest($unknownId);
+            $this->fail('An unknown request was reviewed.');
+        } catch (ModelNotFoundException $modelNotFoundException) {
+            // Then the request is not found and no read is recorded
+            $this->assertRefusedAsUnknownRequest($modelNotFoundException);
+        }
     }
 
     #[Test]
-    public function when_the_audit_write_fails_then_the_detail_returns_no_request_data(): void
+    public function when_the_audit_write_fails_then_the_detail_read_is_refused_and_nothing_is_recorded(): void
     {
         // Given a submitted request and an audit write that fails after its row is inserted
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the admin opens it
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
-
-        // Then the read fails closed and the inserted row is rolled back with it
-        $this->assertFailedClosed($response);
-        $this->assertNoAdminReadRecorded();
+        try {
+            // When staff review it
+            $this->reviewDsarRequest($dsarRequest->getKey());
+            $this->fail('The read was not refused.');
+        } catch (RuntimeException $runtimeException) {
+            // Then the read is refused and the inserted row is rolled back with it
+            $this->assertDetailReadRefusedAndRolledBack($runtimeException);
+        }
     }
 
     // Edge
     #[Test]
+    public function when_requests_exist_in_two_companies_then_the_one_asked_for_is_returned_and_recorded_against_its_company(): void
+    {
+        // Given Contoso's member's request, and a request a member of another company made for themselves
+        $this->aSubmittedRequest($this->company, $this->member);
+        $otherCompany = Company::factory()->create();
+        $otherDsarRequest = $this->aSubmittedRequest($otherCompany, $this->aCompanyMember($otherCompany));
+
+        // When staff review the other company's request
+        $reviewedDsarRequest = $this->reviewDsarRequestExpectingNoRefusal($otherDsarRequest->getKey());
+
+        // Then that request is the one returned, and its read is recorded against its own company
+        $this->assertTrue($reviewedDsarRequest->is($otherDsarRequest));
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $otherDsarRequest, $this->staffOrigin());
+    }
+
+    #[Test]
     #[DataProvider('provideDaysAroundTheDeadline')]
     public function when_the_deadline_is_near_then_days_remaining_counts_calendar_days(string $viewedAt, int $daysRemaining): void
     {
-        // Given a request whose deadline is 31 Oct 09:00 UTC, viewed at this row's moment
+        // Given a request whose deadline is 31 Oct 09:00 UTC, reviewed at this row's moment
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
         $this->travelTo($viewedAt);
 
-        // When the admin opens it
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+        // When staff review it
+        $reviewedDsarRequest = $this->reviewDsarRequest($dsarRequest->getKey());
 
         // Then the days remaining count calendar days on UTC dates
-        $response->assertOk();
-        $response->assertJsonPath('data.days_remaining', $daysRemaining);
+        $this->assertSame($daysRemaining, $reviewedDsarRequest->daysRemaining());
     }
 
     #[Test]
-    public function when_a_breached_request_is_fulfilled_late_then_its_timeline_shows_the_breach_first(): void
-    {
-        // Given a request flagged at its 31 Oct deadline and fulfilled on 2 Nov
-        $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
-        $this->flagTheBreachAt($dsarRequest, '2026-10-31 09:00:00');
-        $this->travelTo('2026-11-02 09:00:00');
-        $this->runTheExportFor($dsarRequest);
-
-        // When the admin opens it on 3 Nov, while its download window is open
-        $this->travelTo('2026-11-03 09:00:00');
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
-
-        // Then the breach precedes the fulfilment on its timeline and the download shows as available
-        $this->assertShown($response, [
-            'status' => 'fulfilled',
-            'download_available' => true,
-        ], [
-            ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-            ['event' => 'sla_breached', 'at' => '2026-10-31T09:00:00.000000Z'],
-            ['event' => 'fulfilled', 'at' => '2026-11-02T09:00:00.000000Z'],
-        ]);
-    }
-
-    #[Test]
-    public function when_the_admin_opens_a_breached_request_then_it_shows_negative_days_and_the_breach(): void
+    public function when_staff_review_a_breached_request_then_it_shows_negative_days_and_the_breach(): void
     {
         // Given a request the Owner made for a member on 1 Oct, flagged by the daily sweep at its 31 Oct deadline, still in progress
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->member, $this->owner);
         $this->flagTheBreachAt($dsarRequest, '2026-10-31 09:00:00');
         $this->travelTo('2026-11-15 09:00:00');
 
-        // When the admin opens it on 15 Nov
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+        // When staff review it on 15 Nov
+        $reviewedDsarRequest = $this->reviewDsarRequestExpectingNoRefusal($dsarRequest->getKey());
 
-        // Then it shows who it is about and who asked, fifteen days past the deadline, and the breach on its timeline
-        $this->assertShown($response, [
-            'subject.id' => $this->member->getKey(),
-            'requested_by.id' => $this->owner->getKey(),
+        // Then it shows who it is about and who asked, the breach, fifteen days past the deadline, and the read is recorded
+        $this->assertReviewedRequestShows($reviewedDsarRequest, $dsarRequest, [
+            'subject_user_id' => $this->member->getKey(),
+            'requested_by' => $this->owner->getKey(),
             'status' => 'in_progress',
-            'days_remaining' => -15,
             'sla_breached_at' => '2026-10-31T09:00:00.000000Z',
-        ], [
-            ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-            ['event' => 'sla_breached', 'at' => '2026-10-31T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
+        $this->assertSame(-15, $reviewedDsarRequest->daysRemaining());
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->staffOrigin());
     }
 
     #[Test]
-    public function when_the_admin_opens_a_rejected_request_then_it_shows_the_rejection_reason(): void
+    public function when_staff_review_a_rejected_request_then_it_shows_the_rejection_reason(): void
     {
         // Given a request rejected after its export failed
         $dsarRequest = $this->aClosedRequest($this->company, $this->member, 'rejected');
 
-        // When the admin opens it
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+        // When staff review it
+        $reviewedDsarRequest = $this->reviewDsarRequestExpectingNoRefusal($dsarRequest->getKey());
 
-        // Then it shows the rejection and its reason
-        $this->assertShown($response, [
+        // Then it shows the rejection and its reason, and the read is recorded
+        $this->assertReviewedRequestShows($reviewedDsarRequest, $dsarRequest, [
             'status' => 'rejected',
             'rejection_reason' => 'The export could not be built. Please submit a new request.',
-        ], [
-            ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-            ['event' => 'rejected', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->staffOrigin());
     }
 
     #[Test]
-    public function when_the_admin_opens_a_withdrawn_request_then_it_shows_the_cancellation(): void
+    public function when_staff_review_a_withdrawn_request_then_it_shows_the_cancellation(): void
     {
         // Given a request its requester withdrew before it was fulfilled
         $dsarRequest = $this->aClosedRequest($this->company, $this->member, 'withdrawn');
 
-        // When the admin opens it
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+        // When staff review it
+        $reviewedDsarRequest = $this->reviewDsarRequestExpectingNoRefusal($dsarRequest->getKey());
 
-        // Then it shows the withdrawal
-        $this->assertShown($response, [
+        // Then it shows the withdrawal, and the read is recorded
+        $this->assertReviewedRequestShows($reviewedDsarRequest, $dsarRequest, [
             'status' => 'cancelled',
             'cancelled_at' => '2026-10-01T09:00:00.000000Z',
-        ], [
-            ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-            ['event' => 'cancelled', 'at' => '2026-10-01T09:00:00.000000Z'],
         ]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->staffOrigin());
     }
 
     // Happy
     #[Test]
-    public function when_the_admin_opens_a_fulfilled_request_then_its_timeline_shows_the_download_expiry(): void
+    public function when_staff_review_a_fulfilled_request_then_its_download_expiry_shows_and_nothing_changes(): void
     {
         // Given a request made on 1 Oct, fulfilled on 8 Oct, its download expired on 15 Oct
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
         $this->travelTo('2026-10-08 09:00:00');
         $this->runTheExportFor($dsarRequest);
         $this->expireTheDownloadAt($dsarRequest, '2026-10-15 09:00:00');
+        $dsarRequestBefore = DsarRequestRecord::query()->whereKey($dsarRequest->getKey())->firstOrFail()->toArray();
 
-        // When the admin opens it on 15 Oct
-        $response = $this->viewAsAdmin($this->platformAdmin, $dsarRequest->getKey());
+        // When staff review it on 15 Oct
+        $reviewedDsarRequest = $this->reviewDsarRequest($dsarRequest->getKey());
 
-        // Then the whole admin view is shown, the read is recorded and the request is unchanged
-        $response->assertOk();
-        $response->assertExactJson(['data' => [
-            'id' => $dsarRequest->getKey(),
+        // Then it shows its fulfilment and expired download, the read is recorded, and the request is unchanged
+        $this->assertReviewedRequestShows($reviewedDsarRequest, $dsarRequest, [
             'status' => 'fulfilled',
-            'request_type' => 'access',
-            'subject' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
-            'requested_by' => ['id' => $this->member->getKey(), 'name' => $this->member->name],
-            'requested_at' => '2026-10-01T09:00:00.000000Z',
-            'sla_deadline' => '2026-10-31T09:00:00.000000Z',
             'completed_at' => '2026-10-08T09:00:00.000000Z',
-            'download_available' => false,
             'download_expires_at' => '2026-10-15T09:00:00.000000Z',
-            'cancelled_at' => null,
-            'rejection_reason' => null,
-            'company' => ['id' => $this->company->getKey(), 'name' => $this->company->name],
-            'days_remaining' => 16,
-            'sla_breached_at' => null,
             'download_expired_at' => '2026-10-15T09:00:00.000000Z',
-            'timeline' => [
-                ['event' => 'requested', 'at' => '2026-10-01T09:00:00.000000Z'],
-                ['event' => 'fulfilled', 'at' => '2026-10-08T09:00:00.000000Z'],
-                ['event' => 'download_expired', 'at' => '2026-10-15T09:00:00.000000Z'],
-            ],
-        ]]);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->routeRequestOriginOf($response));
-        $this->assertStreamUnchanged($dsarRequest, 3);
+        ]);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->staffOrigin());
+        $this->assertRequestReadChangedNothing($dsarRequest, $dsarRequestBefore, 3);
     }
 
     /**
-     * Ask for one DSAR request on the platform-admin surface as $actor, or as
-     * a guest when null — no company header, the admin family is cross-tenant.
+     * Staff review one request as the panel page does — the command validated
+     * from its id, the staff person, and the origin the request recorded.
      */
-    protected function viewAsAdmin(?User $actor, string $requestId): TestResponse
+    protected function reviewDsarRequest(string $dsarRequestId): DsarRequestRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
+        return app(ReviewDsarRequestAsAdminInteractor::class)
+            ->execute(ReviewDsarRequestAsAdminCommand::validateAndCreate(['dsarRequest' => $dsarRequestId]), $this->platformAdmin, $this->staffOrigin());
+    }
 
-        return $this->getJson("/api/v1/admin/dsar-requests/{$requestId}");
+    protected function staffOrigin(): RequestOrigin
+    {
+        return new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID);
+    }
+
+    protected function assertRefusedAsUnknownRequest(ModelNotFoundException $modelNotFoundException): void
+    {
+        $this->assertSame(DsarRequestRecord::class, $modelNotFoundException->getModel());
+        $this->assertNoAdminReadRecorded();
     }
 
     /**
-     * No platform-admin read was recorded — the fixtures' own outcome rows
-     * (fulfilled, rejected) are not reads.
+     * No staff read was recorded — the fixtures' own outcome rows (fulfilled,
+     * rejected) are not reads.
      */
     protected function assertNoAdminReadRecorded(): void
     {
         $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_admin_viewed']);
+    }
+
+    protected function assertDetailReadRefusedAndRolledBack(RuntimeException $runtimeException): void
+    {
+        $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        $this->assertNoAdminReadRecorded();
+    }
+
+    /**
+     * A served review — any refusal fails the test as an assertion.
+     */
+    protected function reviewDsarRequestExpectingNoRefusal(string $dsarRequestId): DsarRequestRecord
+    {
+        try {
+            return $this->reviewDsarRequest($dsarRequestId);
+        } catch (Throwable $throwable) {
+            $this->fail('The request was refused: '.$throwable->getMessage());
+        }
     }
 
     /**
@@ -279,21 +249,26 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
     }
 
     /**
-     * The admin view shows each of $fields, and exactly $timeline as its timeline.
+     * The review returned $dsarRequest, holding each of $fields — enums by value, dates as ISO strings.
      *
      * @param  array<string, mixed>  $fields
-     * @param  list<array{event: string, at: string}>  $timeline
      */
-    protected function assertShown(TestResponse $response, array $fields, array $timeline): void
+    protected function assertReviewedRequestShows(DsarRequestRecord $reviewedDsarRequest, DsarRequestRecord $dsarRequest, array $fields): void
     {
-        $response->assertOk();
-        $this->assertNotEmpty($fields);
+        $this->assertTrue($reviewedDsarRequest->is($dsarRequest));
+        $this->assertSame($fields, array_map(
+            fn (string $column): mixed => $this->shownValueOf($reviewedDsarRequest->getAttribute($column)),
+            array_combine(array_keys($fields), array_keys($fields)),
+        ));
+    }
 
-        foreach ($fields as $key => $value) {
-            $response->assertJsonPath("data.{$key}", $value);
-        }
-
-        $this->assertSame($timeline, $response->json('data.timeline'));
+    protected function shownValueOf(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof BackedEnum => $value->value,
+            $value instanceof CarbonImmutable => $value->toISOString(),
+            default => $value,
+        };
     }
 
     /**
@@ -306,10 +281,13 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
     }
 
     /**
-     * Viewing recorded nothing on $dsarRequest's stream — it still holds $events.
+     * The read changed nothing on $dsarRequest — its row as before, its stream still holding $events.
+     *
+     * @param  array<string, mixed>  $dsarRequestBefore
      */
-    protected function assertStreamUnchanged(DsarRequestRecord $dsarRequest, int $events): void
+    protected function assertRequestReadChangedNothing(DsarRequestRecord $dsarRequest, array $dsarRequestBefore, int $events): void
     {
+        $this->assertSame($dsarRequestBefore, DsarRequestRecord::query()->whereKey($dsarRequest->getKey())->firstOrFail()->toArray());
         $this->assertSame($events, LesilyStoredEvent::query()->where('aggregate_uuid', $dsarRequest->getKey())->count());
     }
 }
