@@ -137,8 +137,8 @@ Route::post('idempotent-throwing', function () {
 // Platform-admin gate probe (slice-plans-billing T6). The /api/v1/admin/*
 // family's chain per cd-foundation-http §3 — auth:sanctum then platform.admin,
 // deliberately NO auth.company (the family is cross-tenant by design). Callers
-// off the allowlist must receive the byte-identical generic 404 (UC-1-122 2a
-// no-info-leak posture).
+// off the allowlist must receive the byte-identical generic 404 (the s143
+// no-information rule).
 Route::get('platform-admin-probe', fn () => response()->json(['ok' => true]))
     ->middleware(['auth:sanctum', 'platform.admin']);
 

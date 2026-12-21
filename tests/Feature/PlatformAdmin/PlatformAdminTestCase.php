@@ -79,7 +79,7 @@ abstract class PlatformAdminTestCase extends TestCase
     /**
      * The admin surface refused the caller with the generic 404 §S21 envelope —
      * byte-identical to any real not-found, so the /api/v1/admin/* family never
-     * acknowledges its existence to anyone but a platform admin (UC-1-122 2a no-info-leak).
+     * acknowledges its existence to anyone but a platform admin (the s143 no-information rule).
      */
     protected function assertResourceNotFoundNoLeak(TestResponse $response): void
     {

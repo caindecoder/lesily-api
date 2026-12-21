@@ -103,7 +103,7 @@ class ReviewInvoiceAsAdminTest extends BillingStaffConsoleTestCase
         // Then the invoice is returned, the review is recorded, and nothing else changed
         $this->assertTrue($reviewedInvoice->is($invoice));
         $this->assertReviewRecorded($invoice);
-        $this->assertNothingElseChanged($invoiceBefore, $storedEventsBefore);
+        $this->assertInvoiceAndEventsUnchanged($invoiceBefore, $storedEventsBefore);
     }
 
     protected function reviewInvoice(string $invoiceId, ?RequestOrigin $requestOrigin = null): Invoice
@@ -151,7 +151,7 @@ class ReviewInvoiceAsAdminTest extends BillingStaffConsoleTestCase
     /**
      * @param  array<string, mixed>  $invoiceBefore
      */
-    protected function assertNothingElseChanged(array $invoiceBefore, int $storedEventsBefore): void
+    protected function assertInvoiceAndEventsUnchanged(array $invoiceBefore, int $storedEventsBefore): void
     {
         $this->assertSame($invoiceBefore, Invoice::query()->whereKey($invoiceBefore['id'])->sole()->getAttributes());
         $this->assertSame($storedEventsBefore, LesilyStoredEvent::query()->count());
