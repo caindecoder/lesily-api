@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
@@ -165,7 +167,7 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         $this->assertHeaderAndPaymentShown($response, $invoice);
         $this->assertBilledToAndLinesShown($response);
         $this->assertCompanyAndUnbuiltShown($response);
-        $this->assertReviewRecordedFromThePage($invoice);
+        $this->assertReviewRecordedFromThePage($invoice, $response);
     }
 
     protected function openTheInvoiceReviewAs(User $user, string $invoiceId): TestResponse
@@ -303,8 +305,11 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         ]);
     }
 
-    protected function assertReviewRecordedFromThePage(InvoiceReadModel $invoice): void
+    protected function assertReviewRecordedFromThePage(InvoiceReadModel $invoice, TestResponse $response): void
     {
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+        $this->assertSame($correlationId, AuditEntry::query()->where('action', AuditAction::AdminReviewed)->sole()->request_id);
         $this->assertDatabaseHas('audit_trail', [
             'action' => 'admin_reviewed',
             'subject_id' => $invoice->getKey(),

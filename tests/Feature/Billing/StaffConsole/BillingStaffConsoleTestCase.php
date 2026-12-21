@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Billing\StaffConsole;
 
+use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use Tests\Feature\PlatformAdmin\PlatformAdminTestCase;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 
@@ -62,5 +64,19 @@ abstract class BillingStaffConsoleTestCase extends PlatformAdminTestCase
                 'sortOrder' => 0,
             ]],
         ];
+    }
+
+    protected function assertReviewRecorded(InvoiceReadModel $invoice): void
+    {
+        $this->assertReadRecorded(AuditAction::AdminReviewed, AuditSubjectType::Invoice, $invoice);
+        $this->assertDatabaseHas('audit_trail', [
+            'action' => 'admin_reviewed',
+            'event_class' => 'AdminInvoiceReviewed',
+            'description' => "Platform admin reviewed invoice {$invoice->invoice_number}.",
+            'subject_label' => $invoice->invoice_number,
+            'actor_label' => $this->platformAdmin->name,
+            'stored_event_id' => null,
+            'metadata' => null,
+        ]);
     }
 }

@@ -13,7 +13,7 @@ use App\Foundation\RolesPermissions\Services\PlatformAdminAllowlist;
  * after auth:sanctum, deliberately with NO auth.company (the family is
  * cross-tenant by design; cd-foundation-http §3). Any caller off the
  * config/platform.php allowlist gets the generic 404 — never a 403 — so the
- * admin surface never acknowledges its existence (UC-1-122 2a no-info-leak).
+ * admin surface never acknowledges its existence (the s143 no-information rule).
  *
  * Staff are the config/platform.php list (SLICE-platform-admin PA2); the staff
  * panel's gate is AuthenticatePlatformAdmin, beside this one.

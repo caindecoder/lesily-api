@@ -38,7 +38,6 @@ use App\Companies\Memberships\IO\Http\Controllers\MembershipsController;
 use App\Foundation\Auth\IO\Http\Controllers\EmailVerificationController;
 use App\Billing\Subscriptions\IO\Http\Controllers\SubscriptionsController;
 use App\Compliance\Privacy\IO\Http\Controllers\ProcessingRegisterController;
-use App\Billing\Invoices\IO\Http\Controllers\PlatformAdminInvoicesController;
 use App\Companies\IO\Http\Controllers\CompanyDataProtectionOfficerController;
 use App\Companies\Memberships\IO\Http\Controllers\AcceptInvitationController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationsController;
@@ -429,15 +428,6 @@ Route::get('/v1/invoices', [InvoicesController::class, 'index'])
 // Pure read, no interactor (cd-invoices §5, gate I1). No throttle (OQ-1-098).
 Route::get('/v1/invoices/{invoiceId}/receipt', [InvoicesController::class, 'receipt'])
     ->middleware(['auth:sanctum', 'auth.company', 'consent', 'permission:billing.view']);
-
-// A platform admin's cross-tenant invoice review (UC-1-122, slice-plans-billing
-// T7) — the FIRST real /api/v1/admin/* route: auth:sanctum + platform.admin
-// (the staff list; 404 no-info-leak, never 403), deliberately NO
-// auth.company (cross-tenant by design). Thin interactor — the audit write is
-// persistence (s129 R8/E07): ONE audit_trail row on 200, none on 404.
-// No throttle (tiered — OQ-1-098).
-Route::get('/v1/admin/invoices/{invoiceId}', [PlatformAdminInvoicesController::class, 'show'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
 
 // A platform admin opens a support-assisted ownership-transfer case (UC-1-140,
 // slice-11R T4) — plain-write intake: case row + ONE in-transaction audit row

@@ -15,7 +15,7 @@ use App\Companies\Entities\OwnershipTransferCase;
  * the prose rejection_reason and the internal event-id columns stay OFF
  * the wire by design.
  * Response keys are snake_case per the built Resource convention
- * (CompanyOwnerResource, InvoiceAdminResource, the §S21 envelope) —
+ * (CompanyOwnerResource, the §S21 envelope) —
  * camelCase is the REQUEST-side convention only.
  *
  * @property-read OwnershipTransferCase $resource

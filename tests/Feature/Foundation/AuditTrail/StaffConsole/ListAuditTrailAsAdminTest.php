@@ -39,7 +39,8 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             $this->fail('The refused filter was accepted.');
         } catch (ValidationException $validationException) {
             // Then the field's message refuses it, and no view is recorded
-            $this->assertRefusedWithoutRecord($validationException, $field, $message);
+            $this->assertFieldRefused($validationException, $field, $message);
+            $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
         }
     }
 
@@ -54,7 +55,8 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             $this->fail('A member was accepted with no company picked.');
         } catch (ValidationException $validationException) {
             // Then the person is refused, and no view is recorded
-            $this->assertRefusedWithoutRecord($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+            $this->assertFieldRefused($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+            $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
         }
     }
 
@@ -70,7 +72,8 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             $this->fail('A person outside the picked company was accepted.');
         } catch (ValidationException $validationException) {
             // Then the person is refused, and no view is recorded
-            $this->assertRefusedWithoutRecord($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+            $this->assertFieldRefused($validationException, 'actor', 'The actor filter must be all Lesily staff, one of them, or a member of the picked company.');
+            $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
         }
     }
 
@@ -309,12 +312,6 @@ class ListAuditTrailAsAdminTest extends AuditTrailStaffConsoleTestCase
             $this->platformAdmin,
             new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID),
         );
-    }
-
-    protected function assertRefusedWithoutRecord(ValidationException $validationException, string $field, string $message): void
-    {
-        $this->assertContains($message, $validationException->errors()[$field] ?? []);
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'audit_trail_viewed']);
     }
 
     /**

@@ -49,7 +49,8 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
             $this->fail('The refused input was accepted.');
         } catch (ValidationException $validationException) {
             // Then the field's message refuses it, and no view is recorded
-            $this->assertRefusedWithoutRecord($validationException, $field, $message);
+            $this->assertFieldRefused($validationException, $field, $message);
+            $this->assertDatabaseMissing('audit_trail', ['action' => 'company_list_viewed']);
         }
     }
 
@@ -267,12 +268,6 @@ class ListAllCompaniesTest extends PlatformAdminTestCase
             $this->platformAdmin,
             new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID),
         );
-    }
-
-    protected function assertRefusedWithoutRecord(ValidationException $validationException, string $field, string $message): void
-    {
-        $this->assertContains($message, $validationException->errors()[$field] ?? []);
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'company_list_viewed']);
     }
 
     protected function assertFailedWithoutRecord(RuntimeException $runtimeException): void

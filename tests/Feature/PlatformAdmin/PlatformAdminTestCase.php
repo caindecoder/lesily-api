@@ -28,7 +28,6 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
-use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
 use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
 abstract class PlatformAdminTestCase extends TestCase
@@ -78,59 +77,9 @@ abstract class PlatformAdminTestCase extends TestCase
     }
 
     /**
-     * Call the REAL admin invoice-review endpoint (UC-1-122) as $actor, or as
-     * a guest when null. Deliberately NO X-Company-Context header — the
-     * /api/v1/admin/* family is cross-tenant by design, with no auth.company
-     * in its chain (cd-foundation-http §3).
-     */
-    protected function reviewInvoiceAsAdmin(?User $actor, string $invoiceId, array $headers = []): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson("/api/v1/admin/invoices/{$invoiceId}", $headers);
-    }
-
-    /**
-     * The request's one audit row records the platform admin's read, in the cd-audit-trail
-     * Direct-write shape (stored_event_id NULL — a read emits no domain event,
-     * B3; severity rides the DB default 'info'), with the request-context
-     * columns IDENTITY-pinned (agent-triage MINOR-3: presence-only asserts
-     * couldn't catch an ip↔user_agent swap): ip = the test client's loopback,
-     * request_id = the very Correlation-Id the response carries.
-     */
-    protected function assertAdminReviewAuditRecorded(InvoiceReadModel $invoice, User $platformAdmin, TestResponse $response): void
-    {
-        $this->assertDatabaseHas('audit_trail', [
-            'event_class' => 'AdminInvoiceReviewed',
-            'subject_type' => 'invoice',
-            'subject_id' => $invoice->getKey(),
-            'subject_label' => $invoice->invoice_number,
-            'action' => 'admin_reviewed',
-            'description' => "Platform admin reviewed invoice {$invoice->invoice_number}.",
-            'company_id' => $invoice->company_id,
-            'actor_user_id' => $platformAdmin->getKey(),
-            'actor_role_code' => 'platform_super_admin',
-            'actor_label' => $platformAdmin->name,
-            'stored_event_id' => null,
-            'metadata' => null,
-            'severity' => 'info',
-            'ip_address' => '127.0.0.1',
-        ]);
-
-        // recorded_at needs no assert: the column is NOT NULL, so the row
-        // matched above could not exist without it.
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
-    }
-
-    /**
      * The admin surface refused the caller with the generic 404 §S21 envelope —
      * byte-identical to any real not-found, so the /api/v1/admin/* family never
-     * acknowledges its existence to anyone but a platform admin (UC-1-122 2a no-info-leak).
+     * acknowledges its existence to anyone but a platform admin (the s143 no-information rule).
      */
     protected function assertResourceNotFoundNoLeak(TestResponse $response): void
     {
