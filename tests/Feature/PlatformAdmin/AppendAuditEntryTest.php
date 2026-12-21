@@ -17,10 +17,10 @@ use App\Foundation\AuditTrail\Entities\AuditEntry;
  * by convention — no update/delete paths are built; no write route answers
  * (ViewAuditTrailTest).
  *
- * @testclass-carveout: infra-primitive — the HTTP-side write is covered by
- * ReviewInvoiceAsAdminTest (T7, PR #105, via
+ * @testclass-carveout: infra-primitive — the write is covered at the use case by
+ * Billing\StaffConsole\ReviewInvoiceAsAdminTest (via
  * ReviewInvoiceAsAdminInteractor::recordAdminReview); these pins prove the
- * append-only schema/model/factory primitive beneath that walk.
+ * append-only schema/model/factory primitive beneath it.
  */
 class AppendAuditEntryTest extends PlatformAdminTestCase
 {

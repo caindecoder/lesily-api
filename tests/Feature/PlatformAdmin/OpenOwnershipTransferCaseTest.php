@@ -223,8 +223,8 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     /**
      * The case is on the record — 201 with the created case as the FULL admin
      * contract, locked byte-for-byte (§8.2 data envelope, snake_case response
-     * keys per the built Resource convention — exact-envelope leak-guard, the
-     * ReviewInvoiceAsAdminTest idiom), and exactly ONE open case row carrying
+     * keys per the built Resource convention — exact-envelope leak-guard),
+     * and exactly ONE open case row carrying
      * the shared company + the verbatim context plus $expected's overrides.
      */
     protected function assertCaseOpened(TestResponse $response, array $expected): void
@@ -261,8 +261,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
      * Direct-write shape (stored_event_id NULL — opening a case records no
      * domain event; metadata NULL — an open has no query context to record,
      * unlike the queue read's row, which carries validated
-     * {filters, result_count, page}), actor + subject + description pinned to
-     * the sibling assertAdminReviewAuditRecorded standard, and the
+     * {filters, result_count, page}), actor + subject + description pinned, and the
      * request-context columns IDENTITY-pinned (ip = the test client's
      * loopback, request_id = the very Correlation-Id the response carries) —
      * presence-only asserts could not catch the interactor threading nulls.
