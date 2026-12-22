@@ -11,6 +11,7 @@ use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Tests\Concerns\AssertsAuditTrail;
+use Illuminate\Database\QueryException;
 use Filament\Notifications\Notification;
 use Tests\Concerns\RecordsQueriesByDepth;
 use Livewire\Features\SupportTesting\Testable;
@@ -29,6 +30,8 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
     use AssertsMembershipAuditRows;
     use FreeTierCompany;
     use RecordsQueriesByDepth;
+
+    protected const string NOT_A_MEMBER = 'The transfer target must be an active member of this company.';
 
     protected User $platformAdmin;
 
@@ -187,6 +190,14 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
             fn (array $row): array => [$row[0]],
             array_filter(self::contentionProvider(), fn (array $row): bool => $row[1] === Response::HTTP_CONFLICT),
         );
+    }
+
+    /**
+     * A database failure that is no lock fight.
+     */
+    protected function aDuplicateKeyFailure(): QueryException
+    {
+        return $this->syntheticQueryException(['sqlstate' => '23000', 'code' => 1062, 'message' => 'Duplicate entry']);
     }
 
     /**
