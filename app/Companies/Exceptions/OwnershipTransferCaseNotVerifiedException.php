@@ -7,7 +7,7 @@ use App\Companies\Enums\OwnershipTransferCaseStatus;
 
 /**
  * Only a verified ownership-transfer case may be executed (UC-1-093 error
- * flow 3a; STATE_GUARD_VIOLATION 409, the case's current state named).
+ * flow 3a; the case's current state named).
  */
 class OwnershipTransferCaseNotVerifiedException extends Exception
 {
