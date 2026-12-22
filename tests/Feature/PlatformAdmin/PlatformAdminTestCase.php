@@ -41,12 +41,6 @@ abstract class PlatformAdminTestCase extends TestCase
 
     protected const string OTHER_COMPANY_NAME = 'Fabrikam';
 
-    protected const string ORIGIN_IP = '198.51.100.7';
-
-    protected const string ORIGIN_USER_AGENT = 'Staff console browser';
-
-    protected const string ORIGIN_REQUEST_ID = 'staff-read-request';
-
     protected const string VIEWED_AT = '2026-12-09 10:00:00';
 
     protected const string FORM_ALREADY_SUBMITTED = 'This form was already submitted.';

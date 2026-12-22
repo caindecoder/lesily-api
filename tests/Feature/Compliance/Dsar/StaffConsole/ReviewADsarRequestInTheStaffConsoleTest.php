@@ -106,7 +106,7 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
 
         // Then every detail of the request is shown, and the view is recorded
         $this->assertDsarRequestShown($response, $dsarRequest);
-        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $response);
+        $this->assertDsarRequestReadAudited($this->platformAdmin, $dsarRequest, $this->consoleRequestOriginOf($response));
     }
 
     protected function openTheDsarRequestAs(User $user, string $dsarRequestId): TestResponse

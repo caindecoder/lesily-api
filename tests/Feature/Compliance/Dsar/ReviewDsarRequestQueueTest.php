@@ -5,16 +5,20 @@ namespace Tests\Feature\Compliance\Dsar;
 use LogicException;
 use App\Models\User;
 use RuntimeException;
-use Laravel\Sanctum\Sanctum;
 use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Tests\Concerns\AssertsFilterEmptyValueRejection;
+use App\Compliance\Dsar\UseCases\Responses\DsarRequestQueue;
+use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Dsar\UseCases\Commands\ReviewDsarRequestQueueCommand;
+use App\Compliance\Dsar\UseCases\Interactors\ReviewDsarRequestQueueInteractor;
 
 class ReviewDsarRequestQueueTest extends DsarTestCase
 {
@@ -33,126 +37,96 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     // Sad
+    /**
+     * @param  array<string, mixed>  $input
+     */
     #[Test]
-    public function when_no_token_is_presented_then_the_queue_request_is_rejected_as_unauthenticated(): void
+    #[DataProvider('provideInvalidQueueQueries')]
+    public function when_the_queue_query_is_invalid_then_the_read_is_refused(array $input, string $field, string $message): void
     {
         // Given a request in a company
         DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
 
-        // When a guest lists the queue
-        $response = $this->listQueue(null);
-
-        // Then the guest is refused and no read is recorded
-        $this->assertUnauthenticated($response);
-        $this->assertNoQueueReadRecorded();
+        try {
+            // When staff review the queue with this row's defective input
+            $this->reviewQueue($input);
+            $this->fail('The queue read was not refused.');
+        } catch (ValidationException $validationException) {
+            // Then the read is refused on the offending field and no read is recorded
+            $this->assertFieldRefused($validationException, $field, $message);
+            $this->assertNoQueueReadRecorded();
+        }
     }
 
     #[Test]
-    #[DataProvider('provideTenantRolesDeniedTheAdminSurface')]
-    public function when_a_tenant_member_requests_the_dsar_queue_then_the_admin_surface_is_not_acknowledged(string $roleCode): void
+    #[DataProvider('provideEmptyQueueFilterValues')]
+    public function when_a_staff_queue_filter_is_built_with_an_empty_value_then_it_is_rejected(string $field, string $value): void
     {
-        // Given a member of a company in this role, not a platform admin, and a request in their own company
-        $member = $this->memberWithRole($roleCode);
-        DsarRequestRecord::factory()->forSubject($this->company, $member)->create();
-
-        // When they list the queue
-        $response = $this->listQueue($member);
-
-        // Then the admin surface is not acknowledged — not even their own company's request — and no read is recorded
-        $this->assertResourceNotFound($response);
-        $response->assertJsonMissingPath('data');
-        $this->assertNoQueueReadRecorded();
-    }
-
-    /**
-     * @param  array<string, mixed>  $query
-     */
-    #[Test]
-    #[DataProvider('provideInvalidQueueQueries')]
-    public function when_the_queue_query_is_invalid_then_the_read_is_refused(array $query, string $field, string $message): void
-    {
-        // Given a platform admin and a request in a company
-        DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
-
-        // When the admin lists the queue with this row's defective query
-        $response = $this->listQueue($this->platformAdmin, $query);
-
-        // Then the read is refused naming the offending key and no read is recorded
-        $this->assertValidationRejected($response, $field, $message);
-        $this->assertNoQueueReadRecorded();
-    }
-
-    #[Test]
-    #[DataProvider('provideEmptyAdminFilterValues')]
-    public function when_a_dsar_admin_filter_is_built_with_an_empty_value_then_it_is_rejected(string $field, string $value): void
-    {
-        // Given an empty value for a whitelisted filter key — reachable only at
-        // the DTO seam (TrimStrings + ConvertEmptyStringsToNull neutralise it over HTTP)
-
-        // When the filter is built directly, then construction is rejected on that field
+        // Given an empty value for a filter key
+        // When the filter is built, then construction is rejected on that field
         $this->assertEmptyFilterValueRejected(ReviewDsarRequestQueueCommand::class, $field, $value);
     }
 
     #[Test]
-    public function when_the_audit_write_fails_then_the_queue_returns_no_request_data(): void
+    public function when_the_audit_write_fails_then_the_queue_read_is_refused_and_nothing_is_recorded(): void
     {
         // Given a request, and an audit write that fails AFTER its row is
         // inserted — only the read's transaction can take the row back out
         DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
-
-        // Then the read fails closed — no request data, and the evidence row was rolled back with it
-        $this->assertFailedClosed($response);
-        $this->assertNoQueueReadRecorded();
+        try {
+            // When staff review the queue
+            $this->reviewQueue([]);
+            $this->fail('The queue read was not refused.');
+        } catch (RuntimeException $runtimeException) {
+            // Then the read is refused and its evidence row was rolled back with it
+            $this->assertQueueReadRefusedAndRolledBack($runtimeException);
+        }
     }
 
     // Edge
     #[Test]
-    public function when_no_requests_match_then_the_queue_is_empty_with_zero_kpis_and_the_read_is_still_recorded(): void
+    public function when_no_requests_match_then_the_queue_is_empty_with_zero_counts_and_the_read_is_still_recorded(): void
     {
-        // Given a platform admin and no DSAR requests anywhere
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
+        // Given no DSAR requests anywhere
+        // When staff review the queue
+        $dsarRequestQueue = $this->reviewQueue([]);
 
         // Then the page and every count are empty, and the read still left its evidence
-        $this->assertListed($response, []);
-        $this->assertKpis($response, ['open' => 0, 'overdue' => 0, 'due_in_7_days' => 0]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+        $this->assertQueueShown($dsarRequestQueue, [], ['open' => 0, 'overdue' => 0, 'dueInSevenDays' => 0]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [], 'result_count' => 0, 'page' => 1]);
     }
 
     /**
-     * @param  array{open: int, overdue: int, due_in_7_days: int}  $kpis
+     * @param  array{open: int, overdue: int, dueInSevenDays: int}  $counts
      */
     #[Test]
     #[DataProvider('provideDeadlinesAroundToday')]
-    public function when_deadlines_fall_around_today_then_the_kpis_count_calendar_days(string $deadline, array $kpis): void
+    public function when_deadlines_fall_around_today_then_the_counts_go_by_calendar_day(string $deadline, array $counts): void
     {
         // Given one in-progress request due at this row's instant — the clock reads 1 Oct 09:00 UTC
         $this->aRequestDue($this->company, $deadline);
 
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
+        // When staff review the queue
+        $dsarRequestQueue = $this->reviewQueue([]);
 
         // Then the counts place it by calendar day: overdue through the deadline day, due within seven days after it
-        $this->assertKpis($response, $kpis);
+        $this->assertCountsReturned($dsarRequestQueue, $counts);
     }
 
     #[Test]
     #[DataProvider('provideClosedStates')]
-    public function when_a_request_is_no_longer_in_progress_then_the_kpis_leave_it_out(string $state): void
+    public function when_a_request_is_no_longer_in_progress_then_the_counts_leave_it_out(string $state): void
     {
         // Given one request closed this row's way, its deadline passed
         $closedDsarRequest = $this->aRequestDue($this->company, '2026-09-25 09:00:00', $state);
 
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
+        // When staff review the queue
+        $dsarRequestQueue = $this->reviewQueue([]);
 
         // Then it is listed, but no count includes it — open, overdue and due-soon are in-progress counts
-        $this->assertListed($response, [$closedDsarRequest]);
-        $this->assertKpis($response, ['open' => 0, 'overdue' => 0, 'due_in_7_days' => 0]);
+        $this->assertQueueShown($dsarRequestQueue, [$closedDsarRequest], ['open' => 0, 'overdue' => 0, 'dueInSevenDays' => 0]);
     }
 
     #[Test]
@@ -163,11 +137,11 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
             $this->aRequestDue($day % 2 === 0 ? $this->company : $this->otherCompany, sprintf('2026-10-%02d 09:00:00', $day + 1));
         }
 
-        // When the admin lists the queue with the query log on
-        [$response, $queryCount] = $this->listQueueCountingQueries();
+        // When staff review the queue and read each row's company, subject and requester, with the query log on
+        [$dsarRequests, $queryCount] = $this->reviewQueueAndReadEveryRowCountingQueries();
 
-        // Then the page cost fewer queries than it has rows — company, subject and requester load once per page
-        $this->assertListedWithFewerQueriesThanRows($response, $queryCount);
+        // Then the page cost fewer queries than it has rows — the three relations load once per page
+        $this->assertQueueReadWithFewerQueriesThanRows($dsarRequests, $queryCount);
     }
 
     #[Test]
@@ -183,32 +157,32 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
             ['0199a3f0-0000-7000-8000-000000000003', '0199a3f0-0000-7000-8000-000000000002', '0199a3f0-0000-7000-8000-000000000001'],
         );
 
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
+        // When staff review the queue
+        $dsarRequestQueue = $this->reviewQueue([]);
 
         // Then the tie falls back to the lowest id first — pages can never duplicate or skip a tied request
-        $this->assertListed($response, array_reverse($tied));
+        $this->assertQueueShown($dsarRequestQueue, array_reverse($tied), ['open' => 3, 'overdue' => 0, 'dueInSevenDays' => 0]);
     }
 
     #[Test]
-    public function when_a_page_is_supplied_outside_the_query_string_then_it_is_ignored(): void
+    public function when_a_page_is_supplied_outside_the_command_then_it_is_ignored(): void
     {
-        // Given sixteen requests — two pages at the default size
-        $this->sixteenRequests();
+        // Given sixteen requests — two pages at the default size — and page 2 carried by the request outside the command
+        $dsarRequests = $this->sixteenRequests();
+        request()->merge(['page' => 2]);
 
-        // When the admin sends page 2 in the request body instead of the query string
-        $response = $this->listQueueWithBody(['page' => 2]);
+        // When staff review the queue without a page
+        $dsarRequestQueue = $this->reviewQueue([]);
 
-        // Then the body is ignored and the first page comes back
-        $response->assertOk();
-        $this->assertCount(15, $response->json('data'));
-        $response->assertJsonPath('meta.pagination.page', 1);
+        // Then the first page comes back, and is recorded as page 1
+        $this->assertQueueShown($dsarRequestQueue, array_slice($dsarRequests, 0, 15), ['open' => 16, 'overdue' => 0, 'dueInSevenDays' => 7]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [], 'result_count' => 15, 'page' => 1]);
     }
 
     #[Test]
-    public function when_a_dsar_admin_filter_is_built_without_values_then_defaults_apply(): void
+    public function when_a_staff_queue_filter_is_built_without_values_then_defaults_apply(): void
     {
-        // Given no query values at all
+        // Given no values at all
         // When the filter is built
         $reviewDsarRequestQueueCommand = ReviewDsarRequestQueueCommand::validateAndCreate([]);
 
@@ -227,29 +201,40 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $dueSoonDsarRequest = $this->aRequestDue($this->company, '2026-10-05 09:00:00');
         $flaggedOverdueDsarRequest = $this->aRequestDue($this->otherCompany, '2026-09-28 09:00:00', 'breached');
 
-        // When the admin lists the queue with this row's flag switched off
-        $response = $this->listQueue($this->platformAdmin, [$flag => 'false']);
+        // When staff review the queue with this row's flag switched off
+        $dsarRequestQueue = $this->reviewQueue([$flag => 'false']);
 
         // Then nothing is filtered out, the counts cover both, and the switched-off flag is recorded
-        $this->assertListed($response, [$flaggedOverdueDsarRequest, $dueSoonDsarRequest]);
-        $this->assertKpis($response, ['open' => 2, 'overdue' => 1, 'due_in_7_days' => 1]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [$flag => 'false'], 'result_count' => 2, 'page' => 1]);
+        $this->assertQueueShown($dsarRequestQueue, [$flaggedOverdueDsarRequest, $dueSoonDsarRequest], ['open' => 2, 'overdue' => 1, 'dueInSevenDays' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [$flag => 'false'], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
     public function when_the_queue_spans_pages_then_the_requested_page_is_returned_with_its_own_audit_row(): void
     {
         // Given sixteen requests due on consecutive days from tomorrow
-        $requests = $this->sixteenRequests();
+        $dsarRequests = $this->sixteenRequests();
 
-        // When the admin asks for the second page of ten
-        $response = $this->listQueue($this->platformAdmin, ['page' => 2, 'per_page' => 10]);
+        // When staff ask for the second page of ten
+        $dsarRequestQueue = $this->reviewQueue(['page' => 2, 'per_page' => 10]);
 
-        // Then the last six are listed, the counts still cover all sixteen, and this page's read is recorded
-        $this->assertListed($response, array_slice($requests, 10));
-        $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 10, 'total' => 16, 'last_page' => 2]);
-        $this->assertKpis($response, ['open' => 16, 'overdue' => 0, 'due_in_7_days' => 7]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
+        // Then the last six are listed on page 2 of 2, the counts still cover all sixteen, and this page's read is recorded
+        $this->assertQueueShown($dsarRequestQueue, array_slice($dsarRequests, 10), ['open' => 16, 'overdue' => 0, 'dueInSevenDays' => 7]);
+        $this->assertSame([2, 10, 16, 2], [$dsarRequestQueue->dsarRequests->currentPage(), $dsarRequestQueue->dsarRequests->perPage(), $dsarRequestQueue->dsarRequests->total(), $dsarRequestQueue->dsarRequests->lastPage()]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [], 'result_count' => 6, 'page' => 2]);
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_queue_read_keeps_them_cut_to_size(): void
+    {
+        // Given a request in a company, and a staff request whose browser and request id are 300 characters each
+        DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
+
+        // When staff review the queue from that request
+        $this->reviewQueue([], new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+
+        // Then the read is recorded with both cut to the column's size
+        $this->assertStaffReadKeptCutToSize('dsar_queue_viewed');
     }
 
     // Happy
@@ -259,61 +244,58 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         // Given a request in one company due in three days, and one in another company due tomorrow
         $dueLaterDsarRequest = $this->aRequestDue($this->company, '2026-10-04 09:00:00');
         $dueSoonerDsarRequest = $this->aRequestDue($this->otherCompany, '2026-10-02 09:00:00');
+        $dsarRequestsBefore = DsarRequestRecord::query()->orderBy('id')->get()->toArray();
+        $storedEventsBefore = LesilyStoredEvent::query()->count();
 
-        // When the admin lists the queue
-        $response = $this->listQueue($this->platformAdmin);
+        // When staff review the queue
+        $dsarRequestQueue = $this->reviewQueue([]);
 
-        // Then both companies' requests are listed soonest deadline first, as admin rows, with the counts
-        $response->assertOk();
-        $response->assertExactJson([
-            'data' => [$this->adminRowOf($dueSoonerDsarRequest, 1), $this->adminRowOf($dueLaterDsarRequest, 3)],
-            'meta' => ['pagination' => ['page' => 1, 'per_page' => 15, 'total' => 2, 'last_page' => 1]],
-            'kpis' => ['open' => 2, 'overdue' => 0, 'due_in_7_days' => 2],
-        ]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 2, 'page' => 1]);
+        // Then both companies' requests are listed soonest deadline first with the counts, the read is
+        // recorded, and nothing about the requests changed
+        $this->assertQueueShown($dsarRequestQueue, [$dueSoonerDsarRequest, $dueLaterDsarRequest], ['open' => 2, 'overdue' => 0, 'dueInSevenDays' => 2]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => [], 'result_count' => 2, 'page' => 1]);
+        $this->assertQueueReadChangedNothing($dsarRequestsBefore, $storedEventsBefore);
     }
 
     /**
-     * @param  array{open: int, overdue: int, due_in_7_days: int}  $kpis
+     * @param  array{open: int, overdue: int, dueInSevenDays: int}  $counts
      */
     #[Test]
     #[DataProvider('provideStatusFilters')]
-    public function when_the_queue_is_filtered_by_status_then_only_matching_requests_are_listed_and_the_kpis_follow(string $status, array $kpis): void
+    public function when_the_queue_is_filtered_by_status_then_only_matching_requests_are_listed_and_the_counts_follow(string $status, array $counts): void
     {
         // Given one request in each status
-        $requests = [];
+        $dsarRequests = [];
         foreach (['in_progress', 'fulfilled', 'rejected', 'cancelled'] as $state) {
-            $requests[$state] = $this->aRequestDue($this->company, '2026-10-20 09:00:00', $state);
+            $dsarRequests[$state] = $this->aRequestDue($this->company, '2026-10-20 09:00:00', $state);
         }
 
-        // When the admin lists the queue filtered by this row's status
-        $response = $this->listQueue($this->platformAdmin, ['status' => $status]);
+        // When staff review the queue filtered by this row's status
+        $dsarRequestQueue = $this->reviewQueue(['status' => $status]);
 
         // Then only that status is listed, the counts follow the filter, and the filter is recorded
-        $this->assertListed($response, [$requests[$status]]);
-        $this->assertKpis($response, $kpis);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['status' => $status], 'result_count' => 1, 'page' => 1]);
+        $this->assertQueueShown($dsarRequestQueue, [$dsarRequests[$status]], $counts);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => ['status' => $status], 'result_count' => 1, 'page' => 1]);
     }
 
     #[Test]
-    public function when_the_queue_is_filtered_by_company_then_only_that_companys_requests_and_kpis_are_shown(): void
+    public function when_the_queue_is_filtered_by_company_then_only_that_companys_requests_and_counts_are_shown(): void
     {
         // Given two requests in one company — one overdue, one due in four days — and an overdue one in another company
         $overdueDsarRequest = $this->aRequestDue($this->company, '2026-09-30 09:00:00');
         $dueSoonDsarRequest = $this->aRequestDue($this->company, '2026-10-05 09:00:00');
         $this->aRequestDue($this->otherCompany, '2026-09-29 09:00:00');
 
-        // When the admin lists the queue for the first company
-        $response = $this->listQueue($this->platformAdmin, ['company_id' => $this->company->getKey()]);
+        // When staff review the queue for the first company
+        $dsarRequestQueue = $this->reviewQueue(['company_id' => $this->company->getKey()]);
 
         // Then only that company's requests are listed and counted, and the filter is recorded
-        $this->assertListed($response, [$overdueDsarRequest, $dueSoonDsarRequest]);
-        $this->assertKpis($response, ['open' => 2, 'overdue' => 1, 'due_in_7_days' => 1]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['company_id' => $this->company->getKey()], 'result_count' => 2, 'page' => 1]);
+        $this->assertQueueShown($dsarRequestQueue, [$overdueDsarRequest, $dueSoonDsarRequest], ['open' => 2, 'overdue' => 1, 'dueInSevenDays' => 1]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => ['company_id' => $this->company->getKey()], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
-    public function when_overdue_only_is_toggled_then_only_overdue_requests_are_listed_and_the_kpis_recompute(): void
+    public function when_overdue_only_is_toggled_then_only_overdue_requests_are_listed_and_the_counts_recompute(): void
     {
         // Given in-progress requests two days late and due today (both overdue — 0 days or fewer left),
         // one in progress due at the first second of tomorrow, and a fulfilled one whose deadline passed
@@ -322,14 +304,13 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $this->aRequestDue($this->company, '2026-10-02 00:00:00');
         $this->aRequestDue($this->otherCompany, '2026-09-25 09:00:00', 'fulfilled');
 
-        // When the admin toggles "Overdue only"
-        $response = $this->listQueue($this->platformAdmin, ['overdue' => 'true']);
+        // When staff switch "Overdue only" on
+        $dsarRequestQueue = $this->reviewQueue(['overdue' => 'true']);
 
         // Then only the overdue in-progress requests are listed, soonest deadline first, the counts recompute
         // against them, and the filter is recorded
-        $this->assertListed($response, [$twoDaysLateDsarRequest, $dueTodayDsarRequest]);
-        $this->assertKpis($response, ['open' => 2, 'overdue' => 2, 'due_in_7_days' => 0]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['overdue' => 'true'], 'result_count' => 2, 'page' => 1]);
+        $this->assertQueueShown($dsarRequestQueue, [$twoDaysLateDsarRequest, $dueTodayDsarRequest], ['open' => 2, 'overdue' => 2, 'dueInSevenDays' => 0]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => ['overdue' => 'true'], 'result_count' => 2, 'page' => 1]);
     }
 
     #[Test]
@@ -340,36 +321,12 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         $flaggedThenFulfilledDsarRequest = $this->aRequestDue($this->otherCompany, '2026-09-26 09:00:00', 'breached_fulfilled');
         $this->aRequestDue($this->company, '2026-09-30 09:00:00');
 
-        // When the admin toggles "Breached"
-        $response = $this->listQueue($this->platformAdmin, ['sla_breached' => 'true']);
+        // When staff switch "Breached" on
+        $dsarRequestQueue = $this->reviewQueue(['sla_breached' => 'true']);
 
         // Then only the flagged requests are listed, the counts recompute against them, and the filter is recorded
-        $this->assertListed($response, [$flaggedThenFulfilledDsarRequest, $flaggedInProgressDsarRequest]);
-        $this->assertKpis($response, ['open' => 1, 'overdue' => 1, 'due_in_7_days' => 0]);
-        $this->assertDsarQueueReadAudited($this->platformAdmin, $response, ['filters' => ['sla_breached' => 'true'], 'result_count' => 2, 'page' => 1]);
-    }
-
-    /**
-     * List the DSAR queue on the platform-admin surface as $actor, or as a
-     * guest when null — no company header, the admin family is cross-tenant.
-     *
-     * @param  array<string, mixed>  $query
-     */
-    protected function listQueue(?User $actor, array $query = []): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson('/api/v1/admin/dsar-requests?'.http_build_query($query));
-    }
-
-    /**
-     * No read of the queue was recorded.
-     */
-    protected function assertNoQueueReadRecorded(): void
-    {
-        $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_queue_viewed']);
+        $this->assertQueueShown($dsarRequestQueue, [$flaggedThenFulfilledDsarRequest, $flaggedInProgressDsarRequest], ['open' => 1, 'overdue' => 1, 'dueInSevenDays' => 0]);
+        $this->assertDsarQueueReadAudited($this->platformAdmin, $this->staffOrigin(), ['filters' => ['sla_breached' => 'true'], 'result_count' => 2, 'page' => 1]);
     }
 
     /**
@@ -378,7 +335,6 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     public static function provideInvalidQueueQueries(): array
     {
         return [
-            'unknown sort key' => [['sort' => 'sla_deadline'], 'sort', 'This filter is not supported.'],
             'plausible but unknown status' => [['status' => 'pending'], 'status', 'The selected status is invalid.'],
             'array-valued status' => [['status' => ['in_progress']], 'status', 'The status field must be a string.'],
             'malformed company id' => [['company_id' => 'not-a-uuid'], 'company_id', 'The company id field must be a valid UUID.'],
@@ -394,9 +350,26 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     /**
+     * Staff review the queue as the panel page does — the command validated from
+     * $input, the staff person, and the origin the request recorded.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    protected function reviewQueue(array $input, ?RequestOrigin $requestOrigin = null): DsarRequestQueue
+    {
+        return app(ReviewDsarRequestQueueInteractor::class)
+            ->execute(ReviewDsarRequestQueueCommand::validateAndCreate($input), $this->platformAdmin, $requestOrigin ?? $this->staffOrigin());
+    }
+
+    protected function assertNoQueueReadRecorded(): void
+    {
+        $this->assertDatabaseMissing('audit_trail', ['action' => 'dsar_queue_viewed']);
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
-    public static function provideEmptyAdminFilterValues(): array
+    public static function provideEmptyQueueFilterValues(): array
     {
         return [
             'empty status' => ['status', ''],
@@ -410,41 +383,46 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         ];
     }
 
-    /**
-     * The page lists exactly $requests, in this order.
-     *
-     * @param  list<DsarRequestRecord>  $requests
-     */
-    protected function assertListed(TestResponse $response, array $requests): void
+    protected function assertQueueReadRefusedAndRolledBack(RuntimeException $runtimeException): void
     {
-        $response->assertOk();
+        $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        $this->assertNoQueueReadRecorded();
+    }
+
+    /**
+     * The page lists exactly $dsarRequests, in this order, beside exactly $counts.
+     *
+     * @param  list<DsarRequestRecord>  $dsarRequests
+     * @param  array{open: int, overdue: int, dueInSevenDays: int}  $counts
+     */
+    protected function assertQueueShown(DsarRequestQueue $dsarRequestQueue, array $dsarRequests, array $counts): void
+    {
         $this->assertSame(
-            array_map(fn (DsarRequestRecord $dsarRequest): string => $dsarRequest->getKey(), $requests),
-            array_column($response->json('data'), 'id'),
+            array_map(fn (DsarRequestRecord $dsarRequest): string => $dsarRequest->getKey(), $dsarRequests),
+            array_map(fn (DsarRequestRecord $dsarRequest): string => $dsarRequest->getKey(), $dsarRequestQueue->dsarRequests->items()),
         );
+        $this->assertCountsReturned($dsarRequestQueue, $counts);
     }
 
     /**
-     * The KPI strip shows exactly $kpis.
-     *
-     * @param  array{open: int, overdue: int, due_in_7_days: int}  $kpis
+     * @param  array{open: int, overdue: int, dueInSevenDays: int}  $counts
      */
-    protected function assertKpis(TestResponse $response, array $kpis): void
+    protected function assertCountsReturned(DsarRequestQueue $dsarRequestQueue, array $counts): void
     {
-        $this->assertSame($kpis, $response->json('kpis'));
+        $this->assertSame($counts, ['open' => $dsarRequestQueue->open, 'overdue' => $dsarRequestQueue->overdue, 'dueInSevenDays' => $dsarRequestQueue->dueInSevenDays]);
     }
 
     /**
-     * @return array<string, array{string, array{open: int, overdue: int, due_in_7_days: int}}>
+     * @return array<string, array{string, array{open: int, overdue: int, dueInSevenDays: int}}>
      */
     public static function provideDeadlinesAroundToday(): array
     {
         return [
-            'a day late' => ['2026-09-30 09:00:00', ['open' => 1, 'overdue' => 1, 'due_in_7_days' => 0]],
-            'the last second of today' => ['2026-10-01 23:59:59', ['open' => 1, 'overdue' => 1, 'due_in_7_days' => 0]],
-            'the first second of tomorrow' => ['2026-10-02 00:00:00', ['open' => 1, 'overdue' => 0, 'due_in_7_days' => 1]],
-            'the last second of the seventh day' => ['2026-10-08 23:59:59', ['open' => 1, 'overdue' => 0, 'due_in_7_days' => 1]],
-            'the first second of the eighth day' => ['2026-10-09 00:00:00', ['open' => 1, 'overdue' => 0, 'due_in_7_days' => 0]],
+            'a day late' => ['2026-09-30 09:00:00', ['open' => 1, 'overdue' => 1, 'dueInSevenDays' => 0]],
+            'the last second of today' => ['2026-10-01 23:59:59', ['open' => 1, 'overdue' => 1, 'dueInSevenDays' => 0]],
+            'the first second of tomorrow' => ['2026-10-02 00:00:00', ['open' => 1, 'overdue' => 0, 'dueInSevenDays' => 1]],
+            'the last second of the seventh day' => ['2026-10-08 23:59:59', ['open' => 1, 'overdue' => 0, 'dueInSevenDays' => 1]],
+            'the first second of the eighth day' => ['2026-10-09 00:00:00', ['open' => 1, 'overdue' => 0, 'dueInSevenDays' => 0]],
         ];
     }
 
@@ -484,19 +462,30 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     /**
-     * The admin's queue call with the query log on around it.
+     * Staff review the queue and read each row's company, subject and requester,
+     * with the query log on around both.
      *
-     * @return array{TestResponse, int}
+     * @return array{LengthAwarePaginator<int, DsarRequestRecord>, int}
      */
-    protected function listQueueCountingQueries(): array
+    protected function reviewQueueAndReadEveryRowCountingQueries(): array
     {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $response = $this->listQueue($this->platformAdmin);
+        $dsarRequests = $this->reviewQueue([])->dsarRequests;
+        $dsarRequests->getCollection()->each(fn (DsarRequestRecord $dsarRequest): array => [$dsarRequest->company->name, $dsarRequest->subject->name, $dsarRequest->requestedBy->name]);
         $queryCount = count(DB::getQueryLog());
         DB::disableQueryLog();
 
-        return [$response, $queryCount];
+        return [$dsarRequests, $queryCount];
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, DsarRequestRecord>  $dsarRequests
+     */
+    protected function assertQueueReadWithFewerQueriesThanRows(LengthAwarePaginator $dsarRequests, int $queryCount): void
+    {
+        $this->assertCount(15, $dsarRequests->items());
+        $this->assertLessThan(15, $queryCount);
     }
 
     /**
@@ -514,18 +503,6 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     /**
-     * The admin lists the queue with $body sent as the request body, the query string empty.
-     *
-     * @param  array<string, mixed>  $body
-     */
-    protected function listQueueWithBody(array $body): TestResponse
-    {
-        Sanctum::actingAs($this->platformAdmin);
-
-        return $this->json('GET', '/api/v1/admin/dsar-requests', $body);
-    }
-
-    /**
      * @return array<string, array{string}>
      */
     public static function provideFlags(): array
@@ -537,42 +514,25 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
     }
 
     /**
-     * The admin row an in-progress $dsarRequest is listed as — the member fields,
-     * its company and its countdown; no timeline (the detail's alone).
+     * The read changed no request row and stored no event.
      *
-     * @return array<string, mixed>
+     * @param  array<int, mixed>  $dsarRequestsBefore
      */
-    protected function adminRowOf(DsarRequestRecord $dsarRequest, int $daysRemaining): array
+    protected function assertQueueReadChangedNothing(array $dsarRequestsBefore, int $storedEventsBefore): void
     {
-        return [
-            'id' => $dsarRequest->getKey(),
-            'status' => 'in_progress',
-            'request_type' => 'access',
-            'subject' => ['id' => $dsarRequest->subject->getKey(), 'name' => $dsarRequest->subject->name],
-            'requested_by' => ['id' => $dsarRequest->requestedBy->getKey(), 'name' => $dsarRequest->requestedBy->name],
-            'requested_at' => $dsarRequest->requested_at->toISOString(),
-            'sla_deadline' => $dsarRequest->sla_deadline->toISOString(),
-            'completed_at' => null,
-            'download_available' => false,
-            'download_expires_at' => null,
-            'cancelled_at' => null,
-            'rejection_reason' => null,
-            'company' => ['id' => $dsarRequest->company->getKey(), 'name' => $dsarRequest->company->name],
-            'days_remaining' => $daysRemaining,
-            'sla_breached_at' => null,
-            'download_expired_at' => null,
-        ];
+        $this->assertSame($dsarRequestsBefore, DsarRequestRecord::query()->orderBy('id')->get()->toArray());
+        $this->assertSame($storedEventsBefore, LesilyStoredEvent::query()->count());
     }
 
     /**
-     * @return array<string, array{string, array{open: int, overdue: int, due_in_7_days: int}}>
+     * @return array<string, array{string, array{open: int, overdue: int, dueInSevenDays: int}}>
      */
     public static function provideStatusFilters(): array
     {
-        $none = ['open' => 0, 'overdue' => 0, 'due_in_7_days' => 0];
+        $none = ['open' => 0, 'overdue' => 0, 'dueInSevenDays' => 0];
 
         return [
-            'in progress' => ['in_progress', ['open' => 1, 'overdue' => 0, 'due_in_7_days' => 0]],
+            'in progress' => ['in_progress', ['open' => 1, 'overdue' => 0, 'dueInSevenDays' => 0]],
             'fulfilled' => ['fulfilled', $none],
             'rejected' => ['rejected', $none],
             'cancelled' => ['cancelled', $none],

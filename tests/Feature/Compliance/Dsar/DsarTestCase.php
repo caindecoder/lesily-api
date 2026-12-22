@@ -43,6 +43,7 @@ use App\Foundation\RolesPermissions\Entities\Role;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Compliance\Dsar\Events\DsarDownloadExpired;
 use App\Compliance\Dsar\Events\DsarRequestRejected;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Compliance\Dsar\Events\DsarRequestCancelled;
 use App\Compliance\Dsar\Events\DsarRequestFulfilled;
 use App\Compliance\Dsar\Events\DsarRequestSubmitted;
@@ -221,23 +222,6 @@ abstract class DsarTestCase extends TestCase
             'employee' => ['employee'],
             'hr officer' => ['hr_officer'],
             'payroll officer' => ['payroll_officer'],
-            'auditor' => ['auditor'],
-        ];
-    }
-
-    /**
-     * Every assignable tenant role — none of them reaches the platform-admin surface.
-     *
-     * @return array<string, array{string}>
-     */
-    public static function provideTenantRolesDeniedTheAdminSurface(): array
-    {
-        return [
-            'owner' => ['owner'],
-            'admin' => ['admin'],
-            'hr officer' => ['hr_officer'],
-            'payroll officer' => ['payroll_officer'],
-            'employee' => ['employee'],
             'auditor' => ['auditor'],
         ];
     }
@@ -2007,5 +1991,13 @@ abstract class DsarTestCase extends TestCase
         Queue::assertPushed(BuildDsarExportJob::class, fn (BuildDsarExportJob $buildDsarExportJob): bool => $buildDsarExportJob->requestId === $dsarRequest->getKey()
             && $buildDsarExportJob->companyId === $dsarRequest->company_id
             && $buildDsarExportJob->subjectUserId === $dsarRequest->subject_user_id);
+    }
+
+    /**
+     * Where a staff read called straight on its use case came from.
+     */
+    protected function staffOrigin(): RequestOrigin
+    {
+        return new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID);
     }
 }
