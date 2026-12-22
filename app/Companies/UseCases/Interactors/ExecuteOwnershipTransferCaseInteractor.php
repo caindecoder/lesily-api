@@ -117,6 +117,7 @@ class ExecuteOwnershipTransferCaseInteractor
             'user_agent' => $requestOrigin->boundedUserAgent(),
             'request_id' => $requestOrigin->boundedRequestId(),
             'metadata' => null,
+            'severity' => 'critical',
             'recorded_at' => now(),
         ]);
     }

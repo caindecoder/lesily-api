@@ -381,7 +381,7 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             'action' => 'case_rejected',
             'description' => 'Platform admin rejected an ownership-transfer case.',
             'stored_event_id' => null,
-            'severity' => 'info',
+            'severity' => 'critical',
         ]);
     }
 }

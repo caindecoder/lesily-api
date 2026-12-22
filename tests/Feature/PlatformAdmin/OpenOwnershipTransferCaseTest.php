@@ -216,7 +216,7 @@ class OpenOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             'action' => 'case_opened',
             'description' => 'Platform admin opened an ownership-transfer case.',
             'stored_event_id' => null,
-            'severity' => 'info',
+            'severity' => 'critical',
         ]);
     }
 

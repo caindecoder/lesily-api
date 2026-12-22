@@ -559,7 +559,7 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             'action' => 'case_executed',
             'description' => 'Platform admin executed a verified ownership-transfer case.',
             'stored_event_id' => $transferEventId,
-            'severity' => 'info',
+            'severity' => 'critical',
         ]);
     }
 

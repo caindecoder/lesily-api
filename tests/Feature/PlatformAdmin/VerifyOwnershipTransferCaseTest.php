@@ -500,7 +500,7 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
             'action' => 'case_verified',
             'description' => 'Platform admin recorded identity verification on an ownership-transfer case.',
             'stored_event_id' => $storedEventId,
-            'severity' => 'info',
+            'severity' => 'critical',
         ]);
     }
 }
