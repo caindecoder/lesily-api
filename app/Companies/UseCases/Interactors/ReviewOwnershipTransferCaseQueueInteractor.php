@@ -37,7 +37,7 @@ class ReviewOwnershipTransferCaseQueueInteractor
                 ->newestFirst()
                 // page defaults HERE, never by falling through to Laravel's resolver:
                 // that reads the request's own 'page', which would bypass the
-                // whitelisted, validated command (api-conventions §10.1).
+                // validated command.
                 ->paginate(perPage: $reviewOwnershipTransferCaseQueueCommand->perPage ?? 15, page: $reviewOwnershipTransferCaseQueueCommand->page ?? 1);
 
             $this->recordQueueRead($this->queryContextOf($reviewOwnershipTransferCaseQueueCommand, $ownershipTransferCases), $platformAdmin, $requestOrigin);

@@ -365,14 +365,14 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
     #[Test]
     public function when_staff_execute_a_verified_case_then_the_ownership_moves_whole(): void
     {
-        // Given the clock stopped, and a verified case naming Contoso's member, who has an emergency contact
-        $this->freezeTime();
+        // Given a verified case naming Contoso's member, who has an emergency contact, and the clock an hour on and stopped
         Mail::fake();
         $this->company->users()->updateExistingPivot($this->member->getKey(), [
             'emergency_contact_name' => 'Sam Perera',
             'emergency_contact_email' => 'sam@example.com',
         ]);
         $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $this->member);
+        $this->travel(1)->hours();
         Queue::fake();
 
         // When staff execute it

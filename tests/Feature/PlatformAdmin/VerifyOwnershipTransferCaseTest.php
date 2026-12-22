@@ -287,6 +287,21 @@ class VerifyOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         $this->assertStaffRowKeptCutToSize(AuditAction::CaseVerified);
     }
 
+    #[Test]
+    public function when_the_case_proposed_another_incoming_owner_then_the_verification_names_the_person_verified(): void
+    {
+        // Given the clock on 10 August 2026, and an open case that proposed Contoso's admin
+        $this->travelTo(CarbonImmutable::parse('2026-08-10 09:00:00'));
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->admin);
+
+        // When staff verify it naming Contoso's member
+        $this->verifyCase($ownershipTransferCase->getKey(), $this->aValidVerificationPayload($this->member));
+
+        // Then the case names the member as its incoming owner, beside its own event
+        $eventId = $this->assertVerificationEventRecorded($ownershipTransferCase);
+        $this->assertCaseRowStampedVerified($ownershipTransferCase, $eventId);
+    }
+
     // Happy
     #[Test]
     public function when_staff_verify_an_open_case_then_the_verification_is_recorded_whole(): void
