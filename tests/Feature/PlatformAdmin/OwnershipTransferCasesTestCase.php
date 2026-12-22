@@ -83,16 +83,12 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         return $ownershipTransferCaseFactory->create();
     }
 
-    /**
-     * The read mutated nothing: status, outcome and updated_at untouched.
-     */
     protected function assertCaseUnchanged(OwnershipTransferCase $ownershipTransferCase): void
     {
         $freshOwnershipTransferCase = $ownershipTransferCase->fresh();
         $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
-        $this->assertSame($ownershipTransferCase->status, $freshOwnershipTransferCase->status);
-        $this->assertSame($ownershipTransferCase->closed_outcome, $freshOwnershipTransferCase->closed_outcome);
-        $this->assertEquals($ownershipTransferCase->updated_at, $freshOwnershipTransferCase->updated_at);
+        $storedColumns = array_keys($freshOwnershipTransferCase->getAttributes());
+        $this->assertEquals($ownershipTransferCase->only($storedColumns), $freshOwnershipTransferCase->only($storedColumns));
     }
 
     /**
