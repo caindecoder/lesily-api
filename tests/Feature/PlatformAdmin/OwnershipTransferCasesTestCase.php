@@ -19,6 +19,7 @@ use Tests\Concerns\AssertsMembershipAuditRows;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
+use Database\Factories\OwnershipTransferCaseFactory;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
@@ -48,39 +49,30 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 
     protected function anOpenCaseFor(Company $company, ?User $newOwner = null): OwnershipTransferCase
     {
-        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
-
-        if ($newOwner !== null) {
-            $ownershipTransferCaseFactory = $ownershipTransferCaseFactory->proposedOwner($newOwner);
-        }
-
-        return $ownershipTransferCaseFactory->create();
+        return $this->caseFactoryFor($company, $newOwner)->createOne();
     }
 
     protected function aVerifiedCaseFor(Company $company, ?User $newOwner = null): OwnershipTransferCase
     {
-        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
-
-        if ($newOwner !== null) {
-            $ownershipTransferCaseFactory = $ownershipTransferCaseFactory->proposedOwner($newOwner);
-        }
-
-        return $ownershipTransferCaseFactory->verified()->create();
+        return $this->caseFactoryFor($company, $newOwner)->verified()->createOne();
     }
 
     protected function aClosedCaseFor(Company $company, OwnershipTransferCaseOutcome $ownershipTransferCaseOutcome, ?User $newOwner = null): OwnershipTransferCase
     {
-        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
-
-        if ($newOwner !== null) {
-            $ownershipTransferCaseFactory = $ownershipTransferCaseFactory->proposedOwner($newOwner);
-        }
+        $ownershipTransferCaseFactory = $this->caseFactoryFor($company, $newOwner);
 
         $ownershipTransferCaseFactory = $ownershipTransferCaseOutcome === OwnershipTransferCaseOutcome::Executed
             ? $ownershipTransferCaseFactory->closedExecuted()
             : $ownershipTransferCaseFactory->closedRejected();
 
-        return $ownershipTransferCaseFactory->create();
+        return $ownershipTransferCaseFactory->createOne();
+    }
+
+    protected function caseFactoryFor(Company $company, ?User $newOwner): OwnershipTransferCaseFactory
+    {
+        $ownershipTransferCaseFactory = OwnershipTransferCase::factory()->forCompany($company);
+
+        return $newOwner === null ? $ownershipTransferCaseFactory : $ownershipTransferCaseFactory->proposedOwner($newOwner);
     }
 
     protected function assertCaseUnchanged(OwnershipTransferCase $ownershipTransferCase): void
