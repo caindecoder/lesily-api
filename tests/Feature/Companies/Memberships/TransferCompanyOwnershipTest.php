@@ -328,8 +328,8 @@ class TransferCompanyOwnershipTest extends MembershipsTestCase
 
         // Then both role moves are audited — Olive owner to admin, the HR officer to owner — by Olive as owner
         $response->assertOk();
-        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $this->owner), 'owner');
-        $this->assertRoleChangeAudited($response, $this->pivotOf($this->company, $newOwner), 'hr_officer');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), $this->pivotOf($this->company, $this->owner), 'owner');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), $this->pivotOf($this->company, $newOwner), 'hr_officer');
         $this->assertSame(2, AuditEntry::query()->where('action', AuditAction::RoleChanged)->count());
         $this->assertEveryRowActedBy(AuditAction::RoleChanged, $this->owner, 'owner');
     }

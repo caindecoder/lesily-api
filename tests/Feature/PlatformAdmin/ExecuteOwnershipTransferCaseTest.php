@@ -326,8 +326,8 @@ class ExecuteOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
 
         // Then both role moves are audited — Contoso's owner to admin, Alex HR officer to owner — as Lesily support
         $response->assertOk();
-        $this->assertRoleChangeAudited($response, $this->pivotOf($ownershipTransferCase, $this->owner), 'owner');
-        $this->assertRoleChangeAudited($response, $this->pivotOf($ownershipTransferCase, $newOwner), 'hr_officer');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), $this->pivotOf($ownershipTransferCase, $this->owner), 'owner');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), $this->pivotOf($ownershipTransferCase, $newOwner), 'hr_officer');
         $this->assertSame(2, AuditEntry::query()->where('action', AuditAction::RoleChanged)->count());
         $this->assertEveryRowActedBy(AuditAction::RoleChanged, $this->platformAdmin, 'platform_super_admin');
     }

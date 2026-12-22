@@ -3,10 +3,8 @@
 namespace Tests\Feature\Compliance\Dsar\StaffConsole;
 
 use Illuminate\Support\Facades\URL;
-use Illuminate\Testing\TestResponse;
 use Database\Factories\DsarRequestRecordFactory;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
-use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Tests\Feature\PlatformAdmin\PlatformAdminTestCase;
 use Tests\Feature\Compliance\Dsar\AssertsDsarStaffReads;
 
@@ -53,16 +51,5 @@ abstract class DsarStaffConsoleTestCase extends PlatformAdminTestCase
         return DsarRequestRecord::factory()
             ->forSubject($otherCompany, $subject)
             ->requestedBy($subject, 'employee');
-    }
-
-    /**
-     * Where a staff request made by the test came from, as its audit row records it.
-     */
-    protected function consoleRequestOriginOf(TestResponse $response): RequestOrigin
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-
-        return new RequestOrigin('127.0.0.1', 'Symfony', $correlationId);
     }
 }

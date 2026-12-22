@@ -9,13 +9,25 @@ use App\Companies\Entities\CompanyUser;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\RolesPermissions\Entities\Role;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 trait AssertsMembershipAuditRows
 {
-    protected function assertRoleChangeAudited(TestResponse $response, CompanyUser $companyUser, string $fromRoleCode): void
+    /**
+     * Where a request sent by fromADevice() came from, as its audit rows record it.
+     */
+    protected function deviceOriginOf(TestResponse $response): RequestOrigin
     {
-        $auditEntry = $this->memberRowOf($response, $companyUser, AuditAction::RoleChanged);
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+
+        return new RequestOrigin(self::DEVICE_IP, self::DEVICE, $correlationId);
+    }
+
+    protected function assertRoleChangeAudited(RequestOrigin $requestOrigin, CompanyUser $companyUser, string $fromRoleCode): void
+    {
+        $auditEntry = $this->memberRowOf($requestOrigin, $companyUser, AuditAction::RoleChanged);
         $toRoleCode = Role::query()->whereKey($companyUser->refresh()->role_id)->value('code');
 
         $roleChange = $auditEntry->metadata['changes']['role'] ?? [];
@@ -23,9 +35,9 @@ trait AssertsMembershipAuditRows
         $this->assertSame([$fromRoleCode, $toRoleCode], [$roleChange['from'] ?? null, $roleChange['to'] ?? null]);
     }
 
-    protected function assertRemovalAudited(TestResponse $response, CompanyUser $companyUser, string $roleCode): void
+    protected function assertRemovalAudited(RequestOrigin $requestOrigin, CompanyUser $companyUser, string $roleCode): void
     {
-        $auditEntry = $this->memberRowOf($response, $companyUser, AuditAction::MemberRemoved);
+        $auditEntry = $this->memberRowOf($requestOrigin, $companyUser, AuditAction::MemberRemoved);
 
         $this->assertSame($roleCode, $auditEntry->metadata['role_code'] ?? null);
     }
@@ -40,10 +52,8 @@ trait AssertsMembershipAuditRows
         }
     }
 
-    protected function memberRowOf(TestResponse $response, CompanyUser $companyUser, AuditAction $auditAction): AuditEntry
+    protected function memberRowOf(RequestOrigin $requestOrigin, CompanyUser $companyUser, AuditAction $auditAction): AuditEntry
     {
-        $requestId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($requestId);
         $member = User::query()->findOrFail($companyUser->user_id);
         $eloquentStoredEvent = LesilyStoredEvent::query()->latest('id')->firstOrFail();
         $auditEntry = AuditEntry::query()->where('action', $auditAction)->where('subject_id', $member->getKey())->sole();
@@ -60,9 +70,9 @@ trait AssertsMembershipAuditRows
                 AuditAction::MemberRemoved => 'Member removed',
                 default => throw new RuntimeException("No member row words for {$auditAction->value}."),
             },
-            'ip_address' => self::DEVICE_IP,
-            'user_agent' => self::DEVICE,
-            'request_id' => $requestId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'severity' => 'warning',
         ], [
             'company_id' => $auditEntry->company_id,

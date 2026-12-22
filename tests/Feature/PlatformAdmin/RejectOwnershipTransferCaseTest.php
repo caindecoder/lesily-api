@@ -6,7 +6,6 @@ use App\Models\User;
 use RuntimeException;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
-use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Event;
@@ -17,7 +16,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
-use Illuminate\Database\Events\TransactionBeginning;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
@@ -197,7 +195,7 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         });
 
         // Then the close decision is made against the locked case row
-        $this->assertCloseDecidedUnderCaseRowLock($capture);
+        $this->assertCaseDecidedUnderItsRowLock($capture);
     }
 
     #[Test]
@@ -370,76 +368,6 @@ class RejectOwnershipTransferCaseTest extends OwnershipTransferCasesTestCase
         }
 
         return $rows;
-    }
-
-    /**
-     * Record every SQL statement run during $act with the transaction depth
-     * it ran at, plus how many TOP-LEVEL transactions began during the act (DB::listen
-     * + per-statement DB::transactionLevel() — the T2 oracle idiom: SQL text
-     * alone cannot see transaction boundaries, and RefreshDatabase's ambient
-     * wrapper supplies the depth baseline).
-     *
-     * @return array{ambient: int, queries: list<array{sql: string, depth: int}>, transactions: int}
-     */
-    protected function recordedQueriesDuring(callable $act): array
-    {
-        $ambient = DB::transactionLevel();
-        $queries = [];
-        $transactionsBegun = 0;
-
-        DB::listen(function ($query) use (&$queries): void {
-            $queries[] = [
-                'sql' => strtolower($query->sql),
-                'depth' => DB::transactionLevel(),
-            ];
-        });
-        // Top-level begins only (level exactly one above ambient at event
-        // time) — the MembershipsTestCase semantics: interior savepoints are
-        // not a second transaction.
-        Event::listen(TransactionBeginning::class, function () use (&$transactionsBegun, $ambient): void {
-            if (DB::transactionLevel() === $ambient + 1) {
-                $transactionsBegun++;
-            }
-        });
-
-        $act();
-
-        return ['ambient' => $ambient, 'queries' => $queries, 'transactions' => $transactionsBegun];
-    }
-
-    /**
-     * The close decision was made under the case-row lock, inside ONE
-     * transaction: the FIRST read of ownership_transfer_cases is the locked
-     * one (no unlocked pre-read may feed the guard), it runs at depth above
-     * ambient, the closing update follows it at depth above ambient, and
-     * exactly one transaction spans the whole act — a lock released before
-     * the write, or a stale unlocked snapshot, fails here.
-     */
-    protected function assertCloseDecidedUnderCaseRowLock(array $capture): void
-    {
-        $lockIndex = null;
-        $updateIndex = null;
-
-        foreach ($capture['queries'] as $index => $query) {
-            $readsCases = str_starts_with($query['sql'], 'select')
-                && str_contains($query['sql'], 'from `ownership_transfer_cases`');
-
-            if ($lockIndex === null && $readsCases) {
-                $this->assertStringContainsString('for update', $query['sql'], 'The FIRST read of ownership_transfer_cases must be the locked one.');
-                $this->assertGreaterThan($capture['ambient'], $query['depth']);
-                $lockIndex = $index;
-            }
-
-            if ($updateIndex === null && str_starts_with($query['sql'], 'update `ownership_transfer_cases`')) {
-                $this->assertGreaterThan($capture['ambient'], $query['depth']);
-                $updateIndex = $index;
-            }
-        }
-
-        $this->assertNotNull($lockIndex, 'No locked read of ownership_transfer_cases was recorded.');
-        $this->assertNotNull($updateIndex, 'No closing update of ownership_transfer_cases was recorded.');
-        $this->assertGreaterThan($lockIndex, $updateIndex);
-        $this->assertSame(1, $capture['transactions'], 'Expected exactly ONE top-level transaction to span the whole rejection.');
     }
 
     /**

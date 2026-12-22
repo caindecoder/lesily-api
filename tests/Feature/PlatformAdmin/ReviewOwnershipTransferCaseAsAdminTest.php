@@ -113,7 +113,7 @@ class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestC
             'executed_by' => null,
             'created_at' => $ownershipTransferCase->created_at->toISOString(),
         ]]);
-        $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->consoleRequestOriginOf($response));
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertCaseUnchanged($ownershipTransferCase);
     }

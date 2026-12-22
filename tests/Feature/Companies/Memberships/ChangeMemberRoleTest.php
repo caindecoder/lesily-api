@@ -291,7 +291,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         // is guardless (cd-users §5), so the event and its audit row record from == to
         $this->assertRoleChangeEnvelope($response, $this->seededRole('employee'), $membershipId);
         $this->assertMembershipRoleChanged($membershipId, $this->admin, $this->seededRole('employee'));
-        $this->assertRoleChangeAudited($response, CompanyUser::query()->findOrFail($membershipId), 'employee');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), CompanyUser::query()->findOrFail($membershipId), 'employee');
     }
 
     #[Test]
@@ -398,7 +398,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
 
         // Then the change is audited from employee to HR officer, by the admin
         $response->assertOk();
-        $this->assertRoleChangeAudited($response, CompanyUser::query()->findOrFail($membershipId), 'employee');
+        $this->assertRoleChangeAudited($this->deviceOriginOf($response), CompanyUser::query()->findOrFail($membershipId), 'employee');
         $this->assertActedBy(AuditAction::RoleChanged, $this->admin, 'admin');
     }
 

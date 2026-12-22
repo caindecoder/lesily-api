@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Pagination\LengthAwarePaginator;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
@@ -231,10 +232,10 @@ class ReviewDsarRequestQueueTest extends DsarTestCase
         DsarRequestRecord::factory()->forSubject($this->company, $this->member)->create();
 
         // When staff review the queue from that request
-        $this->reviewQueue([], new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+        $this->reviewQueue([], $this->oversizedStaffOrigin());
 
         // Then the read is recorded with both cut to the column's size
-        $this->assertStaffReadKeptCutToSize('dsar_queue_viewed');
+        $this->assertStaffRowKeptCutToSize(AuditAction::DsarQueueViewed);
     }
 
     // Happy

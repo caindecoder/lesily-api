@@ -166,7 +166,7 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
 
         // Then every detail of the case is shown, and the view is recorded
         $this->assertCaseShown($response, $ownershipTransferCase);
-        $this->assertCaseReadAudited($ownershipTransferCase, $this->platformAdmin, $response);
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->consoleRequestOriginOf($response));
     }
 
     protected function openTheCasePageAs(User $user, string $caseId): TestResponse

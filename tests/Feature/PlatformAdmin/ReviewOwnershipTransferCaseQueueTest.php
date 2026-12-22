@@ -100,7 +100,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         // Then the page is empty and the read still left its evidence
         $response->assertOk();
         $this->assertSame([], $response->json('data'));
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => [],
             'result_count' => 0,
             'page' => 1,
@@ -179,7 +179,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
         $this->assertCasePage($response, ['page' => 2, 'per_page' => 15, 'total' => 16, 'last_page' => 2]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => [],
             'result_count' => 1,
             'page' => 2,
@@ -199,7 +199,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
         // Then exactly two rows come back and the meta reports the requested size
         $response->assertJsonCount(2, 'data');
         $this->assertCasePage($response, ['page' => 1, 'per_page' => 2, 'total' => 5, 'last_page' => 3]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => [],
             'result_count' => 2,
             'page' => 1,
@@ -227,7 +227,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
 
         // Then every company's cases appear, newest first, and the read is audited
         $this->assertCasesListedInOrder($response, [$newestOwnershipTransferCase->getKey(), $middleOwnershipTransferCase->getKey(), $oldestOwnershipTransferCase->getKey()]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => [],
             'result_count' => 3,
             'page' => 1,
@@ -251,7 +251,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
 
         // Then only the matching case is listed and the filter rides the audit row
         $this->assertCasesListedInOrder($response, [$cases[$token]->getKey()]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => ['status' => $token],
             'result_count' => 1,
             'page' => 1,
@@ -272,7 +272,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
 
         // Then only Contoso's case is listed — company_id is a filter, not a scope
         $this->assertCasesListedInOrder($response, [$ownershipTransferCase->getKey()]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => ['company_id' => $this->company->getKey()],
             'result_count' => 1,
             'page' => 1,
@@ -298,7 +298,7 @@ class ReviewOwnershipTransferCaseQueueTest extends OwnershipTransferCasesTestCas
 
         // Then only the intersection is listed and both filters ride the audit row
         $this->assertCasesListedInOrder($response, [$ownershipTransferCase->getKey()]);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, [
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), [
             'filters' => ['status' => 'verified', 'company_id' => $this->company->getKey()],
             'result_count' => 1,
             'page' => 1,
