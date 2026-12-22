@@ -43,7 +43,6 @@ use App\Companies\Memberships\IO\Http\Controllers\AcceptInvitationController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationsController;
 use App\Foundation\Auth\IO\Http\Controllers\RegenerateRecoveryCodesController;
 use App\Foundation\Auth\IO\Http\Controllers\ResendVerificationEmailController;
-use App\Companies\IO\Http\Controllers\PlatformAdminOwnershipTransferCasesController;
 use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationPreferencesController;
 
@@ -427,51 +426,6 @@ Route::get('/v1/invoices', [InvoicesController::class, 'index'])
 // Pure read, no interactor (cd-invoices §5, gate I1). No throttle (OQ-1-098).
 Route::get('/v1/invoices/{invoiceId}/receipt', [InvoicesController::class, 'receipt'])
     ->middleware(['auth:sanctum', 'auth.company', 'consent', 'permission:billing.view']);
-
-// A platform admin opens a support-assisted ownership-transfer case (UC-1-140,
-// slice-11R T4) — plain-write intake: case row + ONE in-transaction audit row
-// (an audit failure vetoes the open). auth:sanctum + platform.admin only,
-// deliberately NO auth.company / no permission gate (cross-tenant family,
-// spec §4 seam reuse). No idempotency mount (§13.2 names execute only).
-Route::post('/v1/admin/ownership-transfer-cases', [PlatformAdminOwnershipTransferCasesController::class, 'store'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin reviews the case queue + a single case (UC-1-127, slice-11R
-// T5) — cross-tenant reads, one in-transaction audit row per read (an audit
-// failure vetoes the read: no read without evidence). Same seam as the intake:
-// auth:sanctum + platform.admin only, no auth.company, no permission gate.
-Route::get('/v1/admin/ownership-transfer-cases', [PlatformAdminOwnershipTransferCasesController::class, 'index'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-Route::get('/v1/admin/ownership-transfer-cases/{caseId}', [PlatformAdminOwnershipTransferCasesController::class, 'show'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin records identity verification on an open case (UC-1-113,
-// slice-11R T6) — ES-write: CompanyOwnershipVerificationRecorded on the Company
-// aggregate + case-row stamp + ONE in-transaction audit row referencing the
-// stored event (an audit failure vetoes the verification). Same seam as its
-// siblings; no idempotency mount (§13.2 names execute only — the open-only
-// state guard is the dedup).
-Route::patch('/v1/admin/ownership-transfer-cases/{caseId}/verify', [PlatformAdminOwnershipTransferCasesController::class, 'verify'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin executes a VERIFIED case (UC-1-093, slice-11R T7) —
-// ES-write: dispatches the routine path's TransferCompanyOwnershipCommand
-// with source=admin + caseId through the SAME locked re-validation, closes
-// the case executed and writes ONE in-transaction audit row referencing the
-// stored transfer event (an audit failure vetoes the execution whole).
-// Idempotency-Key REQUIRED — §13.2 names this execute in its required list
-// (the ONE ownership-transfer route where a duplicate causes real-world harm).
-Route::patch('/v1/admin/ownership-transfer-cases/{caseId}/execute', [PlatformAdminOwnershipTransferCasesController::class, 'execute'])
-    ->middleware(['auth:sanctum', 'platform.admin', 'idempotency-key:required']);
-
-// A platform admin rejects an open OR verified case (UC-1-128, slice-11R
-// T8) — plain write: close rejected with the reason on the record + ONE
-// in-transaction audit row (an audit failure vetoes the close; NO domain
-// event — nothing about the company changed). Same seam as its siblings;
-// no idempotency mount (§13.2 names execute only — the closed-state guard
-// is the dedup).
-Route::patch('/v1/admin/ownership-transfer-cases/{caseId}/reject', [PlatformAdminOwnershipTransferCasesController::class, 'reject'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
 
 // List the DSAR requests visible to the member (UC-1-070) - their own; dsar.view-all widens to the company.
 Route::get('/v1/dsar-requests', [DsarRequestsController::class, 'index'])

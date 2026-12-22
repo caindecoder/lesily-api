@@ -295,7 +295,7 @@ class RemoveMemberTest extends MembershipsTestCase
 
         // Then the removal is audited with the role they held, by the admin
         $response->assertNoContent();
-        $this->assertRemovalAudited($response, CompanyUser::withTrashed()->findOrFail($membershipId), 'payroll_officer');
+        $this->assertRemovalAudited($this->deviceOriginOf($response), CompanyUser::withTrashed()->findOrFail($membershipId), 'payroll_officer');
         $this->assertActedBy(AuditAction::MemberRemoved, $this->admin, 'admin');
     }
 

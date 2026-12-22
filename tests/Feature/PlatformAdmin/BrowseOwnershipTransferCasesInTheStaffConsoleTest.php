@@ -179,7 +179,7 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
 
         // Then each case shows its details, newest first, and the view is recorded
         $this->assertCasesShown($response, $otherCompany);
-        $this->assertQueueReadAudited($this->platformAdmin, $response, ['filters' => [], 'result_count' => 2, 'page' => 1]);
+        $this->assertQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 2, 'page' => 1]);
     }
 
     protected function openTheCaseQueueAs(User $user, string $query = ''): TestResponse

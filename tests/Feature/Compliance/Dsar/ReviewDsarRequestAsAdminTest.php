@@ -11,6 +11,7 @@ use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Dsar\Aggregates\DsarRequest;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
@@ -160,10 +161,10 @@ class ReviewDsarRequestAsAdminTest extends DsarTestCase
         $dsarRequest = $this->aSubmittedRequest($this->company, $this->member);
 
         // When staff review it from that request
-        $this->reviewDsarRequest($dsarRequest->getKey(), new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+        $this->reviewDsarRequest($dsarRequest->getKey(), $this->oversizedStaffOrigin());
 
         // Then the read is recorded with both cut to the column's size
-        $this->assertStaffReadKeptCutToSize('dsar_admin_viewed');
+        $this->assertStaffRowKeptCutToSize(AuditAction::DsarAdminViewed);
     }
 
     // Happy

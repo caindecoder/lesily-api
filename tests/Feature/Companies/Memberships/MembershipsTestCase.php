@@ -19,9 +19,9 @@ use App\Companies\Entities\CompanyUser;
 use App\Consent\Entities\ConsentRecord;
 use App\Consent\Events\ConsentRecorded;
 use Tests\Feature\Auth\CreatesSessions;
+use Tests\Concerns\RecordsQueriesByDepth;
 use Tests\Concerns\AssertsCompanyAuditRows;
 use Tests\Concerns\InducesDatabaseFailures;
-use Illuminate\Database\Events\QueryExecuted;
 use Tests\Concerns\AssertsMembershipAuditRows;
 use Tests\Feature\Companies\CompaniesTestCase;
 use App\Foundation\Auth\UseCases\SessionIssuer;
@@ -30,7 +30,6 @@ use App\Companies\Memberships\Events\UserInvited;
 use App\Companies\Memberships\Entities\Invitation;
 use App\Companies\Memberships\Mail\InvitationMail;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
-use Illuminate\Database\Events\TransactionBeginning;
 use App\Companies\Memberships\Events\UserJoinedCompany;
 use App\Foundation\Auth\Events\UserCreatedFromInvitation;
 use App\Companies\Memberships\Events\UserInvitationResent;
@@ -70,6 +69,7 @@ abstract class MembershipsTestCase extends CompaniesTestCase
     use CreatesMemberships;
     use CreatesSessions;
     use InducesDatabaseFailures;
+    use RecordsQueriesByDepth;
 
     protected function setUp(): void
     {
@@ -424,41 +424,6 @@ abstract class MembershipsTestCase extends CompaniesTestCase
         $this->assertDatabaseCount('invitations', 0);
         $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', UserInvited::class)->count());
         Mail::assertNothingQueued();
-    }
-
-    /**
-     * Run $act recording every SQL statement with the transaction depth at the
-     * moment it executed. DB::listen sees what getQueryLog cannot: the log
-     * stores text only, and BEGIN/SAVEPOINT never enter it — so depth is the
-     * only observable that distinguishes a held lock from an autocommit one.
-     * `transactions` counts only TOP-LEVEL begins (event-time level exactly one
-     * above ambient) — interior savepoints (e.g. createOrFirst's) are not a
-     * second transaction. The count is REQUEST-WIDE: every top-level begin
-     * during $act, not just the interactor under test.
-     *
-     * @return array{ambient: int, queries: array<int, array{sql: string, bindings: array<int, mixed>, depth: int}>, transactions: int}
-     */
-    protected function recordedQueriesDuring(callable $act): array
-    {
-        $ambient = DB::transactionLevel();
-        $queries = [];
-        $transactionsBegun = 0;
-        DB::listen(function (QueryExecuted $queryExecuted) use (&$queries): void {
-            $queries[] = [
-                'sql' => strtolower($queryExecuted->sql),
-                'bindings' => $queryExecuted->bindings,
-                'depth' => DB::transactionLevel(),
-            ];
-        });
-        Event::listen(TransactionBeginning::class, function () use (&$transactionsBegun, $ambient): void {
-            if (DB::transactionLevel() === $ambient + 1) {
-                $transactionsBegun++;
-            }
-        });
-
-        $act();
-
-        return ['ambient' => $ambient, 'queries' => $queries, 'transactions' => $transactionsBegun];
     }
 
     /**

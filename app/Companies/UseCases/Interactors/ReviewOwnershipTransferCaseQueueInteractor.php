@@ -36,8 +36,8 @@ class ReviewOwnershipTransferCaseQueueInteractor
                 ->when($reviewOwnershipTransferCaseQueueCommand->companyId, fn ($query, string $companyId) => $query->forCompanyId($companyId))
                 ->newestFirst()
                 // page defaults HERE, never by falling through to Laravel's resolver:
-                // that reads $request->input('page'), which would honour a body-supplied
-                // page and bypass the whitelisted, validated query DTO (api-conventions §10.1).
+                // that reads the request's own 'page', which would bypass the
+                // validated command.
                 ->paginate(perPage: $reviewOwnershipTransferCaseQueueCommand->perPage ?? 15, page: $reviewOwnershipTransferCaseQueueCommand->page ?? 1);
 
             $this->recordQueueRead($this->queryContextOf($reviewOwnershipTransferCaseQueueCommand, $ownershipTransferCases), $platformAdmin, $requestOrigin);

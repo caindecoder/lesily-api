@@ -413,13 +413,6 @@ return Application::configure(basePath: dirname(__DIR__))
             $e->getMessage(),
         ));
 
-        // Only an open ownership-transfer case may be verified — the case had
-        // already moved on (UC-1-113 flow 4a; the world moved → 409).
-        $envelope->render(fn (OwnershipTransferCaseNotOpenException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
         // Only a recorded breach incident may have its companies notified - a re-press,
         // a resolved or a false-alarm incident refuses with the stage named (UC-1-132 2b, 2c → 409).
         $envelope->render(fn (BreachIncidentNotRecordedException $e) => EnvelopeBuilder::build(
@@ -475,20 +468,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $envelope->render(fn (RegulatorAddressNotConfiguredException $e) => EnvelopeBuilder::build(
             ApiErrorCode::RegulatorFilingUnavailable,
             'Filing with the regulator is unavailable: no regulator address is configured.',
-        ));
-
-        // Only a verified ownership-transfer case may be executed — open or
-        // already closed refuses with the state named (UC-1-093 flow 3a → 409).
-        $envelope->render(fn (OwnershipTransferCaseNotVerifiedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
-        // A rejection may close an open OR a verified case — one already
-        // closed refuses with the state named (UC-1-128 flow 4a → 409).
-        $envelope->render(fn (OwnershipTransferCaseAlreadyClosedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
         ));
 
         // The transfer's locked transaction lost to lock contention (MySQL

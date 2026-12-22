@@ -10,7 +10,6 @@ use App\Billing\Invoices\Entities\Invoice;
 use App\Billing\Invoices\Enums\InvoiceStatus;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AuditTrail\Enums\AuditAction;
-use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
@@ -82,10 +81,10 @@ class ReviewInvoiceAsAdminTest extends BillingStaffConsoleTestCase
         $invoice = $this->aPaidInvoiceFor($this->company, $this->subscriptionOf($this->company));
 
         // When staff review it from a browser whose name and request id are 300 characters long
-        $this->reviewInvoice($invoice->getKey(), new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300)));
+        $this->reviewInvoice($invoice->getKey(), $this->oversizedStaffOrigin());
 
         // Then the review keeps the first 255 characters of each
-        $this->assertReviewKeptCutToSize();
+        $this->assertStaffRowKeptCutToSize(AuditAction::AdminReviewed);
     }
 
     // Happy
@@ -111,7 +110,7 @@ class ReviewInvoiceAsAdminTest extends BillingStaffConsoleTestCase
         return app(ReviewInvoiceAsAdminInteractor::class)->execute(
             ReviewInvoiceAsAdminCommand::validateAndCreate(['invoice' => $invoiceId]),
             $this->platformAdmin,
-            $requestOrigin ?? new RequestOrigin(self::ORIGIN_IP, self::ORIGIN_USER_AGENT, self::ORIGIN_REQUEST_ID),
+            $requestOrigin ?? $this->staffOrigin(),
         );
     }
 
@@ -140,12 +139,6 @@ class ReviewInvoiceAsAdminTest extends BillingStaffConsoleTestCase
             'failed' => ['failed', InvoiceStatus::Failed],
             'disputed (pending + open dispute)' => ['disputed', InvoiceStatus::Pending],
         ];
-    }
-
-    protected function assertReviewKeptCutToSize(): void
-    {
-        $auditEntry = AuditEntry::query()->where('action', AuditAction::AdminReviewed)->sole();
-        $this->assertSame([str_repeat('a', 255), str_repeat('b', 255)], [$auditEntry->user_agent, $auditEntry->request_id]);
     }
 
     /**
