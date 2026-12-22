@@ -7,11 +7,9 @@ use Throwable;
 use PDOException;
 use App\Models\User;
 use Livewire\Livewire;
-use Laravel\Sanctum\Sanctum;
 use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
-use Illuminate\Testing\TestResponse;
 use Tests\Concerns\AssertsAuditTrail;
 use Filament\Notifications\Notification;
 use Tests\Concerns\RecordsQueriesByDepth;
@@ -43,26 +41,6 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $this->makeFreeTierCompany();
 
         $this->platformAdmin = $this->aPlatformAdmin();
-    }
-
-    protected function listCases(?User $actor, array $query = []): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        $queryString = $query === [] ? '' : '?'.http_build_query($query);
-
-        return $this->getJson('/api/v1/admin/ownership-transfer-cases'.$queryString);
-    }
-
-    protected function showCase(?User $actor, string $caseId): TestResponse
-    {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->getJson('/api/v1/admin/ownership-transfer-cases/'.$caseId);
     }
 
     protected function anOpenCaseFor(Company $company, ?User $newOwner = null): OwnershipTransferCase
@@ -112,23 +90,6 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $this->assertSame($ownershipTransferCase->status, $freshOwnershipTransferCase->status);
         $this->assertSame($ownershipTransferCase->closed_outcome, $freshOwnershipTransferCase->closed_outcome);
         $this->assertEquals($ownershipTransferCase->updated_at, $freshOwnershipTransferCase->updated_at);
-    }
-
-    /**
-     * The pagination meta is exactly this (api-conventions §8.3 envelope).
-     */
-    protected function assertCasePage(TestResponse $response, array $meta): void
-    {
-        $this->assertSame($meta, $response->json('meta.pagination'));
-    }
-
-    /**
-     * The page lists exactly these cases, in exactly this order.
-     */
-    protected function assertCasesListedInOrder(TestResponse $response, array $caseIdsInOrder): void
-    {
-        $response->assertOk();
-        $this->assertSame($caseIdsInOrder, $response->json('data.*.id'));
     }
 
     /**

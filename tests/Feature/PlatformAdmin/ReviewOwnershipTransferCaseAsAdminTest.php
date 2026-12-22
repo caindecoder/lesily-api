@@ -2,119 +2,143 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
-use App\Models\User;
 use RuntimeException;
-use Illuminate\Support\Str;
+use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
+use App\Companies\Enums\RejectionReasonCode;
+use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
+use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Companies\UseCases\Commands\ReviewOwnershipTransferCaseAsAdminCommand;
+use App\Companies\UseCases\Interactors\ReviewOwnershipTransferCaseAsAdminInteractor;
 
 class ReviewOwnershipTransferCaseAsAdminTest extends OwnershipTransferCasesTestCase
 {
     // Sad
     #[Test]
-    public function when_no_token_is_presented_then_the_detail_request_is_rejected_as_unauthenticated(): void
+    #[DataProvider('provideUnknownCaseIds')]
+    public function when_the_case_is_unknown_then_it_is_refused_and_no_read_is_recorded(string $unknownCaseId): void
     {
-        // Given no authenticated caller at all
-        // When a case detail is requested as a guest
-        $response = $this->showCase(null, (string) Str::uuid());
+        // Given a case that is not the one asked for
+        $this->anOpenCaseFor($this->company);
 
-        // Then the request is rejected as unauthenticated and nothing is audited beyond the ready-made company's rows
-        $this->assertUnauthenticated($response);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        try {
+            // When staff review an id no case has
+            $this->reviewCase($unknownCaseId);
+            $this->fail('An unknown case was reviewed.');
+        } catch (ModelNotFoundException $modelNotFoundException) {
+            // Then no case is found and no read is recorded
+            $this->assertRefusedAsUnknownCase($modelNotFoundException);
+        }
     }
 
     #[Test]
-    public function when_a_non_allowlisted_caller_requests_a_case_then_the_admin_surface_is_not_acknowledged(): void
+    public function when_the_audit_write_fails_then_the_case_read_is_refused_and_nothing_is_recorded(): void
     {
-        // Given Contoso's owner outside the allowlist and her company's own case
-        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
-
-        // When she requests that case by id
-        $response = $this->showCase($this->owner, $ownershipTransferCase->getKey());
-
-        // Then even her own company's case is not acknowledged and nothing is audited beyond the ready-made company's rows
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
-    public function when_the_case_id_is_unknown_then_nothing_is_found_and_no_read_is_recorded(): void
-    {
-        // Given an allowlisted platform admin and no such case
-        // When an unknown case id is requested
-        $response = $this->showCase($this->platformAdmin, (string) Str::uuid());
-
-        // Then nothing is found and no evidence is written —
-        // no audit row beyond the ready-made company's, for a read that didn't happen
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
-    public function when_the_audit_write_fails_then_the_case_detail_returns_no_case_data(): void
-    {
-        // Given a case and an audit write that fails AFTER its row is
-        // inserted — only the read's transaction can take the row back out
+        // Given a case, and an audit write that fails after its row is inserted
         $ownershipTransferCase = $this->anOpenCaseFor($this->company);
         AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the case detail is requested
-        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
-
-        // Then the read fails closed — no case data, and the inserted
-        // evidence row was rolled back with the read
-        $this->assertFailedClosed($response);
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        try {
+            // When staff review the case
+            $this->reviewCase($ownershipTransferCase->getKey());
+            $this->fail('The read was not refused.');
+        } catch (RuntimeException $runtimeException) {
+            // Then the read is refused and the inserted row is rolled back with it
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+            $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        }
     }
 
     // Edge
     #[Test]
-    public function when_the_admin_opens_a_closed_case_then_the_outcome_is_rendered(): void
+    public function when_staff_review_a_closed_case_then_its_outcome_is_returned(): void
     {
-        // Given a case closed rejected
+        // Given a case that was turned down
         $ownershipTransferCase = $this->aClosedCaseFor($this->company, OwnershipTransferCaseOutcome::Rejected);
 
-        // When the platform admin opens it
-        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
+        // When staff review it
+        $reviewedOwnershipTransferCase = $this->expectingNoRefusal(fn (): OwnershipTransferCase => $this->reviewCase($ownershipTransferCase->getKey()));
 
-        // Then the closed state carries its outcome
-        $response->assertOk();
-        $response->assertJsonPath('data.status', 'closed');
-        $response->assertJsonPath('data.closed_outcome', 'rejected');
+        // Then it comes back closed with its outcome, and the read is recorded
+        $this->assertReturnedAsTurnedDown($reviewedOwnershipTransferCase);
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->staffOrigin());
+    }
+
+    #[Test]
+    public function when_cases_exist_in_two_companies_then_the_one_asked_for_is_returned_and_recorded_against_its_company(): void
+    {
+        // Given Contoso's case, and then a case of another company
+        $this->anOpenCaseFor($this->company);
+        $otherOwnershipTransferCase = $this->anOpenCaseFor(Company::factory()->create());
+
+        // When staff review the other company's case
+        $reviewedOwnershipTransferCase = $this->expectingNoRefusal(fn (): OwnershipTransferCase => $this->reviewCase($otherOwnershipTransferCase->getKey()));
+
+        // Then that case comes back, and the read is recorded against its company
+        $this->assertTrue($reviewedOwnershipTransferCase->is($otherOwnershipTransferCase));
+        $this->assertCaseReadAudited($otherOwnershipTransferCase, $this->staffOrigin());
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_case_read_keeps_them_cut_to_size(): void
+    {
+        // Given a case
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company);
+
+        // When staff review it from a browser whose name and request id are 300 characters each
+        $this->reviewCase($ownershipTransferCase->getKey(), $this->oversizedStaffOrigin());
+
+        // Then the read is recorded with both cut to the column's size
+        $this->assertStaffRowKeptCutToSize(AuditAction::CaseViewed);
     }
 
     // Happy
     #[Test]
-    public function when_the_admin_opens_a_case_then_the_case_is_returned_and_the_read_is_recorded(): void
+    public function when_staff_review_a_case_then_it_is_returned_and_the_read_is_recorded(): void
     {
-        // Given a VERIFIED case proposing Alex (the UC scenario's Given —
-        // the state whose notes/artefacts/verifier columns exist to leak)
-        $newOwner = User::factory()->create();
-        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $newOwner);
+        // Given a verified case naming Contoso's member
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $this->member);
 
-        // When the platform admin opens the case by id
-        $response = $this->showCase($this->platformAdmin, $ownershipTransferCase->getKey());
+        // When staff review it
+        $reviewedOwnershipTransferCase = $this->reviewCase($ownershipTransferCase->getKey());
 
-        // Then EXACTLY the admin contract returns (11-key as of T7) — the
-        // verification prose stays off the wire — the read is recorded
-        // against the case, and the case itself is untouched
-        $response->assertExactJson(['data' => [
-            'id' => $ownershipTransferCase->getKey(),
-            'company_id' => $this->company->getKey(),
-            'status' => 'verified',
-            'closed_outcome' => null,
-            'rejection_reason_code' => null,
-            'new_owner_user_id' => $newOwner->getKey(),
-            'requested_context' => $ownershipTransferCase->requested_context,
-            'verified_at' => $ownershipTransferCase->verified_at?->toISOString(),
-            'verified_by' => $ownershipTransferCase->verified_by,
-            'executed_at' => null,
-            'executed_by' => null,
-            'created_at' => $ownershipTransferCase->created_at->toISOString(),
-        ]]);
-        $this->assertCaseReadAudited($ownershipTransferCase, $this->consoleRequestOriginOf($response));
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        // Then the case is returned, the read is recorded against it, and the case is untouched
+        $this->assertTrue($reviewedOwnershipTransferCase->is($ownershipTransferCase));
+        $this->assertCaseReadAudited($ownershipTransferCase, $this->staffOrigin());
         $this->assertCaseUnchanged($ownershipTransferCase);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideUnknownCaseIds(): array
+    {
+        return [
+            'an id no case has' => ['0198f0a1-0000-7000-8000-000000000000'],
+            'malformed text' => ['not-a-uuid'],
+            'a number' => ['12345'],
+        ];
+    }
+
+    protected function reviewCase(string $caseId, ?RequestOrigin $requestOrigin = null): OwnershipTransferCase
+    {
+        return app(ReviewOwnershipTransferCaseAsAdminInteractor::class)->execute(
+            ReviewOwnershipTransferCaseAsAdminCommand::validateAndCreate(['case' => $caseId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
+    }
+
+    protected function assertReturnedAsTurnedDown(OwnershipTransferCase $ownershipTransferCase): void
+    {
+        $this->assertSame(OwnershipTransferCaseStatus::Closed, $ownershipTransferCase->status);
+        $this->assertSame(OwnershipTransferCaseOutcome::Rejected, $ownershipTransferCase->closed_outcome);
+        $this->assertSame(RejectionReasonCode::IdentityFailed, $ownershipTransferCase->rejection_reason_code);
     }
 }
