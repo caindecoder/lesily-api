@@ -231,7 +231,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         // When the platform admin notifies the second
         $this->notifyTheCompaniesAsStaff($notified);
 
-        // Then the second incident is still Recorded and company A's row on it carries no notice stamp
+        // Then the first incident is still Recorded and company A's row on it carries no notice stamp
         $this->assertStillRecorded($untouched);
     }
 

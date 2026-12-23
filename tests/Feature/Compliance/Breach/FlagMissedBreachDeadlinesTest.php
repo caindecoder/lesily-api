@@ -462,10 +462,17 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
 
     protected function assertEachIncidentReadUnderItsLock(array $capture): void
     {
-        $lockedReads = array_filter($capture['queries'], fn (array $query): bool => str_starts_with($query['sql'], 'select')
-            && str_contains($query['sql'], 'from `breach_incidents`') && str_contains($query['sql'], 'for update')
-            && $query['depth'] > $capture['ambient']);
-        $this->assertCount(2, $lockedReads, 'Each incident must be read under its own row lock.');
+        $firstReads = [];
+        foreach ($capture['queries'] as $query) {
+            if ($query['depth'] > $capture['ambient'] && str_starts_with($query['sql'], 'select') && str_contains($query['sql'], 'from `breach_incidents`')) {
+                $firstReads[$query['bindings'][0]] ??= $query['sql'];
+            }
+        }
+
+        $this->assertCount(2, $firstReads, 'Each incident must be read inside its own transaction.');
+        foreach ($firstReads as $firstRead) {
+            $this->assertStringContainsString('for update', $firstRead, 'The FIRST read of each incident must be the locked one.');
+        }
         $this->assertSame(2, $capture['transactions'], 'Expected one transaction per incident.');
     }
 
