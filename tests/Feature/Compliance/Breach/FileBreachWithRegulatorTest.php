@@ -412,6 +412,21 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         }
     }
 
+    #[Test]
+    public function when_a_breach_is_filed_for_a_company_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given an incident company A was notified of, whose owner asked Lesily to file
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $breachId);
+        $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
+
+        // When staff file it for company A, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey()));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_an_admin_files_for_a_company_that_asked_then_it_is_recorded_projected_and_audited(): void

@@ -219,6 +219,19 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
+    #[Test]
+    public function when_an_incident_is_marked_a_false_alarm_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given a recorded incident
+        $breachId = $this->aRecordedIncident();
+
+        // When staff mark it a false alarm, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm()));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_an_incident_is_marked_then_the_queue_shows_it_as_a_false_alarm(): void

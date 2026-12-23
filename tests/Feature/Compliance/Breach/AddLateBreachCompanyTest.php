@@ -292,6 +292,19 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertNotNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->initechCompany->getKey())->sole()->filing_requested_at);
     }
 
+    #[Test]
+    public function when_a_late_company_is_added_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given an incident whose companies were notified earlier
+        $breachId = $this->anIncidentNotifiedEarlier();
+
+        // When staff add a company found late, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany()));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_a_company_found_late_is_added_then_it_is_recorded_projected_audited_and_told(): void

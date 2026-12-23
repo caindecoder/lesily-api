@@ -298,6 +298,20 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
+    #[Test]
+    public function when_an_incident_is_resolved_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given an incident company A was notified of, past its deadline
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+
+        // When staff resolve it, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->resolve($this->platformAdmin, $breachId, $this->aResolution()));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_an_incident_is_resolved_then_its_companies_see_it_resolved_in_their_list(): void

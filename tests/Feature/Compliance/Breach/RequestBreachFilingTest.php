@@ -280,6 +280,20 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
         $this->assertSame([$eloquentStoredEvent->getKey(), $secondId], [$auditEntry->stored_event_id, $auditEntry->subject_id]);
     }
 
+    #[Test]
+    public function when_a_company_asks_lesily_to_file_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given company A was notified of a breach, and A's owner
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(self::REQUESTED_AT);
+
+        // When the owner asks Lesily to file it, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->requestFiling($this->owner, $this->contosoCompany, $breachId));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_the_owner_asks_then_the_instruction_is_recorded_and_the_notices_list_shows_it_requested(): void
