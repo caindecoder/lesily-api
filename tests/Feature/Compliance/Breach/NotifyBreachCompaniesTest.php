@@ -224,11 +224,11 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
     #[Test]
     public function when_a_company_is_named_on_two_incidents_then_notifying_one_leaves_the_other_untouched(): void
     {
-        // Given two recorded incidents, both naming company A
-        $notified = $this->aRecordedIncident();
+        // Given two recorded incidents, both naming company A, the untouched one recorded first
         $untouched = $this->aRecordedIncident();
+        $notified = $this->aRecordedIncident();
 
-        // When the platform admin notifies the first
+        // When the platform admin notifies the second
         $this->notifyTheCompaniesAsStaff($notified);
 
         // Then the second incident is still Recorded and company A's row on it carries no notice stamp
