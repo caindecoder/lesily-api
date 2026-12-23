@@ -449,29 +449,9 @@ Route::patch('/v1/dsar-requests/{requestId}/cancel', [DsarRequestsController::cl
 Route::post('/v1/dsar-requests', [DsarRequestsController::class, 'store'])
     ->middleware(['auth:sanctum', 'auth.company', 'idempotency-key:required']);
 
-// A platform admin records a data breach (UC-1-072) - auth:sanctum + platform.admin only, no auth.company;
-// idempotency-key:required - a replay must never open a second incident with its own 72-hour clock.
-Route::post('/v1/admin/breach-incidents', [PlatformAdminBreachIncidentsController::class, 'store'])
-    ->middleware(['auth:sanctum', 'platform.admin', 'idempotency-key:required']);
-
-// A platform admin reviews the breach queue (UC-1-129) - auth:sanctum + platform.admin only, no auth.company;
-// one audit row per read, written with the read.
-Route::get('/v1/admin/breach-incidents', [PlatformAdminBreachIncidentsController::class, 'index'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin views one breach incident (UC-1-129) - auth:sanctum + platform.admin only, no auth.company;
-// one audit row per read, written with the read (an audit failure vetoes it).
-Route::get('/v1/admin/breach-incidents/{breachId}', [PlatformAdminBreachIncidentsController::class, 'show'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
 // A platform admin corrects a breach incident (UC-1-130) - auth:sanctum + platform.admin only, no auth.company;
 // no idempotency mount - a repeat changes nothing and is refused as nothing to amend.
 Route::patch('/v1/admin/breach-incidents/{breachId}', [PlatformAdminBreachIncidentsController::class, 'amend'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin notifies every affected company (UC-1-132) - auth:sanctum + platform.admin only, no
-// auth.company; no idempotency mount - the recorded-only stage guard is the dedup (a re-press answers 409).
-Route::post('/v1/admin/breach-incidents/{breachId}/notifications/companies', [PlatformAdminBreachIncidentsController::class, 'notifyCompanies'])
     ->middleware(['auth:sanctum', 'platform.admin']);
 
 // A platform admin adds a company found after the notices and tells it at once (UC-1-130) - auth:sanctum +
