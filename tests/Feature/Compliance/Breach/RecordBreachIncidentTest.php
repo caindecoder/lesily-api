@@ -5,14 +5,13 @@ namespace Tests\Feature\Compliance\Breach;
 use RuntimeException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
-use Illuminate\Http\Response;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\EventSourcing\Projectionist;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Compliance\Breach\Events\BreachRecorded;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
@@ -28,60 +27,20 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
     protected const string COMPANY_A_UPPERCASE = 'company A in upper case';
 
     // Sad
-    #[Test]
-    public function when_an_unauthenticated_caller_records_a_breach_then_it_is_refused_as_unauthenticated(): void
-    {
-        // Given no one is signed in
-
-        // When a breach is recorded
-        $response = $this->recordBreach(null, $this->validPayload());
-
-        // Then the caller is refused as unauthenticated and nothing is recorded
-        $this->assertUnauthenticated($response);
-        $this->assertNothingRecorded();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
-    public function when_a_company_owner_records_a_breach_then_the_admin_surface_is_not_acknowledged(): void
-    {
-        // Given the owner of an affected company, who is not a platform admin
-
-        // When the owner records a breach
-        $response = $this->recordBreach($this->owner, $this->validPayload());
-
-        // Then the admin surface answers as if it did not exist and nothing is recorded
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingRecorded();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
-    #[Test]
-    public function when_the_idempotency_key_is_missing_then_no_breach_is_recorded(): void
-    {
-        // Given the platform admin sends no Idempotency-Key
-        $this->idempotencyKey = null;
-
-        // When the platform admin records a breach
-        $response = $this->recordBreach($this->platformAdmin, $this->validPayload());
-
-        // Then the request is refused for the missing key and nothing is recorded
-        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::IdempotencyKeyRequired);
-        $this->assertNothingRecorded();
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
-    }
-
     #[Test, DataProvider('invalidBreachProvider')]
     public function when_the_breach_details_are_invalid_then_the_breach_is_refused_and_nothing_is_recorded(array $changes, string $field, string $message): void
     {
         // Given the clock reads 2026-05-10 09:00 UTC and one detail of the breach is invalid
         $this->travelTo(CarbonImmutable::parse('2026-05-10T09:00:00Z'));
 
-        // When the platform admin records the breach
-        $response = $this->recordBreach($this->platformAdmin, $this->payloadWith($changes));
-
-        // Then the breach is refused on that detail and nothing is recorded
-        $this->assertValidationRejected($response, $field, $message);
+        // When staff record the breach
+        try {
+            $this->recordBreach($this->payloadWith($changes));
+            $this->fail('The invalid breach was recorded.');
+        } catch (ValidationException $validationException) {
+            // Then the breach is refused on that detail and nothing is recorded
+            $this->assertFieldRefused($validationException, $field, $message);
+        }
         $this->assertNothingRecorded();
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
@@ -89,14 +48,17 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
     #[Test]
     public function when_the_audit_entry_cannot_be_written_then_no_breach_is_recorded(): void
     {
-        // Given the audit write will fail
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        // Given the audit write fails after its row is inserted — only the record's transaction can take it back out
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin records a breach
-        $response = $this->recordBreach($this->platformAdmin, $this->validPayload());
-
-        // Then the request fails safely and the event, the rows and the audit row are all absent
-        $this->assertRecordFailedSafely($response);
+        // When staff record a breach
+        try {
+            $this->recordBreach($this->validPayload());
+            $this->fail('The record did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then the record fails, and the event, the rows and the audit row are all absent
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertNothingRecorded();
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
@@ -108,11 +70,11 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         // Given the clock reads 2026-05-10 09:00 UTC, the moment the breach was discovered
         $this->travelTo(CarbonImmutable::parse('2026-05-10T09:00:00Z'));
 
-        // When the platform admin records it
-        $response = $this->recordBreach($this->platformAdmin, $this->validPayload(['dateDiscovered' => '2026-05-10T09:00:00Z']));
+        // When staff record it
+        $breachIncident = $this->expectingNoRefusal(fn (): BreachIncidentRecord => $this->recordBreach($this->validPayload(['dateDiscovered' => '2026-05-10T09:00:00Z'])));
 
         // Then it is recorded
-        $this->assertIncidentProjected($this->assertIncidentCreated($response), [$this->contosoCompany->getKey() => [['pii'], 40]]);
+        $this->assertIncidentProjected($breachIncident->getKey(), [$this->contosoCompany->getKey() => [['pii'], 40]]);
     }
 
     #[Test]
@@ -121,26 +83,25 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         // Given a breach discovered at 19:30 in Colombo (+05:30), which is 14:00 UTC
         $payload = $this->validPayload(['dateDiscovered' => '2026-05-04T19:30:00+05:30']);
 
-        // When the platform admin records it
-        $response = $this->recordBreach($this->platformAdmin, $payload);
+        // When staff record it
+        $breachIncident = $this->expectingNoRefusal(fn (): BreachIncidentRecord => $this->recordBreach($payload));
 
         // Then the discovery moment and the deadline are kept in UTC
-        $breachIncident = BreachIncidentRecord::query()->findOrFail($this->assertIncidentCreated($response));
-        $this->assertSame(['2026-05-04 14:00:00', '2026-05-07 14:00:00'], [$breachIncident->getRawOriginal('date_discovered'), $breachIncident->getRawOriginal('deadline')]);
-        $this->assertSame(['2026-05-04T14:00:00.000000Z', '2026-05-07T14:00:00.000000Z'], [$response->json('data.date_discovered'), $response->json('data.deadline')]);
+        $storedBreachIncident = BreachIncidentRecord::query()->whereKey($breachIncident->getKey())->firstOrFail();
+        $this->assertSame(['2026-05-04 14:00:00', '2026-05-07 14:00:00'], [$storedBreachIncident->getRawOriginal('date_discovered'), $storedBreachIncident->getRawOriginal('deadline')]);
     }
 
     #[Test]
     public function when_a_low_severity_breach_is_recorded_then_it_is_recorded_like_any_other(): void
     {
-        // Given a breach the platform admin judges low severity
+        // Given a breach staff judge low severity
         $payload = $this->validPayload(['severity' => 'low']);
 
-        // When the platform admin records it
-        $response = $this->recordBreach($this->platformAdmin, $payload);
+        // When staff record it
+        $breachIncident = $this->recordBreach($payload);
 
         // Then it is recorded at stage recorded with its severity
-        $this->assertDatabaseHas('breach_incidents', ['id' => $this->assertIncidentCreated($response), 'stage' => 'recorded', 'severity' => 'low']);
+        $this->assertDatabaseHas('breach_incidents', ['id' => $breachIncident->getKey(), 'stage' => 'recorded', 'severity' => 'low']);
     }
 
     #[Test]
@@ -149,11 +110,11 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         // Given company A's number of affected people is not yet known
         $payload = $this->validPayload(['companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => null]]]);
 
-        // When the platform admin records the breach
-        $response = $this->recordBreach($this->platformAdmin, $payload);
+        // When staff record the breach
+        $breachIncident = $this->recordBreach($payload);
 
         // Then company A's count is left empty
-        $this->assertIncidentProjected($this->assertIncidentCreated($response), [$this->contosoCompany->getKey() => [['pii'], null]]);
+        $this->assertIncidentProjected($breachIncident->getKey(), [$this->contosoCompany->getKey() => [['pii'], null]]);
     }
 
     #[Test]
@@ -165,24 +126,14 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['payroll', 'banking'], 'estimatedCount' => 7],
         ]]);
 
-        // When the platform admin records the breach
-        $response = $this->recordBreach($this->platformAdmin, $payload);
+        // When staff record the breach
+        $breachIncident = $this->recordBreach($payload);
 
         // Then each company keeps its own figures, stored per company and never as one incident-wide figure
-        $this->assertIncidentProjected($this->assertIncidentCreated($response), [
+        $this->assertIncidentProjected($breachIncident->getKey(), [
             $this->contosoCompany->getKey() => [['pii'], 40],
             $this->otherCompany->getKey() => [['payroll', 'banking'], 7],
         ]);
-        $companies = $response->json('data.companies');
-        $this->assertIsArray($companies);
-        $shown = array_column($companies, null, 'company_id');
-        $this->assertSame(
-            [[['pii'], 40], [['payroll', 'banking'], 7]],
-            [
-                [$shown[$this->contosoCompany->getKey()]['data_types'], $shown[$this->contosoCompany->getKey()]['estimated_count']],
-                [$shown[$this->otherCompany->getKey()]['data_types'], $shown[$this->otherCompany->getKey()]['estimated_count']],
-            ],
-        );
     }
 
     #[Test]
@@ -203,6 +154,18 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         $this->assertSame([$this->contosoCompany->getKey()], BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->pluck('company_id')->all());
     }
 
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_record_keeps_them_cut_to_size(): void
+    {
+        // Given a staff origin whose browser and request id are 300 characters each
+
+        // When staff record a breach from that origin
+        $this->recordBreach($this->validPayload(), $this->oversizedStaffOrigin());
+
+        // Then the record's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachRecorded);
+    }
+
     // Happy
     #[Test]
     public function when_a_breach_is_recorded_then_the_deadline_is_72_hours_after_the_discovery_moment(): void
@@ -210,30 +173,28 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         // Given a breach discovered on 2026-05-04 at 14:00 UTC
         $payload = $this->validPayload(['dateDiscovered' => '2026-05-04T14:00:00Z']);
 
-        // When the platform admin records it
-        $response = $this->recordBreach($this->platformAdmin, $payload);
+        // When staff record it
+        $breachIncident = $this->recordBreach($payload);
 
         // Then its deadline is 2026-05-07 at 14:00 UTC
-        $breachId = $this->assertIncidentCreated($response);
-        $this->assertSame('2026-05-07T14:00:00.000000Z', $response->json('data.deadline'));
-        $this->assertTrue(BreachIncidentRecord::query()->findOrFail($breachId)->deadline->equalTo(CarbonImmutable::parse('2026-05-07T14:00:00Z')));
+        $this->assertTrue(BreachIncidentRecord::query()->whereKey($breachIncident->getKey())->firstOrFail()->deadline->equalTo(CarbonImmutable::parse('2026-05-07T14:00:00Z')));
     }
 
     #[Test]
-    public function when_a_platform_admin_records_a_breach_then_it_is_stored_projected_audited_and_nothing_is_sent(): void
+    public function when_staff_record_a_breach_then_it_is_stored_projected_audited_and_nothing_is_sent(): void
     {
         // Given the clock reads 2026-05-10 09:00 UTC and a breach at company A discovered on 2026-05-04 14:00 UTC
         $this->travelTo(CarbonImmutable::parse('2026-05-10T09:00:00Z'));
 
-        // When the platform admin records the breach
-        $response = $this->recordBreach($this->platformAdmin, $this->validPayload());
+        // When staff record the breach
+        $breachIncident = $this->recordBreach($this->validPayload());
 
-        // Then the incident is answered, stored as its genesis event, projected,
+        // Then the incident is returned, stored as its genesis event, projected,
         // audited once with no company, and no one is told anything yet
-        $breachId = $this->assertIncidentResponded($response);
-        $storedEventId = $this->assertBreachRecordedStored($breachId);
-        $this->assertIncidentProjected($breachId, [$this->contosoCompany->getKey() => [['pii'], 40]]);
-        $this->assertRecordAudited($response, $breachId, $storedEventId);
+        $this->assertBreachRecordReturned($breachIncident);
+        $storedEventId = $this->assertBreachRecordedStored($breachIncident->getKey());
+        $this->assertIncidentProjected($breachIncident->getKey(), [$this->contosoCompany->getKey() => [['pii'], 40]]);
+        $this->assertRecordAudited($breachIncident->getKey(), $storedEventId);
         Notification::assertNothingSent();
     }
 
@@ -285,62 +246,20 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         return $payload;
     }
 
-    protected function assertRecordFailedSafely(TestResponse $response): void
+    protected function assertBreachRecordReturned(BreachIncidentRecord $breachIncident): void
     {
-        $response->assertInternalServerError();
-        $response->assertJsonPath('error_code', 'INTERNAL_ERROR');
-    }
-
-    protected function assertIncidentCreated(TestResponse $response): string
-    {
-        $response->assertCreated();
-        $breachId = $response->json('data.id');
-        $this->assertIsString($breachId);
-
-        return $breachId;
-    }
-
-    protected function assertIncidentResponded(TestResponse $response): string
-    {
-        $breachId = $this->assertIncidentCreated($response);
-
-        $response->assertExactJson(['data' => [
-            'id' => $breachId,
-            'stage' => 'recorded',
-            'severity' => 'high',
-            'description' => $this->validPayload()['description'],
-            'likely_consequences' => $this->validPayload()['likelyConsequences'],
-            'measures' => $this->validPayload()['measures'],
-            'date_discovered' => '2026-05-04T14:00:00.000000Z',
-            'deadline' => '2026-05-07T14:00:00.000000Z',
-            'recorded_at' => '2026-05-10T09:00:00.000000Z',
-            'recorded_by' => $this->platformAdmin->getKey(),
-            'deadline_missed_at' => null,
-            'companies_notified_at' => null,
-            'resolved_at' => null,
-            'resolved_by' => null,
-            'root_cause' => null,
-            'remediation_steps' => null,
-            'resolution_summary' => null,
-            'false_alarm_at' => null,
-            'false_alarm_by' => null,
-            'false_alarm_reason' => null,
-            'false_alarm_findings' => null,
-            'companies' => [[
-                'company_id' => $this->contosoCompany->getKey(),
-                'name' => $this->contosoCompany->name,
-                'data_types' => ['pii'],
-                'estimated_count' => 40,
-                'notified_at' => null,
-                'filing_requested_at' => null,
-                'filing_requested_by' => null,
-                'filed_at' => null,
-            ]],
-            'total_estimated_count' => 40,
-            'amendments' => [],
-        ]]);
-
-        return $breachId;
+        $this->assertSame(
+            [
+                'recorded', 'high', $this->validPayload()['description'], $this->validPayload()['likelyConsequences'], $this->validPayload()['measures'],
+                '2026-05-04T14:00:00.000000Z', '2026-05-07T14:00:00.000000Z', '2026-05-10T09:00:00.000000Z', $this->platformAdmin->getKey(),
+            ],
+            [
+                $breachIncident->stage->value, $breachIncident->severity->value, $breachIncident->description, $breachIncident->likely_consequences,
+                $breachIncident->measures, $breachIncident->date_discovered->toISOString(), $breachIncident->deadline->toISOString(),
+                $breachIncident->recorded_at->toISOString(), $breachIncident->recorded_by,
+            ],
+        );
+        $this->assertSame([$this->contosoCompany->getKey()], $breachIncident->companies->pluck('company_id')->all());
     }
 
     protected function assertBreachRecordedStored(string $breachId): int
@@ -359,7 +278,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
         return (int) $eloquentStoredEvent->getKey();
     }
 
-    protected function assertRecordAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertRecordAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -376,13 +295,10 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }

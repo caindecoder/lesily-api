@@ -28,6 +28,7 @@ use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
+use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
 use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
@@ -43,8 +44,6 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 
     protected Company $otherCompany;
 
-    protected ?string $idempotencyKey;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,7 +56,6 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
         $this->contosoCompany = $this->company;
         $this->otherCompany = Company::factory()->create();
-        $this->idempotencyKey = (string) Str::uuid();
     }
 
     protected function anIncident(): BreachIncidentRecordFactory
@@ -201,15 +199,18 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         return $this->json('GET', "/api/v1/companies/{$company->getKey()}/breach-notices", $body);
     }
 
-    protected function recordBreach(?User $actor, array $body): TestResponse
+    /**
+     * Staff record a breach through its use case, as the queue page's form does.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    protected function recordBreach(array $body, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        $headers = $this->idempotencyKey === null ? [] : ['Idempotency-Key' => $this->idempotencyKey];
-
-        return $this->postJson('/api/v1/admin/breach-incidents', $body, $headers);
+        return app(RecordBreachInteractor::class)->execute(
+            RecordBreachCommand::validateAndCreate($body),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function validPayload(array $overrides = []): array
