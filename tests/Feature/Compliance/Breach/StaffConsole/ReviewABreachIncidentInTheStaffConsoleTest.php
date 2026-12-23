@@ -138,7 +138,7 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // Then every fact of the incident and of each company is shown, people by name, with the sum,
         // and the view is recorded
         $this->assertBreachIncidentShown($response, $breachIncident);
-        $this->assertBreachReadAudited($response, $breachIncident);
+        $this->assertBreachReadAudited($breachIncident, $this->consoleRequestOriginOf($response));
     }
 
     protected function openTheBreachIncidentAs(User $user, string $breachIncidentId): TestResponse

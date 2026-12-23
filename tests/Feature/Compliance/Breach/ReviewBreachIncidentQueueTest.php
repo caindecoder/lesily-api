@@ -104,7 +104,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the page is empty, and the read still left its evidence
         $this->assertListed($response, []);
         $response->assertJsonPath('meta.pagination', ['page' => 1, 'per_page' => 15, 'total' => 0, 'last_page' => 1]);
-        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 0, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 0, 'page' => 1]);
     }
 
     #[Test]
@@ -119,7 +119,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 
         // Then the page is empty, and the read records the company filter
         $this->assertListed($response, []);
-        $this->assertBreachQueueReadAudited($response, ['filters' => ['company_id' => $unnamedCompanyId], 'result_count' => 0, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => ['company_id' => $unnamedCompanyId], 'result_count' => 0, 'page' => 1]);
     }
 
     #[Test]
@@ -150,7 +150,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
         // Then the last six are listed, and this page's read is recorded on its own
         $this->assertListed($response, array_slice($incidents, 10));
         $response->assertJsonPath('meta.pagination', ['page' => 2, 'per_page' => 10, 'total' => 16, 'last_page' => 2]);
-        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 6, 'page' => 2]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 6, 'page' => 2]);
     }
 
     #[Test]
@@ -227,7 +227,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 
         // Then only that stage's incident is listed, and the filter is recorded with the read
         $this->assertListed($response, [$atStage[$stage]]);
-        $this->assertBreachQueueReadAudited($response, ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => ['stage' => $stage], 'result_count' => 1, 'page' => 1]);
     }
 
     #[Test]
@@ -243,7 +243,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
 
         // Then only Contoso's incident is listed, still counting both companies, and the filter is recorded
         $this->assertListedWhole($response, $contososBreachIncident);
-        $this->assertBreachQueueReadAudited($response, ['filters' => ['company_id' => $this->contosoCompany->getKey()], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => ['company_id' => $this->contosoCompany->getKey()], 'result_count' => 1, 'page' => 1]);
     }
 
     #[Test]
@@ -307,7 +307,7 @@ class ReviewBreachIncidentQueueTest extends BreachIncidentsTestCase
             ]],
             'meta' => ['pagination' => ['page' => 1, 'per_page' => 15, 'total' => 1, 'last_page' => 1]],
         ]);
-        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 1, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 1, 'page' => 1]);
     }
 
     /**

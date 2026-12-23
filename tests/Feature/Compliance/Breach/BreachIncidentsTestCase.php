@@ -10,11 +10,13 @@ use Laravel\Sanctum\Sanctum;
 use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\RecordsQueriesByDepth;
 use Illuminate\Support\Facades\Notification;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Compliance\Breach\Events\BreachRecorded;
 use App\Compliance\Breach\Values\RegulatorFiling;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use Database\Factories\BreachIncidentCompanyFactory;
@@ -30,6 +32,8 @@ use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
+    use RecordsQueriesByDepth;
+
     protected const string PAST_THE_DEADLINE = '2026-05-08T10:00:00Z';
 
     protected Company $contosoCompany;
@@ -287,10 +291,8 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
     /**
      * @param  array<string, mixed>  $metadata
      */
-    protected function assertBreachQueueReadAudited(TestResponse $response, array $metadata): void
+    protected function assertBreachQueueReadAudited(RequestOrigin $requestOrigin, array $metadata): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('action', 'breach_queue_viewed')->sole();
 
         $this->assertDatabaseHas('audit_trail', [
@@ -305,9 +307,9 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'severity' => 'info',
         ]);
         /** @var array{filters: array<string, mixed>} $stored */
@@ -329,10 +331,8 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         );
     }
 
-    protected function assertBreachReadAudited(TestResponse $response, BreachIncidentRecord $breachIncident): void
+    protected function assertBreachReadAudited(BreachIncidentRecord $breachIncident, RequestOrigin $requestOrigin): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('action', 'breach_admin_viewed')->sole();
 
         $this->assertDatabaseHas('audit_trail', [
@@ -347,9 +347,9 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'metadata' => null,
             'severity' => 'info',
         ]);

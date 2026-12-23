@@ -197,7 +197,7 @@ class ReviewBreachIncidentAsAdminTest extends BreachIncidentsTestCase
 
         // Then every fact of the incident and of each company is shown with the sum, and the read left its evidence
         $this->assertIncidentShown($response, $breachIncident);
-        $this->assertBreachReadAudited($response, $breachIncident);
+        $this->assertBreachReadAudited($breachIncident, $this->consoleRequestOriginOf($response));
     }
 
     protected function showIncident(?User $actor, string $breachId): TestResponse
