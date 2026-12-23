@@ -23,12 +23,15 @@ use Database\Factories\BreachIncidentCompanyFactory;
 use Tests\Feature\PlatformAdmin\PlatformAdminTestCase;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
 use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
+use App\Compliance\Breach\UseCases\Interactors\ReviewBreachQueueInteractor;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
@@ -316,6 +319,21 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         $stored = $auditEntry->metadata;
         $this->assertEquals($metadata, $stored);
         $this->assertContainsOnlyString($stored['filters']);
+    }
+
+    /**
+     * Staff review the breach queue through its use case, as the queue page does.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, BreachIncidentRecord>
+     */
+    protected function reviewTheQueue(array $filters, ?RequestOrigin $requestOrigin = null): LengthAwarePaginator
+    {
+        return app(ReviewBreachQueueInteractor::class)->execute(
+            ReviewBreachQueueCommand::validateAndCreate($filters),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     /**

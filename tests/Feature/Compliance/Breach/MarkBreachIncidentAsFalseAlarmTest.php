@@ -227,14 +227,13 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
 
-        // When the platform admin opens the queue at the false-alarm stage
-        $response = $this->aQueueAtFalseAlarm();
+        // When staff review the queue at the false-alarm stage
+        $breachIncidents = $this->reviewTheQueue(['stage' => 'false_alarm']);
 
-        // Then the incident is the one row, shown as a false alarm
-        $response->assertOk();
+        // Then the incident is the one row, at the false-alarm stage
         $this->assertSame([[$breachId, 'false_alarm']], array_map(
-            fn (array $row): array => [$row['id'], $row['stage']],
-            $response->json('data'),
+            fn (BreachIncidentRecord $breachIncident): array => [$breachIncident->getKey(), $breachIncident->stage->value],
+            $breachIncidents->items(),
         ));
     }
 
@@ -323,13 +322,6 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
                 'A breach incident already marked as a false alarm cannot be marked again.',
             ],
         ];
-    }
-
-    protected function aQueueAtFalseAlarm(): TestResponse
-    {
-        Sanctum::actingAs($this->platformAdmin);
-
-        return $this->getJson('/api/v1/admin/breach-incidents?stage=false_alarm');
     }
 
     protected function assertMarkAnswered(TestResponse $response): void
