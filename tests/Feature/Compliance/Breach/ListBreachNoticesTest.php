@@ -210,7 +210,7 @@ class ListBreachNoticesTest extends BreachIncidentsTestCase
     {
         // Given company A was notified of about 120 people, then the count was corrected to 145, and A's owner
         $breachId = $this->aRecordedIncident(['companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 120]]]);
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->update(['estimated_count' => 145]);
 
         // When the owner lists company A's breach notices

@@ -5,9 +5,7 @@ namespace Tests\Feature\Compliance\Breach;
 use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Support\Facades\Exceptions;
@@ -15,18 +13,20 @@ use App\Compliance\Breach\Enums\BreachStage;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Enums\BreachDataType;
-use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Compliance\Breach\Events\BreachRecorded;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Events\BreachCompanyNotified;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Foundation\Notifications\Enums\NotificationType;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\Events\BreachCompaniesNotified;
 use Tests\Feature\Foundation\InteractsWithQueuedReactors;
 use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
 
 class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
 {
@@ -55,44 +55,21 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
 
     // Sad
     #[Test]
-    public function when_an_unauthenticated_caller_notifies_then_they_are_refused(): void
-    {
-        // Given a recorded incident
-        $breachId = $this->aRecordedIncident();
-
-        // When a caller with no token presses notify
-        $response = $this->notifyCompanies(null, $breachId);
-
-        // Then they are refused as unauthenticated and nobody is notified
-        $this->assertUnauthenticated($response);
-        $this->assertNothingNotified($breachId);
-    }
-
-    #[Test]
-    public function when_a_company_owner_notifies_then_it_is_not_found_and_nothing_is_sent(): void
-    {
-        // Given a recorded incident naming company A and A's owner
-        $breachId = $this->aRecordedIncident();
-
-        // When the owner presses notify
-        $response = $this->notifyCompanies($this->owner, $breachId);
-
-        // Then the admin surface is not acknowledged and nobody is notified
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingNotified($breachId);
-    }
-
-    #[Test]
     #[DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given no incident under that id
-        // When the platform admin presses notify for it
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
+        // Given another recorded incident, and no incident under that id
+        $otherBreachId = $this->aRecordedIncident();
 
-        // Then it is not found and no notice is queued
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
+        // When staff notify for it
+        try {
+            $this->notifyTheCompaniesAsStaff($breachId);
+            $this->fail('The unknown incident was notified.');
+        } catch (ModelNotFoundException) {
+        }
+
+        // Then it is not found, the other incident is untouched and no notice is queued
+        $this->assertNothingNotified($otherBreachId);
     }
 
     #[Test]
@@ -109,11 +86,14 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $breachIncident = $breachIncidentRecordFactory->withCompany($this->contosoCompany, ['pii'], 40)->createOne();
         $before = $this->snapshotOf($breachIncident->getKey());
 
-        // When the platform admin presses notify
-        $response = $this->notifyCompanies($this->platformAdmin, $breachIncident->getKey());
-
-        // Then it is refused with its stage named, and the incident is left as it was
-        $this->assertRefusedAt($response, $stage);
+        // When staff notify
+        try {
+            $this->notifyTheCompaniesAsStaff($breachIncident->getKey());
+            $this->fail('The notify past Recorded was not refused.');
+        } catch (BreachIncidentNotRecordedException $breachIncidentNotRecordedException) {
+            // Then it is refused with its stage named, and the incident is left as it was
+            $this->assertRefusedAt($breachIncidentNotRecordedException, $stage);
+        }
         $this->assertIncidentUnchanged($breachIncident, $before);
     }
 
@@ -125,13 +105,16 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
             ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40],
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 7],
         ]]);
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin presses notify
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
-
-        // Then the request fails closed: nothing recorded and the incident still Recorded
-        $this->assertFailedClosed($response);
+        // When staff notify
+        try {
+            $this->notifyTheCompaniesAsStaff($breachId);
+            $this->fail('The notify did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails: nothing recorded and the incident still Recorded
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertStillRecorded($breachId);
     }
 
@@ -143,11 +126,10 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $this->aCompanyMember($this->company, 'admin');
 
-        // When the platform admin presses notify
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
+        // When staff notify
+        $this->expectingNoRefusal(fn (): BreachIncidentRecord => $this->notifyTheCompaniesAsStaff($breachId));
 
         // Then no notice has gone out yet: each company's notice waits on the queue
-        $response->assertOk();
         $this->assertReactorDeferred(BreachCompanyNotified::class, SystemNotification::class);
     }
 
@@ -159,12 +141,12 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->aCompanyMember($this->company, 'admin');
         $this->travelTo(self::NOTIFIED_AT);
 
-        // When the platform admin presses notify and the notices leave the queue
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
+        // When staff notify and the notices leave the queue
+        $notifiedBreachIncident = $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then the incident is at companies notified and A's owner and both admins are told
-        $this->assertNotified($response, $breachId);
+        $this->assertNotified($notifiedBreachIncident, $breachId);
         Notification::assertCount(3);
     }
 
@@ -177,7 +159,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         ]]);
 
         // When the platform admin presses notify and the notice leaves the queue
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then A's notice says the number of people affected is not yet known
@@ -198,7 +180,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->softDeleteMembership($this->company, $admin);
 
         // When the platform admin presses notify and the notices leave the queue
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then only the owner and the two current admins are told, once each
@@ -213,7 +195,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $breachId = $this->anIncidentNamingAcmeAndGlobex();
 
         // When the platform admin presses notify and the notices leave the queue
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then each company's owner and admin hear that company's own part and nothing of the other's
@@ -226,10 +208,10 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         // Given two recorded incidents, the first already notified
         $first = $this->aRecordedIncident();
         $second = $this->aRecordedIncident();
-        $this->notifyCompanies($this->platformAdmin, $first);
+        $this->notifyTheCompaniesAsStaff($first);
 
         // When the platform admin notifies the second
-        $this->notifyCompanies($this->platformAdmin, $second);
+        $this->notifyTheCompaniesAsStaff($second);
 
         // Then the second's audit row cites the second's own notified event
         $this->assertSame(
@@ -247,7 +229,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $untouched = $this->aRecordedIncident();
 
         // When the platform admin notifies the first
-        $this->notifyCompanies($this->platformAdmin, $notified);
+        $this->notifyTheCompaniesAsStaff($notified);
 
         // Then the second incident is still Recorded and company A's row on it carries no notice stamp
         $this->assertStillRecorded($untouched);
@@ -265,7 +247,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         Exceptions::fake();
 
         // When the platform admin presses notify and the notices leave the queue
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then B's missing recipients are reported and A's owner and admin are still told
@@ -283,30 +265,56 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         ]]);
 
         // When the platform admin presses notify and the notice leaves the queue
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then the notice names that data type in words
         $this->assertToldOnceEach([$this->owner, $this->admin], $this->contosoCompany, $this->partFor($words, '40'));
     }
 
+    #[Test]
+    public function when_the_companies_are_notified_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given a recorded incident naming company A
+        $breachId = $this->aRecordedIncident();
+
+        // When staff notify, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn (): BreachIncidentRecord => $this->notifyTheCompaniesAsStaff($breachId));
+
+        // Then the incident is read under its row lock, inside the notify's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_notify_keeps_them_cut_to_size(): void
+    {
+        // Given a recorded incident, and a staff origin whose browser and request id are 300 characters each
+        $breachId = $this->aRecordedIncident();
+
+        // When staff notify from that origin
+        $this->notifyTheCompaniesAsStaff($breachId, $this->oversizedStaffOrigin());
+
+        // Then the notify's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachCompaniesNotified);
+    }
+
     // Happy
     #[Test]
-    public function when_an_admin_notifies_the_companies_then_they_are_recorded_projected_audited_and_told(): void
+    public function when_staff_notify_the_companies_then_they_are_recorded_projected_audited_and_told(): void
     {
         // Given a recorded incident naming Acme Holdings and Globex Traders, each with an owner and an admin
         $breachId = $this->anIncidentNamingAcmeAndGlobex();
         $this->travelTo(self::NOTIFIED_AT);
 
-        // When the platform admin presses notify and the notices leave the queue
-        $response = $this->notifyCompanies($this->platformAdmin, $breachId);
+        // When staff notify and the notices leave the queue
+        $notifiedBreachIncident = $this->notifyTheCompaniesAsStaff($breachId);
         $this->runTheNotices();
 
         // Then each company's notice is recorded and projected, the action is audited,
         // and each company's owner and admin hear that company's own part
-        $this->assertNotified($response, $breachId);
+        $this->assertNotified($notifiedBreachIncident, $breachId);
         $storedEventId = $this->assertNotificationsStored($breachId);
-        $this->assertNotifyAudited($response, $breachId, $storedEventId);
+        $this->assertNotifyAudited($breachId, $storedEventId);
         $this->assertAcmeAndGlobexToldTheirOwnParts();
     }
 
@@ -340,10 +348,9 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function assertRefusedAt(TestResponse $response, string $stage): void
+    protected function assertRefusedAt(BreachIncidentNotRecordedException $breachIncidentNotRecordedException, string $stage): void
     {
-        $this->assertRefusedWith($response, Response::HTTP_CONFLICT, ApiErrorCode::StateGuardViolation);
-        $response->assertJsonPath('message', "Only a recorded breach incident can have its companies notified; this incident is {$stage}.");
+        $this->assertSame("Only a recorded breach incident can have its companies notified; this incident is {$stage}.", $breachIncidentNotRecordedException->getMessage());
     }
 
     /**
@@ -362,13 +369,12 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         $this->runQueuedHandlersFor(BreachCompanyNotified::class);
     }
 
-    protected function assertNotified(TestResponse $response, string $breachId): void
+    protected function assertNotified(BreachIncidentRecord $notifiedBreachIncident, string $breachId): void
     {
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'companies_notified');
+        $this->assertSame([$breachId, BreachStage::CompaniesNotified], [$notifiedBreachIncident->getKey(), $notifiedBreachIncident->stage]);
         $this->assertSame([self::NOTIFIED_AT_JSON], array_values(array_unique([
-            $response->json('data.companies_notified_at'),
-            ...array_column($response->json('data.companies'), 'notified_at'),
+            $notifiedBreachIncident->companies_notified_at?->toISOString(),
+            ...$notifiedBreachIncident->companies->map(fn (BreachIncidentCompany $breachIncidentCompany): ?string => $breachIncidentCompany->notified_at?->toISOString())->all(),
         ])));
 
         $breachIncident = BreachIncidentRecord::query()->with('companies')->findOrFail($breachId);
@@ -505,7 +511,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
         return (int) $closingEloquentStoredEvent->getKey();
     }
 
-    protected function assertNotifyAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertNotifyAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -522,13 +528,10 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }

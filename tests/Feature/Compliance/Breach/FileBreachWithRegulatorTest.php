@@ -545,7 +545,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
     protected function aNotifiedIncidentOf(array $companies): string
     {
         $breachId = $this->aRecordedIncident(['companies' => $companies]);
-        $this->notifyCompanies($this->platformAdmin, $breachId);
+        $this->notifyTheCompaniesAsStaff($breachId);
 
         return $breachId;
     }

@@ -31,8 +31,10 @@ use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
 use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
 use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
+use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 use App\Compliance\Breach\UseCases\Interactors\ReviewBreachQueueInteractor;
+use App\Compliance\Breach\UseCases\Interactors\NotifyBreachCompaniesInteractor;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
@@ -131,13 +133,16 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         return new RegulatorFiling('Acme (Pvt) Ltd', 'dpa@regulator.test', ['count' => '40'], hash('sha256', 'the regulator notice'));
     }
 
-    protected function notifyCompanies(?User $actor, string $breachId): TestResponse
+    /**
+     * Staff notify every company an incident names through the use case, as the incident page does.
+     */
+    protected function notifyTheCompaniesAsStaff(string $breachId, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/notifications/companies");
+        return app(NotifyBreachCompaniesInteractor::class)->execute(
+            NotifyBreachCompaniesCommand::validateAndCreate(['breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     /**
