@@ -119,6 +119,11 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "infection/extension-installer": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "openspout ODS/XLSX reader memory exhaustion (GHSA-84qc-g7hh-cwgg). Unreachable: no Filament import or export is registered, so no reader runs. No fix fits: filament/actions (to 5.12.7) requires openspout ^4.23, patched only in 5.16.1+. Remove when filament/actions allows openspout >= 5.16.1 or openspout ships a patched 4.x. Ruled by Chamil, s411, conv-plan 4.9."
+            }
         }
     },
     "minimum-stability": "stable",
