@@ -553,6 +553,19 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         ]);
     }
 
+    #[Test]
+    public function when_an_incident_is_corrected_then_the_decision_is_made_under_the_incidents_row_lock(): void
+    {
+        // Given a recorded incident
+        $breachId = $this->aRecordedIncident();
+
+        // When staff correct its discovery moment, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z'])));
+
+        // Then the incident is read under its row lock, inside the action's transaction
+        $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
     // Happy
     #[Test]
     public function when_the_discovery_date_is_corrected_then_the_deadline_moves_with_it(): void

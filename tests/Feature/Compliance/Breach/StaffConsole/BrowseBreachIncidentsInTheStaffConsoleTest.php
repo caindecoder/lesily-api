@@ -201,7 +201,7 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
 
         // Then each incident shows its details soonest deadline first, and the view is recorded
         $this->assertIncidentsShownSoonestFirst($response, $breachIncidents);
-        $this->assertBreachQueueReadAudited($response, ['filters' => [], 'result_count' => 4, 'page' => 1]);
+        $this->assertBreachQueueReadAudited($this->consoleRequestOriginOf($response), ['filters' => [], 'result_count' => 4, 'page' => 1]);
     }
 
     protected function assertBreachQueueRefused(TestResponse $response): void

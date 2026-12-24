@@ -413,13 +413,6 @@ return Application::configure(basePath: dirname(__DIR__))
             $e->getMessage(),
         ));
 
-        // Only a recorded breach incident may have its companies notified - a re-press,
-        // a resolved or a false-alarm incident refuses with the stage named (UC-1-132 2b, 2c → 409).
-        $envelope->render(fn (BreachIncidentNotRecordedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
         // A breach incident takes a correction only while it is open, and only the facts its stage
         // leaves open - resolved, false alarm, or a fact locked by the notices (UC-1-130 3a, 3c → 409).
         $envelope->render(fn (BreachAmendmentRefusedException $e) => EnvelopeBuilder::build(

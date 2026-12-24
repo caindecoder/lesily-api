@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
-use Closure;
 use Throwable;
 use PDOException;
 use App\Models\User;
@@ -81,23 +80,6 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
         $this->assertInstanceOf(OwnershipTransferCase::class, $freshOwnershipTransferCase);
         $storedColumns = array_keys($freshOwnershipTransferCase->getAttributes());
         $this->assertEquals($ownershipTransferCase->only($storedColumns), $freshOwnershipTransferCase->only($storedColumns));
-    }
-
-    /**
-     * Runs a use-case call that must be served — any refusal fails the test as an assertion.
-     *
-     * @template TResult
-     *
-     * @param  Closure(): TResult  $action
-     * @return TResult
-     */
-    protected function expectingNoRefusal(Closure $action): mixed
-    {
-        try {
-            return $action();
-        } catch (Throwable $throwable) {
-            $this->fail('The case was refused: '.$throwable->getMessage());
-        }
     }
 
     protected function assertRefusedAsUnknownCase(ModelNotFoundException $modelNotFoundException): void
@@ -207,26 +189,16 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
      */
     protected function assertCaseDecidedUnderItsRowLock(array $capture): void
     {
-        $lockIndex = null;
+        $lockIndex = $this->assertDecidedUnderTheRowLockOf('ownership_transfer_cases', $capture);
         $updateIndex = null;
 
         foreach ($capture['queries'] as $index => $query) {
-            $readsCases = str_starts_with($query['sql'], 'select')
-                && str_contains($query['sql'], 'from `ownership_transfer_cases`');
-
-            if ($lockIndex === null && $readsCases) {
-                $this->assertStringContainsString('for update', $query['sql'], 'The FIRST read of ownership_transfer_cases must be the locked one.');
-                $this->assertGreaterThan($capture['ambient'], $query['depth']);
-                $lockIndex = $index;
-            }
-
             if ($updateIndex === null && str_starts_with($query['sql'], 'update `ownership_transfer_cases`')) {
                 $this->assertGreaterThan($capture['ambient'], $query['depth']);
                 $updateIndex = $index;
             }
         }
 
-        $this->assertNotNull($lockIndex, 'No locked read of ownership_transfer_cases was recorded.');
         $this->assertNotNull($updateIndex, 'No update of ownership_transfer_cases was recorded.');
         $this->assertGreaterThan($lockIndex, $updateIndex);
         $this->assertSame(1, $capture['transactions'], 'Expected exactly one top-level transaction.');

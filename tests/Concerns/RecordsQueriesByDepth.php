@@ -43,4 +43,22 @@ trait RecordsQueriesByDepth
 
         return ['ambient' => $ambient, 'queries' => $queries, 'transactions' => $transactionsBegun];
     }
+
+    /**
+     * The first read of $table the capture holds is the locked one, inside a transaction.
+     * Returns that read's position, for a caller checking what followed it.
+     */
+    protected function assertDecidedUnderTheRowLockOf(string $table, array $capture): int
+    {
+        foreach ($capture['queries'] as $index => $query) {
+            if (str_starts_with($query['sql'], 'select') && str_contains($query['sql'], "from `{$table}`")) {
+                $this->assertStringContainsString('for update', $query['sql'], "The FIRST read of {$table} must be the locked one.");
+                $this->assertGreaterThan($capture['ambient'], $query['depth']);
+
+                return $index;
+            }
+        }
+
+        $this->fail("No read of {$table} was recorded.");
+    }
 }

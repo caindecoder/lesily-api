@@ -304,6 +304,20 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         $this->assertEquals(CarbonImmutable::parse('2026-05-09 00:00:00'), BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
     }
 
+    #[Test]
+    public function when_two_incidents_pass_their_deadline_then_each_is_flagged_under_its_own_row_lock(): void
+    {
+        // Given two recorded incidents, both past their deadline at the night after
+        $this->aRecordedIncident();
+        $this->aRecordedIncident();
+
+        // When the daily scan runs, every statement recorded with its transaction depth
+        $capture = $this->recordedQueriesDuring(fn () => $this->runFlagMissedDeadlines()->run());
+
+        // Then each incident is read under its own row lock, each in its own transaction
+        $this->assertEachIncidentReadUnderItsLock($capture);
+    }
+
     // Happy
     #[Test]
     public function when_a_recorded_incident_misses_its_deadline_then_the_flag_is_recorded_and_audited(): void
@@ -444,6 +458,22 @@ class FlagMissedBreachDeadlinesTest extends BreachIncidentsTestCase
         BreachIncident::retrieve($breachId)
             ->amend(AmendBreachCommand::from(['breachId' => $breachId, 'reason' => 'An earlier log entry was found.', 'dateDiscovered' => $discovered]), $this->platformAdmin)
             ->persist();
+    }
+
+    protected function assertEachIncidentReadUnderItsLock(array $capture): void
+    {
+        $firstReads = [];
+        foreach ($capture['queries'] as $query) {
+            if ($query['depth'] > $capture['ambient'] && str_starts_with($query['sql'], 'select') && str_contains($query['sql'], 'from `breach_incidents`')) {
+                $firstReads[$query['bindings'][0]] ??= $query['sql'];
+            }
+        }
+
+        $this->assertCount(2, $firstReads, 'Each incident must be read inside its own transaction.');
+        foreach ($firstReads as $firstRead) {
+            $this->assertStringContainsString('for update', $firstRead, 'The FIRST read of each incident must be the locked one.');
+        }
+        $this->assertSame(2, $capture['transactions'], 'Expected one transaction per incident.');
     }
 
     protected function assertFlagAudited(string $breachId): void

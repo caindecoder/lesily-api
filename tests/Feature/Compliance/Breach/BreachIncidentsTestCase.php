@@ -10,33 +10,41 @@ use Laravel\Sanctum\Sanctum;
 use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\RecordsQueriesByDepth;
 use Illuminate\Support\Facades\Notification;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Compliance\Breach\Events\BreachRecorded;
 use App\Compliance\Breach\Values\RegulatorFiling;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use Database\Factories\BreachIncidentCompanyFactory;
 use Tests\Feature\PlatformAdmin\PlatformAdminTestCase;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
+use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
 use App\Compliance\Breach\UseCases\Commands\RequestBreachFilingCommand;
 use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
+use App\Compliance\Breach\UseCases\Commands\NotifyBreachCompaniesCommand;
 use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
+use App\Compliance\Breach\UseCases\Interactors\ReviewBreachQueueInteractor;
+use App\Compliance\Breach\UseCases\Interactors\NotifyBreachCompaniesInteractor;
 
 abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
 {
+    use RecordsQueriesByDepth;
+
     protected const string PAST_THE_DEADLINE = '2026-05-08T10:00:00Z';
 
     protected Company $contosoCompany;
 
     protected Company $otherCompany;
-
-    protected ?string $idempotencyKey;
 
     protected function setUp(): void
     {
@@ -50,7 +58,6 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         $this->platformAdmin = $this->aPlatformAdmin();
         $this->contosoCompany = $this->company;
         $this->otherCompany = Company::factory()->create();
-        $this->idempotencyKey = (string) Str::uuid();
     }
 
     protected function anIncident(): BreachIncidentRecordFactory
@@ -126,13 +133,16 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         return new RegulatorFiling('Acme (Pvt) Ltd', 'dpa@regulator.test', ['count' => '40'], hash('sha256', 'the regulator notice'));
     }
 
-    protected function notifyCompanies(?User $actor, string $breachId): TestResponse
+    /**
+     * Staff notify every company an incident names through the use case, as the incident page does.
+     */
+    protected function notifyTheCompaniesAsStaff(string $breachId, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/notifications/companies");
+        return app(NotifyBreachCompaniesInteractor::class)->execute(
+            NotifyBreachCompaniesCommand::validateAndCreate(['breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     /**
@@ -194,15 +204,18 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         return $this->json('GET', "/api/v1/companies/{$company->getKey()}/breach-notices", $body);
     }
 
-    protected function recordBreach(?User $actor, array $body): TestResponse
+    /**
+     * Staff record a breach through its use case, as the queue page's form does.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    protected function recordBreach(array $body, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        $headers = $this->idempotencyKey === null ? [] : ['Idempotency-Key' => $this->idempotencyKey];
-
-        return $this->postJson('/api/v1/admin/breach-incidents', $body, $headers);
+        return app(RecordBreachInteractor::class)->execute(
+            RecordBreachCommand::validateAndCreate($body),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function validPayload(array $overrides = []): array
@@ -287,10 +300,8 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
     /**
      * @param  array<string, mixed>  $metadata
      */
-    protected function assertBreachQueueReadAudited(TestResponse $response, array $metadata): void
+    protected function assertBreachQueueReadAudited(RequestOrigin $requestOrigin, array $metadata): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('action', 'breach_queue_viewed')->sole();
 
         $this->assertDatabaseHas('audit_trail', [
@@ -305,15 +316,30 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'severity' => 'info',
         ]);
         /** @var array{filters: array<string, mixed>} $stored */
         $stored = $auditEntry->metadata;
         $this->assertEquals($metadata, $stored);
         $this->assertContainsOnlyString($stored['filters']);
+    }
+
+    /**
+     * Staff review the breach queue through its use case, as the queue page does.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, BreachIncidentRecord>
+     */
+    protected function reviewTheQueue(array $filters, ?RequestOrigin $requestOrigin = null): LengthAwarePaginator
+    {
+        return app(ReviewBreachQueueInteractor::class)->execute(
+            ReviewBreachQueueCommand::validateAndCreate($filters),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     /**
@@ -329,10 +355,8 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
         );
     }
 
-    protected function assertBreachReadAudited(TestResponse $response, BreachIncidentRecord $breachIncident): void
+    protected function assertBreachReadAudited(BreachIncidentRecord $breachIncident, RequestOrigin $requestOrigin): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
         $auditEntry = AuditEntry::query()->where('action', 'breach_admin_viewed')->sole();
 
         $this->assertDatabaseHas('audit_trail', [
@@ -347,9 +371,9 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
-            'request_id' => $correlationId,
+            'ip_address' => $requestOrigin->ip,
+            'user_agent' => $requestOrigin->userAgent,
+            'request_id' => $requestOrigin->requestId,
             'metadata' => null,
             'severity' => 'info',
         ]);

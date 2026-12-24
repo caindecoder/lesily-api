@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\PlatformAdmin;
 
+use Closure;
+use Throwable;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
 use App\Foundation\AuditTrail\Enums\AuditAction;
@@ -71,6 +73,23 @@ trait HasPlatformAdmin
         $this->assertIsString($correlationId);
 
         return new RequestOrigin('127.0.0.1', 'Symfony', $correlationId);
+    }
+
+    /**
+     * Runs a staff use-case call that must be served — any refusal fails the test as an assertion.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $action
+     * @return TResult
+     */
+    protected function expectingNoRefusal(Closure $action): mixed
+    {
+        try {
+            return $action();
+        } catch (Throwable $throwable) {
+            $this->fail('The staff action was refused: '.$throwable->getMessage());
+        }
     }
 
     /**
