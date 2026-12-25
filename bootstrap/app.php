@@ -83,7 +83,6 @@ use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
 use App\Foundation\Auth\Exceptions\TwoFactorVerificationFailedException;
 use App\Foundation\Http\Exceptions\IdempotencyCacheUnavailableException;
 use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
-use App\Compliance\Breach\Exceptions\RegulatorAddressNotConfiguredException;
 use App\Companies\Memberships\Exceptions\InvitationAcceptContentionException;
 use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 
@@ -413,54 +412,11 @@ return Application::configure(basePath: dirname(__DIR__))
             $e->getMessage(),
         ));
 
-        // A breach incident takes a correction only while it is open, and only the facts its stage
-        // leaves open - resolved, false alarm, or a fact locked by the notices (UC-1-130 3a, 3c → 409).
-        $envelope->render(fn (BreachAmendmentRefusedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
-        // A late company is added only after the notices, never twice, and never to a closed
-        // incident (UC-1-130 late 2a, 2b → 409).
-        $envelope->render(fn (LateBreachCompanyRefusedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
-        // A breach incident is resolved only once its duties are done - the companies notified, the
-        // deadline passed, no filing request unsent - and never twice (UC-1-134 2c-2g → 409).
-        $envelope->render(fn (BreachResolutionRefusedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
-        // A breach incident is marked a false alarm only while recorded - before any company is told -
-        // and never twice (UC-1-135 2b-2d → 409).
-        $envelope->render(fn (BreachFalseAlarmRefusedException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::StateGuardViolation,
-            $e->getMessage(),
-        ));
-
-        // A correction whose every value matches the incident amends nothing (UC-1-130 3b → 422),
-        // answered in the validation envelope under the key the client reads.
-        $envelope->render(fn (NothingToAmendException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::ValidationFailed,
-            $e->getMessage(),
-            ['errors' => ['amendment' => [$e->getMessage()]]],
-        ));
-
         // A company's filing request on a breach is open once - already asked, already
         // filed for, or a resolved incident refuses with the reason named (UC-1-143 2c-2e → 409).
         $envelope->render(fn (BreachFilingNotOpenException $e) => EnvelopeBuilder::build(
             ApiErrorCode::StateGuardViolation,
             $e->getMessage(),
-        ));
-
-        // No regulator address is configured (MA-124) - an ops gap, not a passing outage, so no
-        // Retry-After; the exception stays reported (UC-1-131 2f → 503, nothing recorded).
-        $envelope->render(fn (RegulatorAddressNotConfiguredException $e) => EnvelopeBuilder::build(
-            ApiErrorCode::RegulatorFilingUnavailable,
-            'Filing with the regulator is unavailable: no regulator address is configured.',
         ));
 
         // The transfer's locked transaction lost to lock contention (MySQL
