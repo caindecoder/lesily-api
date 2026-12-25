@@ -26,6 +26,7 @@ use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Compliance\Breach\UseCases\Commands\RecordBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
+use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\UseCases\Commands\ReviewBreachQueueCommand;
 use App\Compliance\Breach\UseCases\Interactors\RecordBreachInteractor;
@@ -120,6 +121,21 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
     {
         BreachIncident::retrieve($breachId)
             ->fileWithRegulator($this->aFilingCommandFor($breachId, $company), $this->platformAdmin, $this->aRegulatorFiling())
+            ->persist();
+    }
+
+    protected function aLateCompanyOn(string $breachId, Company $company): void
+    {
+        $addBreachCompanyCommand = AddBreachCompanyCommand::from([
+            'breachId' => $breachId,
+            'companyId' => $company,
+            'dataTypes' => ['payroll'],
+            'estimatedCount' => 12,
+            'reason' => 'The export also reached this company.',
+        ]);
+
+        BreachIncident::retrieve($breachId)
+            ->addLateCompany($addBreachCompanyCommand, $this->platformAdmin, ['description' => 'A payroll export was emailed to the wrong recipient.'])
             ->persist();
     }
 

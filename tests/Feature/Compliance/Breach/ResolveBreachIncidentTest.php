@@ -3,24 +3,27 @@
 namespace Tests\Feature\Compliance\Breach;
 
 use Closure;
-use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use App\Compliance\Breach\Enums\BreachStage;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachResolved;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
-use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Compliance\Breach\UseCases\Commands\ResolveBreachCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\Exceptions\BreachResolutionRefusedException;
+use App\Compliance\Breach\UseCases\Interactors\ResolveBreachInteractor;
 
 class ResolveBreachIncidentTest extends BreachIncidentsTestCase
 {
@@ -34,8 +37,6 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
 
     protected const string RESOLVED_AT_ISO = '2026-05-08T10:00:00+00:00';
 
-    protected const string RESOLVED_AT_JSON = '2026-05-08T10:00:00.000000Z';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,50 +45,23 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     // Sad
-    #[Test]
-    public function when_an_unauthenticated_caller_resolves_then_it_is_refused_as_unauthenticated(): void
-    {
-        // Given an incident whose companies A and B have been notified, its deadline passed
-        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
-        $before = $this->snapshotOf($breachId);
-        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-
-        // When a caller with no token resolves it
-        $response = $this->resolve(null, $breachId, $this->aResolution());
-
-        // Then they are refused as unauthenticated and nothing is resolved
-        $this->assertUnauthenticated($response);
-        $this->assertNothingResolved($breachId, $before);
-    }
-
-    #[Test]
-    public function when_a_company_owner_resolves_then_the_admin_surface_is_not_acknowledged(): void
-    {
-        // Given an incident whose companies A and B have been notified, its deadline passed, and company A's owner
-        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
-        $before = $this->snapshotOf($breachId);
-        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-
-        // When the owner resolves it on the admin surface
-        $response = $this->resolve($this->owner, $breachId, $this->aResolution());
-
-        // Then the admin surface is not acknowledged and nothing is resolved
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingResolved($breachId, $before);
-    }
-
     #[Test, DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given a platform admin and no incident with this id
+        // Given another incident company A was notified of, past its deadline, and no incident under that id
+        $otherBreachId = $this->aNotifiedIncident($this->contosoCompany);
+        $before = $this->snapshotOf($otherBreachId);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it
+        try {
+            $this->resolve($breachId, $this->aResolution());
+            $this->fail('The unknown incident was resolved.');
+        } catch (ModelNotFoundException) {
+        }
 
-        // Then it is not found and nothing is recorded
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertSame(self::READY_MADE_EVENTS, LesilyStoredEvent::query()->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        // Then it is not found, and the other incident is untouched
+        $this->assertNothingResolved($otherBreachId, $before);
     }
 
     #[Test, DataProvider('provideInvalidResolutions')]
@@ -98,11 +72,14 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it with one fact wrong
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution($override));
-
-        // Then the close is refused on that fact and nothing is resolved
-        $this->assertValidationRejected($response, $field, $message);
+        // When staff resolve it with one fact wrong
+        try {
+            $this->resolve($breachId, $this->aResolution($override));
+            $this->fail('The invalid resolution was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then the close is refused on that fact
+            $this->assertFieldRefused($validationException, $field, $message);
+        }
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -114,11 +91,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it with a root cause, remediation steps and a summary
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it with a root cause, remediation steps and a summary
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId);
 
         // Then the close is refused and nothing is resolved
-        $this->assertRefusedAsNotOpen($response, 'A breach incident is resolved only after its companies are notified.');
+        $this->assertSame('A breach incident is resolved only after its companies are notified.', $breachResolutionRefusedException->getMessage());
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -130,11 +107,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse('2026-05-07T13:59:59Z'));
 
-        // When the platform admin resolves it a second before its deadline
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it a second before its deadline
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId);
 
         // Then the close is refused and the stage is still companies_notified
-        $this->assertRefusedAsNotOpen($response, 'A breach incident is resolved only after its 72-hour deadline has passed.');
+        $this->assertSame('A breach incident is resolved only after its 72-hour deadline has passed.', $breachResolutionRefusedException->getMessage());
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -148,11 +125,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId);
 
         // Then the close is refused and nothing is resolved
-        $this->assertRefusedAsNotOpen($response, 'A breach incident is resolved only once every filing request has been filed.');
+        $this->assertSame('A breach incident is resolved only once every filing request has been filed.', $breachResolutionRefusedException->getMessage());
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -167,11 +144,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId);
 
         // Then the close is refused and nothing is resolved
-        $this->assertRefusedAsNotOpen($response, 'A breach incident is resolved only once every filing request has been filed.');
+        $this->assertSame('A breach incident is resolved only once every filing request has been filed.', $breachResolutionRefusedException->getMessage());
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -183,30 +160,30 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId);
 
         // Then it is refused with the stage named, and nothing is resolved
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertSame($message, $breachResolutionRefusedException->getMessage());
         $this->assertNothingResolved($breachId, $before);
     }
 
     #[Test]
     public function when_an_incident_already_resolved_is_resolved_again_then_it_is_refused_and_recorded_once(): void
     {
-        // Given an incident company A was notified of, already resolved by the platform admin after its deadline
+        // Given an incident company A was notified of, already resolved by staff after its deadline
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-        $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        $this->expectingNoRefusal(fn () => $this->resolve($breachId, $this->aResolution()));
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin resolves it again
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution(['summary' => 'A second close.']));
+        // When staff resolve it again
+        $breachResolutionRefusedException = $this->resolveRefusedWith($breachId, ['summary' => 'A second close.']);
 
         // Then it is refused, the incident is unchanged, and the close is recorded and audited once
-        $this->assertRefusedAsNotOpen($response, 'A resolved breach incident cannot be resolved again.');
+        $this->assertSame('A resolved breach incident cannot be resolved again.', $breachResolutionRefusedException->getMessage());
         $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(1, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachResolved::class)->count());
+        $this->assertSame(1, $this->resolvedEventCountOf($breachId));
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
@@ -217,13 +194,16 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
-
-        // Then the request fails closed: no BreachResolved is recorded and the incident is unchanged
-        $this->assertFailedClosed($response);
+        // When staff resolve it
+        try {
+            $this->resolve($breachId, $this->aResolution());
+            $this->fail('The close did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails: no BreachResolved is recorded and the incident is unchanged
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertNothingResolved($breachId, $before);
     }
 
@@ -235,12 +215,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->travelTo(CarbonImmutable::parse('2026-05-07T14:00:00Z'));
 
-        // When the platform admin resolves it at the moment its deadline is reached
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it at the moment its deadline is reached
+        $breachIncident = $this->expectingNoRefusal(fn () => $this->resolve($breachId, $this->aResolution()));
 
         // Then the incident is resolved
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'resolved');
+        $this->assertSame(BreachStage::Resolved, $breachIncident->stage);
     }
 
     #[Test]
@@ -251,11 +230,10 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
         $longest = [str_repeat('r', 1000), str_repeat('s', 1000), str_repeat('t', 1000)];
 
-        // When the platform admin resolves it with each fact at 1,000 characters
-        $response = $this->resolve($this->platformAdmin, $breachId, array_combine(['rootCause', 'remediationSteps', 'summary'], $longest));
+        // When staff resolve it with each fact at 1,000 characters
+        $this->expectingNoRefusal(fn () => $this->resolve($breachId, array_combine(['rootCause', 'remediationSteps', 'summary'], $longest)));
 
         // Then the incident is resolved with every fact kept whole
-        $response->assertOk();
         $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
         $this->assertSame($longest, [$breachIncident->root_cause, $breachIncident->remediation_steps, $breachIncident->resolution_summary]);
     }
@@ -272,30 +250,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->fileFor($this->contosoCompany, $breachId);
         $this->travelTo(CarbonImmutable::parse('2026-05-07T15:00:00Z'));
 
-        // When the platform admin resolves it
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it
+        $breachIncident = $this->expectingNoRefusal(fn () => $this->resolve($breachId, $this->aResolution()));
 
         // Then it is resolved under the same rule as any other severity
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'resolved');
-    }
-
-    #[Test]
-    public function when_the_body_names_another_incident_then_the_incident_in_the_address_is_resolved(): void
-    {
-        // Given two incidents company A was notified of, both past their deadline
-        $addressed = $this->aNotifiedIncident($this->contosoCompany);
-        $other = $this->aNotifiedIncident($this->contosoCompany);
-        $otherBefore = $this->snapshotOf($other);
-        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-
-        // When the platform admin resolves the first, with the second's id in the body
-        $response = $this->resolve($this->platformAdmin, $addressed, $this->aResolution(['breachId' => $other]));
-
-        // Then the incident in the address is resolved and the other is untouched
-        $response->assertOk();
-        $this->assertSame(BreachStage::Resolved, BreachIncidentRecord::query()->findOrFail($addressed)->stage);
-        $this->assertSame($otherBefore, $this->snapshotOf($other));
+        $this->assertSame(BreachStage::Resolved, $breachIncident->stage);
     }
 
     #[Test]
@@ -306,34 +265,51 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
         // When staff resolve it, every statement recorded with its transaction depth
-        $capture = $this->recordedQueriesDuring(fn () => $this->resolve($this->platformAdmin, $breachId, $this->aResolution()));
+        $capture = $this->recordedQueriesDuring(fn () => $this->resolve($breachId, $this->aResolution()));
 
         // Then the incident is read under its row lock, inside the action's transaction
         $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_close_keeps_them_cut_to_size(): void
+    {
+        // Given an incident company A was notified of, past its deadline, and a staff origin whose browser
+        // and request id are 300 characters each
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+
+        // When staff resolve it from that origin
+        $this->resolve($breachId, $this->aResolution(), $this->oversizedStaffOrigin());
+
+        // Then the close's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachResolved);
     }
 
     // Happy
     #[Test]
     public function when_an_incident_is_resolved_then_its_companies_see_it_resolved_in_their_list(): void
     {
-        // Given an incident company A was notified of, resolved by the platform admin after its deadline, and company A's owner
+        // Given an incident company A was notified of, past its deadline, and company A's owner
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
-        $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
 
-        // When company A's owner lists its breach notices
+        // When staff resolve it
+        $this->resolve($breachId, $this->aResolution());
+
+        // Then company A's breach notices list shows the incident resolved
         $response = $this->listNotices($this->owner, $this->contosoCompany);
-
-        // Then the list shows the incident resolved
         $response->assertOk();
+        $notices = $response->json('data');
+        $this->assertIsList($notices);
         $this->assertSame([[$breachId, 'resolved']], array_map(
             fn (array $notice): array => [$notice['breach_id'], $notice['stage']],
-            $response->json('data'),
+            $notices,
         ));
     }
 
     #[Test]
-    public function when_a_platform_admin_resolves_an_incident_then_it_is_recorded_projected_audited_and_nobody_is_told(): void
+    public function when_staff_resolve_an_incident_then_it_is_recorded_projected_audited_and_nobody_is_told(): void
     {
         // Given an incident at companies_notified affecting companies A and B, its deadline passed;
         // company A's owner asked for a filing and Lesily filed for A; company B did not ask
@@ -344,25 +320,25 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         Mail::fake();
         $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
 
-        // When the platform admin resolves it with a root cause, remediation steps and a summary
-        $response = $this->resolve($this->platformAdmin, $breachId, $this->aResolution());
+        // When staff resolve it with a root cause, remediation steps and a summary
+        $breachIncident = $this->resolve($breachId, $this->aResolution());
 
         // Then the incident is resolved in the event store and the read model, the close is audited,
         // and nobody - neither company nor the regulator - is told
-        $this->assertResolvedAnswered($response);
+        $this->assertResolvedReturned($breachIncident);
         $storedEventId = $this->assertResolutionStored($breachId);
         $this->assertResolutionProjected($breachId);
-        $this->assertResolveAudited($response, $breachId, $storedEventId);
+        $this->assertResolveAudited($breachId, $storedEventId);
         $this->assertNobodyTold();
     }
 
-    protected function resolve(?User $actor, string $breachId, array $body): TestResponse
+    protected function resolve(string $breachId, array $resolution, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->patchJson("/api/v1/admin/breach-incidents/{$breachId}/resolve", $body);
+        return app(ResolveBreachInteractor::class)->execute(
+            ResolveBreachCommand::validateAndCreate([...$resolution, 'breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function aResolution(array $overrides = []): array
@@ -378,8 +354,13 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
     protected function assertNothingResolved(string $breachId, array $before): void
     {
         $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachResolved::class)->count());
+        $this->assertSame(0, $this->resolvedEventCountOf($breachId));
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    protected function resolvedEventCountOf(string $breachId): int
+    {
+        return LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachResolved::class)->count();
     }
 
     public static function provideInvalidResolutions(): array
@@ -397,19 +378,15 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function aLateCompanyOn(string $breachId, Company $company): void
+    protected function resolveRefusedWith(string $breachId, array $overrides = []): BreachResolutionRefusedException
     {
-        $addBreachCompanyCommand = AddBreachCompanyCommand::from([
-            'breachId' => $breachId,
-            'companyId' => $company,
-            'dataTypes' => ['payroll'],
-            'estimatedCount' => 12,
-            'reason' => 'The export also reached this company.',
-        ]);
+        try {
+            $this->resolve($breachId, $this->aResolution($overrides));
+        } catch (BreachResolutionRefusedException $breachResolutionRefusedException) {
+            return $breachResolutionRefusedException;
+        }
 
-        BreachIncident::retrieve($breachId)
-            ->addLateCompany($addBreachCompanyCommand, $this->platformAdmin, ['description' => 'A payroll export was emailed to the wrong recipient.'])
-            ->persist();
+        $this->fail('The close was not refused.');
     }
 
     public static function provideClosedStages(): array
@@ -427,19 +404,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
             ->persist();
     }
 
-    protected function assertResolvedAnswered(TestResponse $response): void
+    protected function assertResolvedReturned(BreachIncidentRecord $breachIncident): void
     {
-        $response->assertOk();
         $this->assertSame(
-            ['resolved', self::ROOT_CAUSE, self::REMEDIATION, self::SUMMARY, $this->platformAdmin->getKey(), self::RESOLVED_AT_JSON],
-            [
-                $response->json('data.stage'),
-                $response->json('data.root_cause'),
-                $response->json('data.remediation_steps'),
-                $response->json('data.resolution_summary'),
-                $response->json('data.resolved_by'),
-                $response->json('data.resolved_at'),
-            ],
+            [BreachStage::Resolved, self::ROOT_CAUSE, self::REMEDIATION, self::SUMMARY, $this->platformAdmin->getKey(), self::RESOLVED_AT_ISO],
+            [$breachIncident->stage, $breachIncident->root_cause, $breachIncident->remediation_steps, $breachIncident->resolution_summary, $breachIncident->resolved_by, $breachIncident->resolved_at?->toIso8601String()],
         );
     }
 
@@ -461,14 +430,10 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
 
     protected function assertResolutionProjected(string $breachId): void
     {
-        $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
-        $this->assertSame(
-            [BreachStage::Resolved, self::ROOT_CAUSE, self::REMEDIATION, self::SUMMARY, $this->platformAdmin->getKey(), self::RESOLVED_AT_ISO],
-            [$breachIncident->stage, $breachIncident->root_cause, $breachIncident->remediation_steps, $breachIncident->resolution_summary, $breachIncident->resolved_by, $breachIncident->resolved_at?->toIso8601String()],
-        );
+        $this->assertResolvedReturned(BreachIncidentRecord::query()->findOrFail($breachId));
     }
 
-    protected function assertResolveAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertResolveAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -485,14 +450,11 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     protected function assertNobodyTold(): void

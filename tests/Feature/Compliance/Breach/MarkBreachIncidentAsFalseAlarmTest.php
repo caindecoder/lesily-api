@@ -3,23 +3,27 @@
 namespace Tests\Feature\Compliance\Breach;
 
 use Closure;
-use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Laravel\Sanctum\Sanctum;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use App\Compliance\Breach\Enums\BreachStage;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachRecorded;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Events\BreachMarkedFalseAlarm;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\Exceptions\BreachFalseAlarmRefusedException;
+use App\Compliance\Breach\UseCases\Commands\MarkBreachFalseAlarmCommand;
+use App\Compliance\Breach\UseCases\Interactors\MarkBreachFalseAlarmInteractor;
 
 class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
 {
@@ -31,8 +35,6 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
 
     protected const string MARKED_AT_ISO = '2026-05-05T10:00:00+00:00';
 
-    protected const string MARKED_AT_JSON = '2026-05-05T10:00:00.000000Z';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,48 +43,22 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
     }
 
     // Sad
-    #[Test]
-    public function when_an_unauthenticated_caller_marks_a_false_alarm_then_it_is_refused_as_unauthenticated(): void
-    {
-        // Given a recorded incident affecting company A
-        $breachId = $this->aRecordedIncident();
-        $before = $this->snapshotOf($breachId);
-
-        // When a caller with no token marks it a false alarm
-        $response = $this->markFalseAlarm(null, $breachId, $this->aFalseAlarm());
-
-        // Then they are refused as unauthenticated and nothing is marked
-        $this->assertUnauthenticated($response);
-        $this->assertNothingMarked($breachId, $before);
-    }
-
-    #[Test]
-    public function when_a_company_owner_marks_a_false_alarm_then_the_admin_surface_is_not_acknowledged(): void
-    {
-        // Given a recorded incident affecting company A, and company A's owner
-        $breachId = $this->aRecordedIncident();
-        $before = $this->snapshotOf($breachId);
-
-        // When the owner marks it a false alarm on the admin surface
-        $response = $this->markFalseAlarm($this->owner, $breachId, $this->aFalseAlarm());
-
-        // Then the admin surface is not acknowledged and nothing is marked
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingMarked($breachId, $before);
-    }
-
     #[Test, DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given a platform admin and no incident with this id
+        // Given another recorded incident affecting company A, and no incident under that id
+        $otherBreachId = $this->aRecordedIncident();
+        $before = $this->snapshotOf($otherBreachId);
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        // When staff mark it a false alarm
+        try {
+            $this->markFalseAlarm($breachId, $this->aFalseAlarm());
+            $this->fail('The unknown incident was marked.');
+        } catch (ModelNotFoundException) {
+        }
 
-        // Then it is not found and nothing is recorded
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertSame(self::READY_MADE_EVENTS, LesilyStoredEvent::query()->count());
-        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+        // Then it is not found, and the other incident is untouched
+        $this->assertNothingMarked($otherBreachId, $before);
     }
 
     #[Test, DataProvider('provideInvalidFalseAlarms')]
@@ -92,11 +68,14 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin marks it a false alarm with one text wrong
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm($override));
-
-        // Then the false alarm is refused on that text and nothing is marked
-        $this->assertValidationRejected($response, $field, $message);
+        // When staff mark it a false alarm with one text wrong
+        try {
+            $this->markFalseAlarm($breachId, $this->aFalseAlarm($override));
+            $this->fail('The invalid false alarm was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then the false alarm is refused on that text
+            $this->assertFieldRefused($validationException, $field, $message);
+        }
         $this->assertNothingMarked($breachId, $before);
     }
 
@@ -109,11 +88,11 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         Notification::fake();
         Mail::fake();
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        // When staff mark it a false alarm
+        $breachFalseAlarmRefusedException = $this->markRefusedWith($breachId);
 
         // Then it is refused because the notices are out, nothing is marked and nobody is told
-        $this->assertRefusedAsNotOpen($response, 'A breach incident is marked a false alarm only before its companies are notified.');
+        $this->assertSame('A breach incident is marked a false alarm only before its companies are notified.', $breachFalseAlarmRefusedException->getMessage());
         $this->assertNothingMarked($breachId, $before);
         $this->assertNobodyTold();
     }
@@ -125,29 +104,29 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $breachId = $closed($this->anIncident())->createOne()->getKey();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        // When staff mark it a false alarm
+        $breachFalseAlarmRefusedException = $this->markRefusedWith($breachId);
 
         // Then it is refused with the stage named, and nothing is marked
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertSame($message, $breachFalseAlarmRefusedException->getMessage());
         $this->assertNothingMarked($breachId, $before);
     }
 
     #[Test]
     public function when_an_incident_already_a_false_alarm_is_marked_again_then_it_is_refused_and_recorded_once(): void
     {
-        // Given a recorded incident affecting company A, already marked a false alarm by the platform admin
+        // Given a recorded incident affecting company A, already marked a false alarm by staff
         $breachId = $this->aRecordedIncident();
-        $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        $this->expectingNoRefusal(fn () => $this->markFalseAlarm($breachId, $this->aFalseAlarm()));
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin marks it a false alarm again
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm(['findings' => 'A second look found the same.']));
+        // When staff mark it a false alarm again
+        $breachFalseAlarmRefusedException = $this->markRefusedWith($breachId, ['findings' => 'A second look found the same.']);
 
         // Then it is refused, the incident is unchanged, and the close is recorded and audited once
-        $this->assertRefusedAsNotOpen($response, 'A breach incident already marked as a false alarm cannot be marked again.');
+        $this->assertSame('A breach incident already marked as a false alarm cannot be marked again.', $breachFalseAlarmRefusedException->getMessage());
         $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(1, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachMarkedFalseAlarm::class)->count());
+        $this->assertSame(1, $this->markedEventCountOf($breachId));
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
@@ -157,13 +136,16 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         // Given a recorded incident affecting company A, and an audit trail that refuses every write
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
-
-        // Then the request fails closed: no BreachMarkedFalseAlarm is recorded and the incident is unchanged
-        $this->assertFailedClosed($response);
+        // When staff mark it a false alarm
+        try {
+            $this->markFalseAlarm($breachId, $this->aFalseAlarm());
+            $this->fail('The false alarm did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails: no BreachMarkedFalseAlarm is recorded and the incident is unchanged
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertNothingMarked($breachId, $before);
     }
 
@@ -176,11 +158,10 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $reason = str_repeat('r', 1000);
         $findings = str_repeat('f', 1000);
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm(['reason' => $reason, 'findings' => $findings]));
+        // When staff mark it a false alarm
+        $this->expectingNoRefusal(fn () => $this->markFalseAlarm($breachId, $this->aFalseAlarm(['reason' => $reason, 'findings' => $findings])));
 
         // Then it is marked with both texts whole
-        $response->assertOk();
         $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
         $this->assertSame([BreachStage::FalseAlarm, $reason, $findings], [$breachIncident->stage, $breachIncident->false_alarm_reason, $breachIncident->false_alarm_findings]);
     }
@@ -193,30 +174,12 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse('2026-05-08T10:00:00Z'));
         BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
 
-        // When the platform admin marks it a false alarm
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        // When staff mark it a false alarm
+        $this->expectingNoRefusal(fn () => $this->markFalseAlarm($breachId, $this->aFalseAlarm()));
 
         // Then it is marked, and the missed deadline stays on the record
-        $response->assertOk();
         $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
         $this->assertSame([BreachStage::FalseAlarm, '2026-05-08T10:00:00+00:00'], [$breachIncident->stage, $breachIncident->deadline_missed_at?->toIso8601String()]);
-    }
-
-    #[Test]
-    public function when_the_body_names_another_incident_then_the_incident_in_the_address_is_marked(): void
-    {
-        // Given two recorded incidents affecting company A
-        $addressed = $this->aRecordedIncident();
-        $other = $this->aRecordedIncident();
-        $otherBefore = $this->snapshotOf($other);
-
-        // When the platform admin marks the first a false alarm, with the second's id in the body
-        $response = $this->markFalseAlarm($this->platformAdmin, $addressed, $this->aFalseAlarm(['breachId' => $other]));
-
-        // Then the incident in the address is marked and the other is untouched
-        $response->assertOk();
-        $this->assertSame(BreachStage::FalseAlarm, BreachIncidentRecord::query()->findOrFail($addressed)->stage);
-        $this->assertSame($otherBefore, $this->snapshotOf($other));
     }
 
     #[Test]
@@ -226,19 +189,32 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
 
         // When staff mark it a false alarm, every statement recorded with its transaction depth
-        $capture = $this->recordedQueriesDuring(fn () => $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm()));
+        $capture = $this->recordedQueriesDuring(fn () => $this->markFalseAlarm($breachId, $this->aFalseAlarm()));
 
         // Then the incident is read under its row lock, inside the action's transaction
         $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_false_alarm_keeps_them_cut_to_size(): void
+    {
+        // Given a recorded incident, and a staff origin whose browser and request id are 300 characters each
+        $breachId = $this->aRecordedIncident();
+
+        // When staff mark it a false alarm from that origin
+        $this->markFalseAlarm($breachId, $this->aFalseAlarm(), $this->oversizedStaffOrigin());
+
+        // Then the false alarm's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachMarkedFalseAlarm);
     }
 
     // Happy
     #[Test]
     public function when_an_incident_is_marked_then_the_queue_shows_it_as_a_false_alarm(): void
     {
-        // Given a recorded incident affecting company A, marked a false alarm by the platform admin
+        // Given a recorded incident affecting company A, marked a false alarm by staff
         $breachId = $this->aRecordedIncident();
-        $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        $this->expectingNoRefusal(fn () => $this->markFalseAlarm($breachId, $this->aFalseAlarm()));
 
         // When staff review the queue at the false-alarm stage
         $breachIncidents = $this->reviewTheQueue(['stage' => 'false_alarm']);
@@ -251,7 +227,7 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_a_platform_admin_marks_a_recorded_incident_then_it_is_recorded_projected_audited_and_nobody_is_told(): void
+    public function when_staff_mark_a_recorded_incident_then_it_is_recorded_projected_audited_and_nobody_is_told(): void
     {
         // Given a recorded incident affecting companies A and B, discovered 20 hours ago
         $breachId = $this->aRecordedIncident(['companies' => [
@@ -262,25 +238,25 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         Mail::fake();
         $this->travelTo(CarbonImmutable::parse(self::MARKED_AT));
 
-        // When the platform admin marks it a false alarm with the reason and the findings
-        $response = $this->markFalseAlarm($this->platformAdmin, $breachId, $this->aFalseAlarm());
+        // When staff mark it a false alarm with the reason and the findings
+        $breachIncident = $this->markFalseAlarm($breachId, $this->aFalseAlarm());
 
         // Then the incident is a false alarm in the event store and the read model, the close is audited,
         // and nobody - neither company nor the regulator - is told, nor any notice recorded
-        $this->assertMarkAnswered($response);
+        $this->assertMarkReturned($breachIncident);
         $storedEventId = $this->assertMarkStored($breachId);
         $this->assertMarkProjected($breachId);
-        $this->assertMarkAudited($response, $breachId, $storedEventId);
+        $this->assertMarkAudited($breachId, $storedEventId);
         $this->assertNobodyTold();
     }
 
-    protected function markFalseAlarm(?User $actor, string $breachId, array $body): TestResponse
+    protected function markFalseAlarm(string $breachId, array $falseAlarm, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->patchJson("/api/v1/admin/breach-incidents/{$breachId}/false-alarm", $body);
+        return app(MarkBreachFalseAlarmInteractor::class)->execute(
+            MarkBreachFalseAlarmCommand::validateAndCreate([...$falseAlarm, 'breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function aFalseAlarm(array $overrides = []): array
@@ -295,8 +271,13 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
     protected function assertNothingMarked(string $breachId, array $before): void
     {
         $this->assertSame($before, $this->snapshotOf($breachId));
-        $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachMarkedFalseAlarm::class)->count());
+        $this->assertSame(0, $this->markedEventCountOf($breachId));
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
+    }
+
+    protected function markedEventCountOf(string $breachId): int
+    {
+        return LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachMarkedFalseAlarm::class)->count();
     }
 
     /**
@@ -312,6 +293,17 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
             'findings that are not text' => [['findings' => ['a list']], 'findings', 'The findings field must be a string.'],
             'findings over 1,000 characters' => [['findings' => str_repeat('a', 1001)], 'findings', 'The findings field must not be greater than 1000 characters.'],
         ];
+    }
+
+    protected function markRefusedWith(string $breachId, array $overrides = []): BreachFalseAlarmRefusedException
+    {
+        try {
+            $this->markFalseAlarm($breachId, $this->aFalseAlarm($overrides));
+        } catch (BreachFalseAlarmRefusedException $breachFalseAlarmRefusedException) {
+            return $breachFalseAlarmRefusedException;
+        }
+
+        $this->fail('The false alarm was not refused.');
     }
 
     protected function assertNobodyTold(): void
@@ -337,18 +329,11 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function assertMarkAnswered(TestResponse $response): void
+    protected function assertMarkReturned(BreachIncidentRecord $breachIncident): void
     {
-        $response->assertOk();
         $this->assertSame(
-            ['false_alarm', self::REASON, self::FINDINGS, $this->platformAdmin->getKey(), self::MARKED_AT_JSON],
-            [
-                $response->json('data.stage'),
-                $response->json('data.false_alarm_reason'),
-                $response->json('data.false_alarm_findings'),
-                $response->json('data.false_alarm_by'),
-                $response->json('data.false_alarm_at'),
-            ],
+            [BreachStage::FalseAlarm, self::REASON, self::FINDINGS, $this->platformAdmin->getKey(), self::MARKED_AT_ISO],
+            [$breachIncident->stage, $breachIncident->false_alarm_reason, $breachIncident->false_alarm_findings, $breachIncident->false_alarm_by, $breachIncident->false_alarm_at?->toIso8601String()],
         );
     }
 
@@ -373,14 +358,10 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
 
     protected function assertMarkProjected(string $breachId): void
     {
-        $breachIncident = BreachIncidentRecord::query()->findOrFail($breachId);
-        $this->assertSame(
-            [BreachStage::FalseAlarm, self::REASON, self::FINDINGS, $this->platformAdmin->getKey(), self::MARKED_AT_ISO],
-            [$breachIncident->stage, $breachIncident->false_alarm_reason, $breachIncident->false_alarm_findings, $breachIncident->false_alarm_by, $breachIncident->false_alarm_at?->toIso8601String()],
-        );
+        $this->assertMarkReturned(BreachIncidentRecord::query()->findOrFail($breachId));
     }
 
-    protected function assertMarkAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertMarkAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -397,13 +378,10 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }
