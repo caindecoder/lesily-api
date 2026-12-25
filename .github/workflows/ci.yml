@@ -408,6 +408,10 @@ jobs:
         # expected and the kill-verdict step below requires it. Infection's two
         # no-source answers → skip, the reason printed. Any other failure fails
         # the step. COLUMNS keeps each answer on one line for the match.
+        # A file can be listed while no line in it is added or changed (a diff
+        # that only deletes): Infection then runs, answers "Could not find any
+        # modified lines" and writes no report. That answer, with exit 0 and no
+        # infection.json, is the third skip; any other run expects its report.
         # Empty suite → skip (initial PHPUnit run exits 1 with "No tests
         # executed!" — session 055 edge; excludes abstract *TestCase.php bases per
         # conv-plan §2.10 from the count).
@@ -446,8 +450,17 @@ jobs:
             echo "report=skipped" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          set +e
+          COLUMNS=200 vendor/bin/infection --git-diff-lines --git-diff-base=origin/${{ github.base_ref }} --logger-github --threads=1 --min-msi=80 --min-covered-msi=85 --ignore-msi-with-no-mutations 2>&1 | tee "$RUNNER_TEMP/infection.txt"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ] && [ ! -f infection.json ] && grep -q 'Could not find any modified lines' "$RUNNER_TEMP/infection.txt"; then
+            echo "No added or changed line to mutate (Infection's answer above) — no report expected."
+            echo "report=skipped" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "report=expected" >> "$GITHUB_OUTPUT"
-          vendor/bin/infection --git-diff-lines --git-diff-base=origin/${{ github.base_ref }} --logger-github --threads=1 --min-msi=80 --min-covered-msi=85 --ignore-msi-with-no-mutations
+          exit "$status"
       - name: Assert every mutation kill was earned by an assertion (OQ-1-167)
         # Backstop for the kill-verdict topology above: fail if any recorded
         # "kill" carries positive evidence it was a DB-race SQLSTATE error or a
