@@ -124,6 +124,16 @@ abstract class BreachIncidentsTestCase extends PlatformAdminTestCase
             ->persist();
     }
 
+    /**
+     * The incident a staff action returns carries its companies, each one's company, and its history, loaded.
+     */
+    protected function assertReturnedWithItsCompaniesAndHistory(BreachIncidentRecord $breachIncident): void
+    {
+        $this->assertTrue($breachIncident->relationLoaded('companies'));
+        $this->assertTrue($breachIncident->companies->every(fn (BreachIncidentCompany $breachIncidentCompany): bool => $breachIncidentCompany->relationLoaded('company')));
+        $this->assertTrue($breachIncident->relationLoaded('amendments'));
+    }
+
     protected function aLateCompanyOn(string $breachId, Company $company): void
     {
         $addBreachCompanyCommand = AddBreachCompanyCommand::from([

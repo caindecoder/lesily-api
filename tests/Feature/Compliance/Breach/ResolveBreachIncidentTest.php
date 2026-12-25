@@ -326,6 +326,7 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
         // Then the incident is resolved in the event store and the read model, the close is audited,
         // and nobody - neither company nor the regulator - is told
         $this->assertResolvedReturned($breachIncident);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertResolutionStored($breachId);
         $this->assertResolutionProjected($breachId);
         $this->assertResolveAudited($breachId, $storedEventId);

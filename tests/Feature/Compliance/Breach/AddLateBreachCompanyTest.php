@@ -303,6 +303,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         // Then Initech is added and notified in the event store and the read model, the action is audited,
         // and only Initech's owner and admins hear Initech's own part
         $this->assertLateCompanyReturned($breachIncident);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertLateCompanyStored($breachId);
         $this->assertLateCompanyProjected($breachId);
         $this->assertAddAudited($breachId, $storedEventId);

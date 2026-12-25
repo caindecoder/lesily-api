@@ -244,6 +244,7 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
         // Then the incident is a false alarm in the event store and the read model, the close is audited,
         // and nobody - neither company nor the regulator - is told, nor any notice recorded
         $this->assertMarkReturned($breachIncident);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertMarkStored($breachId);
         $this->assertMarkProjected($breachId);
         $this->assertMarkAudited($breachId, $storedEventId);

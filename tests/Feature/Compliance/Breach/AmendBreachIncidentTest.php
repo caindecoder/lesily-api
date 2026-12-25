@@ -609,6 +609,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             [BreachStage::Recorded, BreachSeverity::Critical, 'Payroll and bank export left on a shared drive', 'The shared drive was locked and its access log is being reviewed.', [['pii', 'banking']]],
             [$breachIncident->stage, $breachIncident->severity, $breachIncident->description, $breachIncident->measures, $breachIncident->companies->pluck('data_types')->all()],
         );
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertAmendedOnce($breachId, [
             ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
             ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The shared drive was locked and its access log is being reviewed.'],

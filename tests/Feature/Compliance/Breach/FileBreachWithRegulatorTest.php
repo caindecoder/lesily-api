@@ -425,6 +425,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
 
         // Then A's filing is recorded, stamped on A's row and audited, and B is untouched
         $this->assertFiledFor($breachIncident, $this->contosoCompany);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertFilingStored($breachId, $this->contosoCompany);
         $this->assertFilingAudited($breachId, $storedEventId);
         $this->assertSame([null, null], [$this->filingOf($breachId, $this->otherCompany)->filed_at, $this->filingOf($breachId, $this->otherCompany)->filed_body_hash]);
