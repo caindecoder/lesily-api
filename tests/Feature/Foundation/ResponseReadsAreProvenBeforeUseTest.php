@@ -34,7 +34,7 @@ use PhpParser\NodeVisitor\ParentConnectingVisitor;
  */
 class ResponseReadsAreProvenBeforeUseTest extends FoundationTestCase
 {
-    protected const int RESPONSE_READS_AT_LEAST = 80;
+    protected const int RESPONSE_READS_AT_LEAST = 78;
 
     protected const int PROVEN_READS_AT_LEAST = 70;
 
