@@ -371,14 +371,7 @@ class NotifyBreachCompaniesTest extends BreachIncidentsTestCase
 
     protected function assertNotified(BreachIncidentRecord $notifiedBreachIncident, string $breachId): void
     {
-        $this->assertSame(
-            [true, true, true],
-            [
-                $notifiedBreachIncident->relationLoaded('companies'),
-                $notifiedBreachIncident->companies->every(fn (BreachIncidentCompany $breachIncidentCompany): bool => $breachIncidentCompany->relationLoaded('company')),
-                $notifiedBreachIncident->relationLoaded('amendments'),
-            ],
-        );
+        $this->assertReturnedWithItsCompaniesAndHistory($notifiedBreachIncident);
         $this->assertSame([$breachId, BreachStage::CompaniesNotified], [$notifiedBreachIncident->getKey(), $notifiedBreachIncident->stage]);
         $this->assertSame([self::NOTIFIED_AT_JSON], array_values(array_unique([
             $notifiedBreachIncident->companies_notified_at?->toISOString(),

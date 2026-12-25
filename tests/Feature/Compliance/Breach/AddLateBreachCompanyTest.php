@@ -6,26 +6,31 @@ use Closure;
 use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\Test;
 use App\Compliance\Breach\Enums\BreachStage;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachAmendment;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Events\BreachCompanyAdded;
 use App\Compliance\Breach\Enums\BreachAmendmentField;
 use App\Compliance\Breach\Events\BreachCompanyNotified;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Foundation\Notifications\Enums\NotificationType;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use Tests\Feature\Foundation\InteractsWithQueuedReactors;
 use App\Foundation\Notifications\Notifications\SystemNotification;
+use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\Exceptions\LateBreachCompanyRefusedException;
+use App\Compliance\Breach\UseCases\Interactors\AddBreachCompanyInteractor;
 
 class AddLateBreachCompanyTest extends BreachIncidentsTestCase
 {
@@ -36,8 +41,6 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
     protected const string ADDED_AT = '2026-05-06 10:00:00';
 
     protected const string ADDED_AT_ISO = '2026-05-06T10:00:00+00:00';
-
-    protected const string ADDED_AT_JSON = '2026-05-06T10:00:00.000000Z';
 
     protected Company $initechCompany;
 
@@ -55,48 +58,22 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
     }
 
     // Sad
-    #[Test]
-    public function when_an_unauthenticated_caller_adds_a_company_then_it_is_refused_as_unauthenticated(): void
-    {
-        // Given an incident whose companies A and B have been notified
-        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
-        $before = $this->stateOf($breachId);
-
-        // When a caller with no token adds Initech to it
-        $response = $this->addCompany(null, $breachId, $this->aLateCompany());
-
-        // Then they are refused as unauthenticated and nothing is added
-        $this->assertUnauthenticated($response);
-        $this->assertNothingAdded($breachId, $before);
-    }
-
-    #[Test]
-    public function when_a_company_owner_adds_a_company_then_the_admin_surface_is_not_acknowledged(): void
-    {
-        // Given an incident whose companies A and B have been notified, and company A's owner
-        $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
-        $before = $this->stateOf($breachId);
-
-        // When the owner adds Initech on the admin surface
-        $response = $this->addCompany($this->owner, $breachId, $this->aLateCompany());
-
-        // Then the admin surface is not acknowledged and nothing is added
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingAdded($breachId, $before);
-    }
-
     #[Test, DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given a platform admin and no incident with this id
+        // Given another incident whose companies A and B have been notified, and no incident under that id
+        $otherBreachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
+        $before = $this->stateOf($otherBreachId);
 
-        // When the platform admin adds Initech to it
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech to it
+        try {
+            $this->addCompany($breachId, $this->aLateCompany());
+            $this->fail('A company was added to the unknown incident.');
+        } catch (ModelNotFoundException) {
+        }
 
-        // Then it is not found and nothing is recorded or queued
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertSame(self::READY_MADE_EVENTS + count($this->initechMembers) * count(config('lesily.policies')), LesilyStoredEvent::query()->count());
-        $this->assertNoHandlersQueuedFor(BreachCompanyNotified::class);
+        // Then it is not found, the other incident is untouched and nothing is queued
+        $this->assertNothingAdded($otherBreachId, $before);
     }
 
     #[Test, DataProvider('provideInvalidAdditions')]
@@ -106,11 +83,14 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $before = $this->stateOf($breachId);
 
-        // When the platform admin adds Initech with one value wrong
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany($override));
-
-        // Then the addition is refused on that field and nothing is added
-        $this->assertValidationRejected($response, $field, $message);
+        // When staff add Initech with one value wrong
+        try {
+            $this->addCompany($breachId, $this->aLateCompany($override));
+            $this->fail('The invalid addition was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then the addition is refused on that field
+            $this->assertFieldRefused($validationException, $field, $message);
+        }
         $this->assertNothingAdded($breachId, $before);
     }
 
@@ -121,11 +101,11 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->stateOf($breachId);
 
-        // When the platform admin adds Initech as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech as a late company
+        $lateBreachCompanyRefusedException = $this->addRefusedWith($breachId);
 
         // Then it is refused (the list is still corrected through the amendment) and nothing is added
-        $this->assertRefusedAsNotOpen($response, 'A company is added late only after the notices; correct the company list instead.');
+        $this->assertSame('A company is added late only after the notices; correct the company list instead.', $lateBreachCompanyRefusedException->getMessage());
         $this->assertNothingAdded($breachId, $before);
     }
 
@@ -136,11 +116,11 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $closed($this->anIncident())->createOne()->getKey();
         $before = $this->stateOf($breachId);
 
-        // When the platform admin adds Initech as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech as a late company
+        $lateBreachCompanyRefusedException = $this->addRefusedWith($breachId);
 
         // Then it is refused with the stage named, and nothing is added
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertSame($message, $lateBreachCompanyRefusedException->getMessage());
         $this->assertNothingAdded($breachId, $before);
     }
 
@@ -151,11 +131,11 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $before = $this->stateOf($breachId);
 
-        // When the platform admin adds company A again as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany(['companyId' => $this->contosoCompany->getKey()]));
+        // When staff add company A again as a late company
+        $lateBreachCompanyRefusedException = $this->addRefusedWith($breachId, ['companyId' => $this->contosoCompany->getKey()]);
 
         // Then it is refused, nothing is added and no second notice is queued
-        $this->assertRefusedAsNotOpen($response, 'The company is already on this breach incident.');
+        $this->assertSame('The company is already on this breach incident.', $lateBreachCompanyRefusedException->getMessage());
         $this->assertNothingAdded($breachId, $before);
     }
 
@@ -164,14 +144,14 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
     {
         // Given an incident whose companies A and B have been notified, and Initech already added late
         $breachId = $this->anIncidentNotifiedEarlier();
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        $this->expectingNoRefusal(fn () => $this->addCompany($breachId, $this->aLateCompany()));
         $before = $this->stateOf($breachId);
 
-        // When the platform admin adds Initech again
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech again
+        $lateBreachCompanyRefusedException = $this->addRefusedWith($breachId);
 
         // Then it is refused and no second notice is recorded or queued
-        $this->assertRefusedAsNotOpen($response, 'The company is already on this breach incident.');
+        $this->assertSame('The company is already on this breach incident.', $lateBreachCompanyRefusedException->getMessage());
         $this->assertSame($before, $this->stateOf($breachId));
     }
 
@@ -181,13 +161,16 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         // Given an incident whose companies A and B have been notified, and an audit trail that refuses every write
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $before = $this->stateOf($breachId);
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin adds Initech as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
-
-        // Then the request fails closed: neither event is recorded and no row is written
-        $this->assertFailedClosed($response);
+        // When staff add Initech as a late company
+        try {
+            $this->addCompany($breachId, $this->aLateCompany());
+            $this->fail('The addition did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails: neither event is recorded and no row is written
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertNoEventOrRowWritten($breachId, $before);
     }
 
@@ -198,11 +181,10 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         // Given an incident at companies_notified affecting companies A and B
         $breachId = $this->anIncidentNotifiedEarlier();
 
-        // When the platform admin adds Initech as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech as a late company
+        $this->expectingNoRefusal(fn () => $this->addCompany($breachId, $this->aLateCompany()));
 
         // Then no notice has gone out yet: Initech's notice waits on the queue
-        $response->assertOk();
         $this->assertReactorDeferred(BreachCompanyNotified::class, SystemNotification::class);
     }
 
@@ -212,8 +194,8 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         // Given an incident at companies_notified affecting companies A and B
         $breachId = $this->anIncidentNotifiedEarlier();
 
-        // When the platform admin adds Initech with no count, and the notice leaves the queue
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany(['estimatedCount' => null]));
+        // When staff add Initech with no count, and the notice leaves the queue
+        $this->addCompany($breachId, $this->aLateCompany(['estimatedCount' => null]));
         $this->runQueuedHandlersFor(BreachCompanyNotified::class);
 
         // Then Initech's owner and admins are told the count is not known
@@ -231,24 +213,24 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $otherBefore = $this->stateOf($otherBreachId);
 
-        // When the platform admin adds Initech to the second incident as a late company
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech to the second incident as a late company
+        $this->expectingNoRefusal(fn () => $this->addCompany($breachId, $this->aLateCompany()));
 
-        // Then it is added there, and the first incident's record, events and rows are unchanged
-        $response->assertOk();
+        // Then the first incident's record, events and rows are unchanged
         $this->assertSame(array_slice($otherBefore, 0, 2), array_slice($this->stateOf($otherBreachId), 0, 2));
     }
 
     #[Test]
     public function when_two_late_companies_are_added_then_each_audit_row_cites_its_own_event(): void
     {
-        // Given an incident at companies_notified affecting companies A and B, and a fourth company found late too
+        // Given an incident at companies_notified affecting companies A and B, Initech added late,
+        // and a fourth company found late too
         $breachId = $this->anIncidentNotifiedEarlier();
+        $this->expectingNoRefusal(fn () => $this->addCompany($breachId, $this->aLateCompany()));
         $hooliCompany = Company::factory()->named('Hooli Retail')->createOne();
 
-        // When the platform admin adds Initech, then Hooli
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany(['companyId' => $hooliCompany->getKey()]));
+        // When staff add Hooli
+        $this->addCompany($breachId, $this->aLateCompany(['companyId' => $hooliCompany->getKey()]));
 
         // Then each audit row cites the BreachCompanyAdded event of its own company
         $added = LesilyStoredEvent::query()->where('event_class', BreachCompanyAdded::class)->orderBy('id')->pluck('id')->all();
@@ -264,32 +246,18 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->anIncidentNotifiedEarlier();
         $owner = $this->aCompanyMember($this->initechCompany, 'owner');
 
-        // When the platform admin adds Initech as a late company and Initech's owner lists its breach notices
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
-        $response = $this->listNotices($owner, $this->initechCompany);
+        // When staff add Initech as a late company
+        $this->addCompany($breachId, $this->aLateCompany());
 
-        // Then the list holds this incident with Initech's own figures
+        // Then Initech's breach notices list holds this incident with Initech's own figures
+        $response = $this->listNotices($owner, $this->initechCompany);
         $response->assertOk();
+        $notices = $response->json('data');
+        $this->assertIsList($notices);
         $this->assertSame([[$breachId, ['payroll', 'banking'], 15]], array_map(
             fn (array $notice): array => [$notice['breach_id'], $notice['data_types'], $notice['estimated_count']],
-            $response->json('data'),
+            $notices,
         ));
-    }
-
-    #[Test]
-    public function when_a_late_company_is_added_then_its_owner_can_ask_lesily_to_file(): void
-    {
-        // Given an incident at companies_notified affecting companies A and B, Initech added late, and Initech's owner
-        $breachId = $this->anIncidentNotifiedEarlier();
-        $owner = $this->aCompanyMember($this->initechCompany, 'owner');
-        $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
-
-        // When Initech's owner asks Lesily to file with the regulator
-        $response = $this->requestFiling($owner, $this->initechCompany, $breachId);
-
-        // Then the request is taken and Initech's row carries it
-        $response->assertOk();
-        $this->assertNotNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->initechCompany->getKey())->sole()->filing_requested_at);
     }
 
     #[Test]
@@ -299,31 +267,46 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $breachId = $this->anIncidentNotifiedEarlier();
 
         // When staff add a company found late, every statement recorded with its transaction depth
-        $capture = $this->recordedQueriesDuring(fn () => $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany()));
+        $capture = $this->recordedQueriesDuring(fn () => $this->addCompany($breachId, $this->aLateCompany()));
 
         // Then the incident is read under its row lock, inside the action's transaction
         $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
     }
 
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_late_company_keeps_them_cut_to_size(): void
+    {
+        // Given an incident whose companies were notified earlier, and a staff origin whose browser and
+        // request id are 300 characters each
+        $breachId = $this->anIncidentNotifiedEarlier();
+
+        // When staff add Initech from that origin
+        $this->addCompany($breachId, $this->aLateCompany(), $this->oversizedStaffOrigin());
+
+        // Then the addition's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachCompanyAdded);
+    }
+
     // Happy
     #[Test]
-    public function when_a_company_found_late_is_added_then_it_is_recorded_projected_audited_and_told(): void
+    public function when_staff_add_a_company_found_late_then_it_is_recorded_projected_audited_and_told(): void
     {
         // Given an incident at companies_notified affecting companies A and B, whose owners and admins
         // already hold their notices
         $breachId = $this->anIncidentNotifiedEarlier();
         $this->travelTo(self::ADDED_AT);
 
-        // When the platform admin adds Initech with its data types, about 15 people and a reason, and the notice leaves the queue
-        $response = $this->addCompany($this->platformAdmin, $breachId, $this->aLateCompany());
+        // When staff add Initech with its data types, about 15 people and a reason, and the notice leaves the queue
+        $breachIncident = $this->addCompany($breachId, $this->aLateCompany());
         $this->runQueuedHandlersFor(BreachCompanyNotified::class);
 
         // Then Initech is added and notified in the event store and the read model, the action is audited,
         // and only Initech's owner and admins hear Initech's own part
-        $this->assertLateCompanyAnswered($response);
+        $this->assertLateCompanyReturned($breachIncident);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertLateCompanyStored($breachId);
         $this->assertLateCompanyProjected($breachId);
-        $this->assertAddAudited($response, $breachId, $storedEventId);
+        $this->assertAddAudited($breachId, $storedEventId);
         $this->assertOnlyInitechTold();
     }
 
@@ -339,13 +322,13 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         ];
     }
 
-    protected function addCompany(?User $actor, string $breachId, array $body): TestResponse
+    protected function addCompany(string $breachId, array $lateCompany, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/companies", $body);
+        return app(AddBreachCompanyInteractor::class)->execute(
+            AddBreachCompanyCommand::validateAndCreate([...$lateCompany, 'breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function aLateCompany(array $overrides = []): array
@@ -392,6 +375,17 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         ];
     }
 
+    protected function addRefusedWith(string $breachId, array $overrides = []): LateBreachCompanyRefusedException
+    {
+        try {
+            $this->addCompany($breachId, $this->aLateCompany($overrides));
+        } catch (LateBreachCompanyRefusedException $lateBreachCompanyRefusedException) {
+            return $lateBreachCompanyRefusedException;
+        }
+
+        $this->fail('The late company was not refused.');
+    }
+
     public static function provideClosedStages(): array
     {
         return [
@@ -410,20 +404,18 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         return $breachId;
     }
 
-    protected function assertLateCompanyAnswered(TestResponse $response): void
+    protected function assertLateCompanyReturned(BreachIncidentRecord $breachIncident): void
     {
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'companies_notified');
-        $companies = $response->json('data.companies');
-        $this->assertIsArray($companies);
-        $initech = collect($companies)->firstWhere('company_id', $this->initechCompany->getKey());
-        $this->assertIsArray($initech);
-        $this->assertSame([['payroll', 'banking'], 15, self::ADDED_AT_JSON], [$initech['data_types'], $initech['estimated_count'], $initech['notified_at']]);
-        $this->assertSame(['late_company_added', $this->initechCompany->getKey(), self::REASON], [
-            $response->json('data.amendments.0.field'),
-            $response->json('data.amendments.0.company_id'),
-            $response->json('data.amendments.0.reason'),
-        ]);
+        $initechBreachIncidentCompany = $breachIncident->companies->firstWhere('company_id', $this->initechCompany->getKey());
+        $this->assertInstanceOf(BreachIncidentCompany::class, $initechBreachIncidentCompany);
+        $this->assertSame(
+            [BreachStage::CompaniesNotified, ['payroll', 'banking'], 15, self::ADDED_AT_ISO],
+            [$breachIncident->stage, $initechBreachIncidentCompany->data_types, $initechBreachIncidentCompany->estimated_count, $initechBreachIncidentCompany->notified_at?->toIso8601String()],
+        );
+        $this->assertSame(
+            [[BreachAmendmentField::LateCompanyAdded, $this->initechCompany->getKey(), self::REASON]],
+            $breachIncident->amendments->map(fn (BreachAmendment $breachAmendment): array => [$breachAmendment->field, $breachAmendment->company_id, $breachAmendment->reason])->all(),
+        );
     }
 
     protected function assertLateCompanyStored(string $breachId): int
@@ -485,7 +477,7 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
         $this->assertSame(BreachStage::CompaniesNotified, BreachIncidentRecord::query()->findOrFail($breachId)->stage);
     }
 
-    protected function assertAddAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertAddAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -502,14 +494,11 @@ class AddLateBreachCompanyTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 
     protected function assertOnlyInitechTold(): void

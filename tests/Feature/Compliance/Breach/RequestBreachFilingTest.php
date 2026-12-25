@@ -281,6 +281,22 @@ class RequestBreachFilingTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_a_company_added_late_asks_lesily_to_file_then_the_request_is_taken(): void
+    {
+        // Given an incident company A was notified of, company B added late by staff, and B's owner
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aLateCompanyOn($breachId, $this->otherCompany);
+        $owner = $this->anOwnerOf($this->otherCompany);
+
+        // When B's owner asks Lesily to file with the regulator
+        $response = $this->requestFiling($owner, $this->otherCompany, $breachId);
+
+        // Then the request is taken and B's row carries it
+        $response->assertOk();
+        $this->assertNotNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->whereCompany($this->otherCompany)->sole()->filing_requested_at);
+    }
+
+    #[Test]
     public function when_a_company_asks_lesily_to_file_then_the_decision_is_made_under_the_incidents_row_lock(): void
     {
         // Given company A was notified of a breach, and A's owner

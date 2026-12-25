@@ -3,32 +3,33 @@
 namespace Tests\Feature\Compliance\Breach;
 
 use Closure;
-use App\Models\User;
 use RuntimeException;
 use Carbon\CarbonImmutable;
-use Laravel\Sanctum\Sanctum;
-use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Testing\TestResponse;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\Test;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\Http\Responses\ApiErrorCode;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use Database\Factories\BreachIncidentCompanyFactory;
 use App\Compliance\Breach\Events\BreachCompanyNotified;
+use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Foundation\Notifications\Enums\NotificationType;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\Mail\BreachRegulatorNoticeMail;
 use Tests\Feature\Foundation\InteractsWithQueuedReactors;
 use App\Compliance\Breach\Events\BreachFiledWithRegulator;
+use App\Compliance\Breach\Exceptions\BreachFilingNotOpenException;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\UseCases\Commands\FileBreachWithRegulatorCommand;
 use App\Compliance\Breach\Exceptions\RegulatorAddressNotConfiguredException;
+use App\Compliance\Breach\UseCases\Interactors\FileBreachWithRegulatorInteractor;
 
 class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
 {
@@ -37,8 +38,6 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
     protected const string REGULATOR = 'dpa@regulator.test';
 
     protected const string FILED_AT = '2026-05-06 11:15:00';
-
-    protected const string FILED_AT_JSON = '2026-05-06T11:15:00.000000Z';
 
     protected const string FILED_AT_WORDS = '6 May 2026, 11:15 UTC';
 
@@ -53,47 +52,23 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
 
     // Sad
     #[Test]
-    public function when_an_unauthenticated_caller_files_then_they_are_refused(): void
-    {
-        // Given company A asked Lesily to file an incident it was told of
-        $breachIncidentCompany = $this->aFactoryNotice($this->anIncident()->companiesNotified(), fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($this->owner->getKey()));
-        $before = $this->snapshotOf($breachIncidentCompany->breach_incident_id);
-
-        // When a caller with no token files it for company A
-        $response = $this->fileFor(null, $breachIncidentCompany->breach_incident_id, $this->contosoCompany->getKey());
-
-        // Then they are refused as unauthenticated and nothing is filed
-        $this->assertUnauthenticated($response);
-        $this->assertNothingFiled($breachIncidentCompany->breach_incident_id, $before);
-    }
-
-    #[Test]
-    public function when_a_company_owner_files_then_it_is_not_found_and_nothing_is_sent(): void
-    {
-        // Given company A's owner asked Lesily to file an incident A was told of
-        $breachIncidentCompany = $this->aFactoryNotice($this->anIncident()->companiesNotified(), fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $breachIncidentCompanyFactory->filingRequested($this->owner->getKey()));
-        $before = $this->snapshotOf($breachIncidentCompany->breach_incident_id);
-
-        // When the owner files it for company A on the admin surface
-        $response = $this->fileFor($this->owner, $breachIncidentCompany->breach_incident_id, $this->contosoCompany->getKey());
-
-        // Then the admin surface is not acknowledged and nothing is filed
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingFiled($breachIncidentCompany->breach_incident_id, $before);
-    }
-
-    #[Test]
     #[DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given no incident carries the id
+        // Given another incident company A asked Lesily to file, and no incident under that id
+        $otherBreachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $otherBreachId);
+        $before = $this->snapshotOf($otherBreachId);
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A
+        try {
+            $this->fileFor($breachId, $this->contosoCompany->getKey());
+            $this->fail('The unknown incident was filed.');
+        } catch (ModelNotFoundException) {
+        }
 
-        // Then it is not found and nothing is filed
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
+        // Then it is not found, and the other incident is untouched
+        $this->assertNothingFiled($otherBreachId, $before);
     }
 
     #[Test]
@@ -105,11 +80,14 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->aFilingRequestBy($this->otherCompany, $breachId);
         $before = $this->snapshotOf($breachId);
 
-        // When a platform admin files it for a company that is not on it
-        $response = $this->fileFor($this->platformAdmin, $breachId, $companyId($this));
+        // When staff file it for a company that is not on it
+        try {
+            $this->fileFor($breachId, $companyId($this));
+            $this->fail('A company not on the incident was filed for.');
+        } catch (ModelNotFoundException) {
+        }
 
         // Then it is not found and nothing is filed
-        $this->assertResourceNotFoundNoLeak($response);
         $this->assertNothingFiled($breachId, $before);
     }
 
@@ -121,15 +99,15 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $before = $this->snapshotOf($breachId);
         config(['platform.regulator_address' => '']);
-        Exceptions::fake();
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
-
-        // Then the filing is unavailable, the gap is reported and nothing is filed
-        $this->assertRefusedWith($response, Response::HTTP_SERVICE_UNAVAILABLE, ApiErrorCode::RegulatorFilingUnavailable);
-        $response->assertJsonPath('message', 'Filing with the regulator is unavailable: no regulator address is configured.');
-        Exceptions::assertReported(RegulatorAddressNotConfiguredException::class);
+        // When staff file it for company A
+        try {
+            $this->fileFor($breachId, $this->contosoCompany->getKey());
+            $this->fail('The filing went ahead with no regulator address.');
+        } catch (RegulatorAddressNotConfiguredException $regulatorAddressNotConfiguredException) {
+            // Then the filing is unavailable
+            $this->assertSame('A breach filing was refused: platform.regulator_address is empty (MA-124).', $regulatorAddressNotConfiguredException->getMessage());
+        }
         $this->assertNothingFiled($breachId, $before);
     }
 
@@ -141,11 +119,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachIncidentCompany = $this->aFactoryNotice($atStage($this->anIncident()), fn (BreachIncidentCompanyFactory $breachIncidentCompanyFactory): BreachIncidentCompanyFactory => $rowState($breachIncidentCompanyFactory, $this->owner->getKey(), $this->platformAdmin->getKey()));
         $before = $this->snapshotOf($breachIncidentCompany->breach_incident_id);
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachIncidentCompany->breach_incident_id, $this->contosoCompany->getKey());
+        // When staff file it for company A
+        $breachFilingNotOpenException = $this->fileRefusedWith($breachIncidentCompany->breach_incident_id);
 
         // Then the filing is refused with the reason and nothing is filed
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertSame($message, $breachFilingNotOpenException->getMessage());
         $this->assertNothingFiled($breachIncidentCompany->breach_incident_id, $before);
     }
 
@@ -156,29 +134,32 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $before = $this->snapshotOf($breachId);
-        AuditEntry::creating(fn () => throw new RuntimeException('audit store down'));
+        AuditEntry::created(fn () => throw new RuntimeException('audit store down'));
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
-
-        // Then the request fails closed and the filing is rolled back
-        $this->assertFailedClosed($response);
+        // When staff file it for company A
+        try {
+            $this->fileFor($breachId, $this->contosoCompany->getKey());
+            $this->fail('The filing did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails and the filing is rolled back
+            $this->assertSame('audit store down', $runtimeException->getMessage());
+        }
         $this->assertNothingFiledOrAudited($breachId, $before);
     }
 
     #[Test]
-    public function when_an_admin_files_for_a_company_twice_then_the_second_is_refused_and_one_mail_is_queued(): void
+    public function when_staff_file_for_a_company_twice_then_the_second_is_refused_and_one_mail_is_queued(): void
     {
         // Given company A's filing was recorded
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
-        $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
 
-        // When a platform admin files it for company A again
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A again
+        $breachFilingNotOpenException = $this->fileRefusedWith($breachId);
 
         // Then the second filing is refused, and one filing and one send wait in the queue
-        $this->assertRefusedAsNotOpen($response, 'Lesily has already filed this breach with the regulator for the company.');
+        $this->assertSame('Lesily has already filed this breach with the regulator for the company.', $breachFilingNotOpenException->getMessage());
         $this->assertSame(1, LesilyStoredEvent::query()->where('event_class', BreachFiledWithRegulator::class)->count());
         $this->assertSame(1, $this->queuedHandlerCountFor(BreachFiledWithRegulator::class));
     }
@@ -192,11 +173,10 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $this->aFilingRequestBy($this->otherCompany, $breachId);
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
 
         // Then only A's row is filed and B's request still waits
-        $response->assertOk();
         $this->assertNotNull($this->filingOf($breachId, $this->contosoCompany)->filed_at);
         $otherBreachIncidentCompany = $this->filingOf($breachId, $this->otherCompany);
         $this->assertNull($otherBreachIncidentCompany->filed_at);
@@ -213,12 +193,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $second = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $second);
 
-        // When a platform admin files the second for company A
-        $response = $this->fileFor($this->platformAdmin, $second, $this->contosoCompany->getKey());
+        // When staff file the second for company A
+        $breachIncident = $this->expectingNoRefusal(fn () => $this->fileFor($second, $this->contosoCompany->getKey()));
 
         // Then only the second incident's row is filed
-        $response->assertOk();
-        $response->assertJsonPath('data.id', $second);
+        $this->assertSame($second, $breachIncident->getKey());
         $this->assertNotNull($this->filingOf($second, $this->contosoCompany)->filed_at);
         $this->assertNull($this->filingOf($first, $this->contosoCompany)->filed_at);
         $this->assertSame(0, LesilyStoredEvent::query()->where('aggregate_uuid', $first)->where('event_class', BreachFiledWithRegulator::class)->count());
@@ -232,13 +211,12 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->aFilingRequestBy($this->contosoCompany, $first);
         $second = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $second);
-        $this->fileFor($this->platformAdmin, $first, $this->contosoCompany->getKey());
+        $this->expectingNoRefusal(fn () => $this->fileFor($first, $this->contosoCompany->getKey()));
 
-        // When a platform admin files the second for company A
-        $response = $this->fileFor($this->platformAdmin, $second, $this->contosoCompany->getKey());
+        // When staff file the second for company A
+        $this->expectingNoRefusal(fn () => $this->fileFor($second, $this->contosoCompany->getKey()));
 
         // Then each incident's audit row cites that incident's filing
-        $response->assertOk();
         $this->assertAuditCitesTheFilingOf($first, $this->contosoCompany);
         $this->assertAuditCitesTheFilingOf($second, $this->contosoCompany);
     }
@@ -250,13 +228,12 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $this->aFilingRequestBy($this->otherCompany, $breachId);
-        $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
 
-        // When a platform admin files it for company B
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->otherCompany->getKey());
+        // When staff file it for company B
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->otherCompany->getKey()));
 
         // Then each company's filing has its own audit row
-        $response->assertOk();
         $this->assertAuditCitesTheFilingOf($breachId, $this->contosoCompany);
         $this->assertAuditCitesTheFilingOf($breachId, $this->otherCompany);
     }
@@ -268,11 +245,10 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
 
         // Then nothing is sent yet: the mail and the notice wait for the queued reactors
-        $response->assertOk();
         $this->assertReactorDeferred(BreachFiledWithRegulator::class, SystemNotification::class);
         Mail::assertNothingQueued();
     }
@@ -288,12 +264,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         ]);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then the regulator reads A's name, its own data types and its count — and nothing of B
-        $response->assertOk();
         $notice = $this->theRegulatorMail()->noticeText();
         $this->assertStringContainsString($this->contosoCompany->name, $notice);
         $this->assertStringContainsString('Personal data affected: Personal details, National identity card numbers. People affected: 120.', $notice);
@@ -310,12 +285,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $this->correctTheCount($breachId, $this->contosoCompany, 145);
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then the regulator reads 145, while the notice A was sent still records 40
-        $response->assertOk();
         $this->assertStringContainsString('People affected: 145.', $this->theRegulatorMail()->noticeText());
         $this->assertSame(['145', '40'], [$this->partOf(BreachFiledWithRegulator::class, $breachId)['count'], $this->partOf(BreachCompanyNotified::class, $breachId)['count']]);
     }
@@ -327,12 +301,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncidentOf([['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => null]]);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then the regulator reads that the count is not yet known
-        $response->assertOk();
         $this->assertStringContainsString('People affected: Not yet known.', $this->theRegulatorMail()->noticeText());
     }
 
@@ -342,14 +315,13 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         // Given company A's filing was recorded, and the app's name in the mail layout changes before the queue runs
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         config(['app.name' => 'Lesily (renamed)']);
 
         // When the queued reactors run
         $this->runTheFilingReactors();
 
         // Then the notice the regulator receives still hashes to the stored value
-        $response->assertOk();
         $this->assertRegulatorMailed((string) $this->filingOf($breachId, $this->contosoCompany)->filed_body_hash);
     }
 
@@ -359,14 +331,13 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         // Given company A's filing was recorded, and the configured regulator address changes before the queue runs
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         config(['platform.regulator_address' => 'new-dpa@regulator.test']);
 
         // When the queued reactors run
         $this->runTheFilingReactors();
 
         // Then the mail goes to the address the filing named
-        $response->assertOk();
         $this->assertRegulatorMailed((string) $this->filingOf($breachId, $this->contosoCompany)->filed_body_hash);
     }
 
@@ -379,12 +350,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $others = [$this->aCompanyMember($this->company, 'hr_officer'), $this->member];
         $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then only the owner and the admin are told
-        $response->assertOk();
         $this->assertToldFiled($this->contosoCompany, $breachId);
         foreach ($others as $member) {
             Notification::assertNothingSentTo($member);
@@ -400,12 +370,11 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $others = [$this->aCompanyMember($this->otherCompany, 'owner'), $this->aCompanyMember($this->otherCompany, 'admin')];
         $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then A's owner and admin are told Lesily filed for them, and B's people hear nothing
-        $response->assertOk();
         $this->assertToldFiled($this->contosoCompany, $breachId);
         foreach ($others as $member) {
             Notification::assertNothingSentTo($member);
@@ -421,28 +390,44 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
 
         // When staff file it for company A, every statement recorded with its transaction depth
-        $capture = $this->recordedQueriesDuring(fn () => $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey()));
+        $capture = $this->recordedQueriesDuring(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
 
         // Then the incident is read under its row lock, inside the action's transaction
         $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
     }
 
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_filing_keeps_them_cut_to_size(): void
+    {
+        // Given an incident company A was notified of, whose owner asked Lesily to file, and a staff origin
+        // whose browser and request id are 300 characters each
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $breachId);
+
+        // When staff file it for company A from that origin
+        $this->fileFor($breachId, $this->contosoCompany->getKey(), $this->oversizedStaffOrigin());
+
+        // Then the filing's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachFiledWithRegulator);
+    }
+
     // Happy
     #[Test]
-    public function when_an_admin_files_for_a_company_that_asked_then_it_is_recorded_projected_and_audited(): void
+    public function when_staff_file_for_a_company_that_asked_then_it_is_recorded_projected_and_audited(): void
     {
         // Given an incident told to companies A and B, where only A's owner asked Lesily to file
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
         $this->travelTo(CarbonImmutable::parse(self::FILED_AT));
 
-        // When a platform admin files it for company A
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A
+        $breachIncident = $this->fileFor($breachId, $this->contosoCompany->getKey());
 
         // Then A's filing is recorded, stamped on A's row and audited, and B is untouched
-        $this->assertFiledFor($response, $this->contosoCompany, $this->platformAdmin);
-        $storedEventId = $this->assertFilingStored($breachId, $this->contosoCompany, $this->platformAdmin);
-        $this->assertFilingAudited($response, $breachId, $storedEventId);
+        $this->assertFiledFor($breachIncident, $this->contosoCompany);
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
+        $storedEventId = $this->assertFilingStored($breachId, $this->contosoCompany);
+        $this->assertFilingAudited($breachId, $storedEventId);
         $this->assertSame([null, null], [$this->filingOf($breachId, $this->otherCompany)->filed_at, $this->filingOf($breachId, $this->otherCompany)->filed_body_hash]);
     }
 
@@ -453,22 +438,21 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $this->aFilingRequestBy($this->contosoCompany, $breachId);
 
-        // When a platform admin files it for company A and the queued reactors run
-        $response = $this->fileFor($this->platformAdmin, $breachId, $this->contosoCompany->getKey());
+        // When staff file it for company A and the queued reactors run
+        $this->expectingNoRefusal(fn () => $this->fileFor($breachId, $this->contosoCompany->getKey()));
         $this->runTheFilingReactors();
 
         // Then one mail goes to the configured regulator address, its body the one the stored hash was taken from
-        $response->assertOk();
         $this->assertRegulatorMailed((string) $this->filingOf($breachId, $this->contosoCompany)->filed_body_hash);
     }
 
-    protected function fileFor(?User $actor, string $breachId, string $companyId): TestResponse
+    protected function fileFor(string $breachId, string $companyId, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->postJson("/api/v1/admin/breach-incidents/{$breachId}/companies/{$companyId}/filing");
+        return app(FileBreachWithRegulatorInteractor::class)->execute(
+            FileBreachWithRegulatorCommand::validateAndCreate(['breachId' => $breachId, 'company' => $companyId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     /**
@@ -526,6 +510,17 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
                 'A false alarm is not filed with the regulator.',
             ],
         ];
+    }
+
+    protected function fileRefusedWith(string $breachId): BreachFilingNotOpenException
+    {
+        try {
+            $this->fileFor($breachId, $this->contosoCompany->getKey());
+        } catch (BreachFilingNotOpenException $breachFilingNotOpenException) {
+            return $breachFilingNotOpenException;
+        }
+
+        $this->fail('The filing was not refused.');
     }
 
     /**
@@ -613,30 +608,26 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         }
     }
 
-    protected function assertFiledFor(TestResponse $response, Company $company, User $platformAdmin): void
+    protected function assertFiledFor(BreachIncidentRecord $breachIncident, Company $company): void
     {
-        $response->assertOk();
-        $companies = $response->json('data.companies');
-        $this->assertIsArray($companies);
-        $block = collect($companies)->firstWhere('company_id', $company->getKey());
-        $this->assertSame(['companies_notified', self::FILED_AT_JSON], [$response->json('data.stage'), $block['filed_at'] ?? null]);
+        $returnedBreachIncidentCompany = $breachIncident->companies->firstWhere('company_id', $company->getKey());
+        $this->assertInstanceOf(BreachIncidentCompany::class, $returnedBreachIncidentCompany);
+        $this->assertSame(['companies_notified', self::FILED_AT], [$breachIncident->stage->value, $returnedBreachIncidentCompany->filed_at?->format('Y-m-d H:i:s')]);
 
-        $breachId = $response->json('data.id');
-        $this->assertIsString($breachId);
-        $breachIncidentCompany = $this->filingOf($breachId, $company);
+        $breachIncidentCompany = $this->filingOf($breachIncident->getKey(), $company);
         $this->assertNotNull($breachIncidentCompany->filed_at);
         $this->assertTrue(CarbonImmutable::parse(self::FILED_AT)->equalTo($breachIncidentCompany->filed_at));
-        $this->assertSame($platformAdmin->getKey(), $breachIncidentCompany->filed_by);
+        $this->assertSame($this->platformAdmin->getKey(), $breachIncidentCompany->filed_by);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $breachIncidentCompany->filed_body_hash);
     }
 
-    protected function assertFilingStored(string $breachId, Company $company, User $platformAdmin): int
+    protected function assertFilingStored(string $breachId, Company $company): int
     {
         $eloquentStoredEvent = LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachFiledWithRegulator::class)->sole();
         $properties = $eloquentStoredEvent->event_properties;
 
         $this->assertSame(
-            [$breachId, $company->getKey(), $company->name, $platformAdmin->getKey(), self::REGULATOR, $this->filingOf($breachId, $company)->filed_body_hash],
+            [$breachId, $company->getKey(), $company->name, $this->platformAdmin->getKey(), self::REGULATOR, $this->filingOf($breachId, $company)->filed_body_hash],
             [$properties['breachId'], $properties['companyId'], $properties['companyName'], $properties['filedByUserId'], $properties['regulatorAddress'], $properties['bodyHash']],
         );
         $this->assertTrue(CarbonImmutable::parse(self::FILED_AT)->equalTo(CarbonImmutable::parse($properties['filedAt'])));
@@ -644,7 +635,7 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
         return (int) $eloquentStoredEvent->getKey();
     }
 
-    protected function assertFilingAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertFilingAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -661,13 +652,10 @@ class FileBreachWithRegulatorTest extends BreachIncidentsTestCase
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }

@@ -259,10 +259,7 @@ class RecordBreachIncidentTest extends BreachIncidentsTestCase
                 $breachIncident->recorded_at->toISOString(), $breachIncident->recorded_by,
             ],
         );
-        $this->assertSame(
-            [true, true, true],
-            [$breachIncident->relationLoaded('companies'), $breachIncident->companies->sole()->relationLoaded('company'), $breachIncident->relationLoaded('amendments')],
-        );
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $this->assertSame([$this->contosoCompany->getKey()], $breachIncident->companies->pluck('company_id')->all());
     }
 

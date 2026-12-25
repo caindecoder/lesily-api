@@ -3,26 +3,34 @@
 namespace Tests\Feature\Compliance\Breach;
 
 use Closure;
-use App\Models\User;
+use Throwable;
 use RuntimeException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
-use Laravel\Sanctum\Sanctum;
 use App\Companies\Entities\Company;
-use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
+use App\Compliance\Breach\Enums\BreachStage;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Enums\BreachDataType;
+use App\Compliance\Breach\Enums\BreachSeverity;
 use App\Compliance\Breach\Events\BreachAmended;
+use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachAmendment;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Database\Factories\BreachIncidentRecordFactory;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use App\Compliance\Breach\Exceptions\NothingToAmendException;
+use App\Compliance\Breach\UseCases\Commands\AmendBreachCommand;
 use App\Compliance\Breach\UseCases\Commands\AddBreachCompanyCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Compliance\Breach\Exceptions\BreachAmendmentRefusedException;
+use App\Compliance\Breach\UseCases\Interactors\AmendBreachInteractor;
 
 class AmendBreachIncidentTest extends BreachIncidentsTestCase
 {
@@ -32,6 +40,8 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
 
     protected const string REASON = 'An earlier log entry showed the export reached a second shared folder.';
 
+    protected const string NOTHING_TO_AMEND = 'Nothing to amend: every value sent matches the incident.';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -40,48 +50,22 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     // Sad
-    #[Test]
-    public function when_an_unauthenticated_caller_amends_an_incident_then_it_is_refused_as_unauthenticated(): void
-    {
-        // Given a recorded incident
-        $breachId = $this->aRecordedIncident();
-        $before = $this->snapshotOf($breachId);
-
-        // When a caller with no token corrects its description
-        $response = $this->amendIncident(null, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
-
-        // Then they are refused as unauthenticated and nothing is amended
-        $this->assertUnauthenticated($response);
-        $this->assertNothingAmended($breachId, $before);
-    }
-
-    #[Test]
-    public function when_a_company_owner_amends_an_incident_then_the_admin_surface_is_not_acknowledged(): void
-    {
-        // Given a recorded incident affecting company A, and company A's owner
-        $breachId = $this->aRecordedIncident();
-        $before = $this->snapshotOf($breachId);
-
-        // When the owner corrects its description on the admin surface
-        $response = $this->amendIncident($this->owner, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
-
-        // Then the admin surface is not acknowledged and nothing is amended
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertNothingAmended($breachId, $before);
-    }
-
     #[Test, DataProvider('provideUnknownBreachIds')]
     public function when_the_incident_does_not_exist_then_it_is_not_found(string $breachId): void
     {
-        // Given a platform admin and no incident with this id
-        $correction = $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']);
+        // Given another recorded incident, and no incident under that id
+        $otherBreachId = $this->aRecordedIncident();
+        $before = $this->snapshotOf($otherBreachId);
 
-        // When the platform admin corrects it
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $correction);
+        // When staff correct it
+        try {
+            $this->amendIncident($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+            $this->fail('The unknown incident was corrected.');
+        } catch (ModelNotFoundException) {
+        }
 
-        // Then it is not found and nothing is amended
-        $this->assertResourceNotFoundNoLeak($response);
-        $this->assertSame(0, LesilyStoredEvent::query()->where('event_class', BreachAmended::class)->count());
+        // Then it is not found, and the other incident is untouched
+        $this->assertNothingAmended($otherBreachId, $before);
     }
 
     #[Test, DataProvider('provideInvalidAmendments')]
@@ -91,26 +75,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the correction
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->correctionWith($changes));
-
-        // Then it is refused on that value and nothing is amended
-        $this->assertValidationRejected($response, $field, $message);
-        $this->assertNothingAmended($breachId, $before);
-    }
-
-    #[Test, DataProvider('provideFieldsThatCannotBeAmended')]
-    public function when_a_field_that_cannot_be_amended_is_sent_then_it_is_refused_and_nothing_is_amended(string $field, string $value): void
-    {
-        // Given a recorded incident
-        $breachId = $this->aRecordedIncident();
-        $before = $this->snapshotOf($breachId);
-
-        // When the platform admin sends a correction that also sets a field no correction may set
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive', $field => $value]));
-
-        // Then it is refused on that field and nothing is amended
-        $this->assertValidationRejected($response, $field, 'This field cannot be updated.');
+        // When staff send the correction
+        try {
+            $this->amendIncident($breachId, $this->correctionWith($changes));
+            $this->fail('The invalid correction was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then it is refused on that value
+            $this->assertFieldRefused($validationException, $field, $message);
+        }
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -122,11 +94,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $before = $this->snapshotOf($breachId);
         $this->travelTo(CarbonImmutable::parse('2026-05-06T09:00:00Z'));
 
-        // When the platform admin corrects the discovery moment to 2026-05-05 12:00 UTC, after the recording
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T12:00:00Z']));
-
-        // Then it is refused on the discovery moment and nothing is amended
-        $this->assertValidationRejected($response, 'dateDiscovered', 'The date discovered cannot be later than when the incident was recorded.');
+        // When staff correct the discovery moment to 2026-05-05 12:00 UTC, after the recording
+        try {
+            $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T12:00:00Z']));
+            $this->fail('A discovery after the recording was accepted.');
+        } catch (ValidationException $validationException) {
+            // Then it is refused on the discovery moment
+            $this->assertFieldRefused($validationException, 'dateDiscovered', 'The date discovered cannot be later than when the incident was recorded.');
+        }
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -137,11 +112,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends a correction whose every value is the current one
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection($changes));
+        // When staff send a correction whose every value is the current one
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection($changes));
 
         // Then it is refused as nothing to amend, and no event, history or audit row is written
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -152,11 +127,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends company A with the same data types and count
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->correctionWith([]));
+        // When staff send company A with the same data types and count
+        $throwable = $this->amendRefusedWith($breachId, $this->correctionWith([]));
 
         // Then it is refused as nothing to amend and nothing is amended
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -167,11 +142,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $closed($this->anIncident())->createOne()->getKey();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin corrects its description
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+        // When staff correct its description
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
 
         // Then the correction is refused with the stage named, and nothing is amended
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertRefusedAs(BreachAmendmentRefusedException::class, $message, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -182,11 +157,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin changes a fact the notices locked
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection($change));
+        // When staff change a fact the notices locked
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection($change));
 
         // Then the correction is refused with the fact named, the deadline stays 2026-05-07 14:00 UTC, and nothing is amended
-        $this->assertRefusedAsNotOpen($response, $message);
+        $this->assertRefusedAs(BreachAmendmentRefusedException::class, $message, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -197,11 +172,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the company list with company A only
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
+        // When staff send the company list with company A only
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
 
         // Then the correction is refused as the list is locked, and company B is still on the incident
-        $this->assertRefusedAsNotOpen($response, 'The company list is locked once the companies are notified.');
+        $this->assertRefusedAs(BreachAmendmentRefusedException::class, 'The company list is locked once the companies are notified.', $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -212,11 +187,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the company list with companies A and B
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany), $this->aNotifiedPartOf($this->otherCompany)]]));
+        // When staff send the company list with companies A and B
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany), $this->aNotifiedPartOf($this->otherCompany)]]));
 
         // Then the correction is refused as the list is locked, and only company A is on the incident
-        $this->assertRefusedAsNotOpen($response, 'The company list is locked once the companies are notified.');
+        $this->assertRefusedAs(BreachAmendmentRefusedException::class, 'The company list is locked once the companies are notified.', $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -226,13 +201,16 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident, and an audit trail that refuses the next row
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
-        AuditEntry::creating(fn () => throw new RuntimeException('induced audit failure'));
+        AuditEntry::created(fn () => throw new RuntimeException('induced audit failure'));
 
-        // When the platform admin corrects its description
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
-
-        // Then the request fails closed and the event, the rows and the history are rolled back
-        $this->assertFailedClosed($response);
+        // When staff correct its description
+        try {
+            $this->amendIncident($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+            $this->fail('The correction did not fail.');
+        } catch (RuntimeException $runtimeException) {
+            // Then it fails and the event, the rows and the history are rolled back
+            $this->assertSame('induced audit failure', $runtimeException->getMessage());
+        }
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -243,11 +221,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the same instant written at +05:30
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T19:30:00+05:30']));
+        // When staff send the same instant written at +05:30
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T19:30:00+05:30']));
 
         // Then it is refused as nothing to amend
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -261,14 +239,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         ]]);
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends company B first and company A's data types the other way round
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff send company B first and company A's data types the other way round
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['companies' => [
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 7],
             ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['banking', 'pii'], 'estimatedCount' => 40],
         ]]));
 
         // Then it is refused as nothing to amend
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertNothingAmended($breachId, $before);
     }
 
@@ -277,14 +255,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     {
         // Given a recorded incident whose description was already corrected once
         $breachId = $this->aRecordedIncident();
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+        $this->expectingNoRefusal(fn () => $this->amendIncident($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive'])));
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the corrected description again
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+        // When staff send the corrected description again
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
 
         // Then it is refused as nothing to amend, and the history keeps the one change
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertSame($before, $this->snapshotOf($breachId));
         $this->assertSame(1, BreachAmendment::query()->count());
     }
@@ -294,14 +272,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     {
         // Given a recorded incident whose company B was already dropped, leaving company A
         $breachId = $this->aRecordedIncident(['companies' => [$this->aNotifiedPartOf($this->contosoCompany), $this->aNotifiedPartOf($this->otherCompany)]]);
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
+        $this->expectingNoRefusal(fn () => $this->amendIncident($breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]])));
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends company A only again
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
+        // When staff send company A only again
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
 
         // Then it is refused as nothing to amend, and the history keeps the one removal
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertSame($before, $this->snapshotOf($breachId));
         $this->assertSame(1, BreachAmendment::query()->count());
     }
@@ -311,14 +289,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     {
         // Given a recorded incident affecting company A, already corrected once
         $breachId = $this->aRecordedIncident(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]);
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection($correction($this)));
+        $this->expectingNoRefusal(fn () => $this->amendIncident($breachId, $this->aCorrection($correction($this))));
         $before = $this->snapshotOf($breachId);
 
-        // When the platform admin sends the same correction again
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection($correction($this)));
+        // When staff send the same correction again
+        $throwable = $this->amendRefusedWith($breachId, $this->aCorrection($correction($this)));
 
         // Then it is refused as nothing to amend, and the history keeps the first correction only
-        $this->assertValidationRejected($response, 'amendment', 'Nothing to amend: every value sent matches the incident.');
+        $this->assertRefusedAs(NothingToAmendException::class, self::NOTHING_TO_AMEND, $throwable);
         $this->assertSame($before, $this->snapshotOf($breachId));
         $this->assertSame(1, LesilyStoredEvent::query()->where('aggregate_uuid', $breachId)->where('event_class', BreachAmended::class)->count());
     }
@@ -330,15 +308,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given an incident discovered 2026-05-04 14:00 UTC with severity high, whose company A was notified
         $breachId = $this->aNotifiedIncident($this->contosoCompany);
 
-        // When the platform admin sends the same discovery moment and severity beside a new description
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+        // When staff send the same discovery moment and severity beside a new description
+        $this->amendIncident($breachId, $this->aCorrection([
             'dateDiscovered' => '2026-05-04T14:00:00Z',
             'severity' => 'high',
             'description' => 'Payroll and bank export left on a shared drive',
         ]));
 
         // Then only the description is amended
-        $response->assertOk();
         $this->assertAmendedOnce($breachId, [
             ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
         ]);
@@ -350,14 +327,13 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident with severity high
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin sends the same severity beside new measures
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+        // When staff send the same severity beside new measures
+        $this->amendIncident($breachId, $this->aCorrection([
             'severity' => 'high',
             'measures' => 'The shared drive was locked and its access log is being reviewed.',
         ]));
 
         // Then only the measures are recorded as changed
-        $response->assertOk();
         $this->assertHistory($breachId, [
             ['measures', null, 'The recipient was asked to delete the file; exports now need a second check.', 'The shared drive was locked and its access log is being reviewed.'],
         ]);
@@ -369,13 +345,12 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident affecting company A, about 40 people
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin clears company A's count
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff clear company A's count
+        $this->amendIncident($breachId, $this->aCorrection(['companies' => [
             ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => null],
         ]]));
 
         // Then the count is recorded as unknown, on the company row and in the history
-        $response->assertOk();
         $this->assertNull(BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->sole()->estimated_count);
         $this->assertHistory($breachId, [['estimated_count', $this->contosoCompany->getKey(), 40, null]]);
     }
@@ -388,13 +363,12 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
         BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
 
-        // When the platform admin corrects the discovery moment so the new deadline falls at or just after now
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => $correctedDiscovery]));
+        // When staff correct the discovery moment so the new deadline falls at or just after now
+        $breachIncident = $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => $correctedDiscovery]));
 
         // Then the flag is cleared only when the new deadline is still ahead
-        $response->assertOk();
         $this->assertSame($cleared, BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at === null);
-        $this->assertSame($cleared, $response->json('data.deadline_missed_at') === null);
+        $this->assertSame($cleared, $breachIncident->deadline_missed_at === null);
     }
 
     #[Test]
@@ -405,13 +379,12 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
         $this->travelTo(CarbonImmutable::parse('2026-05-08T00:00:00Z'));
         BreachIncident::retrieve($breachId)->flagMissedDeadline(CarbonImmutable::now())->persist();
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T20:00:00Z']));
+        $this->expectingNoRefusal(fn () => $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-04T20:00:00Z'])));
 
-        // When the platform admin corrects the discovery moment again, to the recording moment 2026-05-05 09:00 UTC - due 2026-05-08 09:00, ahead
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T09:00:00Z']));
+        // When staff correct the discovery moment again, to the recording moment 2026-05-05 09:00 UTC - due 2026-05-08 09:00, ahead
+        $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-05T09:00:00Z']));
 
         // Then the flag the first correction kept is cleared
-        $response->assertOk();
         $this->assertNull(BreachIncidentRecord::query()->findOrFail($breachId)->deadline_missed_at);
     }
 
@@ -420,10 +393,10 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     {
         // Given a recorded incident whose description was corrected once
         $breachId = $this->aRecordedIncident();
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']));
+        $this->expectingNoRefusal(fn () => $this->amendIncident($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive'])));
 
-        // When the platform admin corrects its measures
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['measures' => 'The shared drive was locked and its access log is being reviewed.']));
+        // When staff correct its measures
+        $this->amendIncident($breachId, $this->aCorrection(['measures' => 'The shared drive was locked and its access log is being reviewed.']));
 
         // Then each correction's audit row cites that correction's event, in order
         $this->assertSame(
@@ -439,14 +412,13 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aNotifiedIncident($this->contosoCompany, $this->otherCompany);
         Notification::fake();
 
-        // When the platform admin corrects a fact the notices leave open
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection($correction($this)));
+        // When staff correct a fact the notices leave open
+        $breachIncident = $this->amendIncident($breachId, $this->aCorrection($correction($this)));
 
         // Then the change is recorded and shown at the companies-notified stage, and nobody is told
-        $response->assertOk();
-        $response->assertJsonPath('data.stage', 'companies_notified');
+        $this->assertSame(BreachStage::CompaniesNotified, $breachIncident->stage);
         $this->assertAmendedOnce($breachId, [$change($this)]);
-        $this->assertSame($change($this)['new'], $shown($this, $response));
+        $this->assertSame($change($this)['new'], $shown($this, $breachIncident));
         Notification::assertNothingSent();
     }
 
@@ -461,8 +433,8 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $owner = $this->anOwnerOf($this->otherCompany);
         Notification::fake();
 
-        // When the platform admin corrects company A's count to 145
-        $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff correct company A's count to 145
+        $this->amendIncident($breachId, $this->aCorrection(['companies' => [
             ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 145],
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 30],
         ]]));
@@ -483,14 +455,13 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             'breachId' => $breachId, 'company' => $initechCompany, 'dataTypes' => [BreachDataType::Payroll], 'estimatedCount' => 15, 'reason' => self::REASON,
         ]), $this->platformAdmin, ['description' => 'A payroll export was emailed to the wrong recipient.'])->persist();
 
-        // When the platform admin corrects Initech's count to 20, sending the whole list with Initech on it
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff correct Initech's count to 20, sending the whole list with Initech on it
+        $this->amendIncident($breachId, $this->aCorrection(['companies' => [
             ['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['pii'], 'estimatedCount' => 40],
             ['companyId' => $initechCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 20],
         ]]));
 
         // Then the correction is taken: one count change for Initech, 15 to 20, and Initech's row reads 20
-        $response->assertOk();
         $breachAmendment = BreachAmendment::query()->where('breach_incident_id', $breachId)->where('field', 'estimated_count')->sole();
         $this->assertSame([$initechCompany->getKey(), 15, 20], [$breachAmendment->company_id, $breachAmendment->old_value, $breachAmendment->new_value]);
         $this->assertSame(20, BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $initechCompany->getKey())->sole()->estimated_count);
@@ -502,14 +473,13 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident affecting company A
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin sends company A and company B (payroll, about 7 people)
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff send company A and company B (payroll, about 7 people)
+        $breachIncident = $this->amendIncident($breachId, $this->aCorrection(['companies' => [
             $this->aNotifiedPartOf($this->contosoCompany),
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 7],
         ]]));
 
         // Then company B joins the incident, added by the platform admin now, and the addition is in the history
-        $response->assertOk();
         $breachIncidentCompany = BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->where('company_id', $this->otherCompany->getKey())->sole();
         $this->assertSame([['payroll'], 7, $this->platformAdmin->getKey(), '2026-05-05 09:00:00'], [$breachIncidentCompany->data_types, $breachIncidentCompany->estimated_count, $breachIncidentCompany->added_by, $breachIncidentCompany->added_at->toDateTimeString()]);
         $this->assertHistory($breachId, [['company_added', $this->otherCompany->getKey(), null, ['dataTypes' => ['payroll'], 'estimatedCount' => 7]]]);
@@ -521,11 +491,10 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident affecting companies A and B (each pii, about 40 people)
         $breachId = $this->aRecordedIncident(['companies' => [$this->aNotifiedPartOf($this->contosoCompany), $this->aNotifiedPartOf($this->otherCompany)]]);
 
-        // When the platform admin sends company A only
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
+        // When staff send company A only
+        $this->amendIncident($breachId, $this->aCorrection(['companies' => [$this->aNotifiedPartOf($this->contosoCompany)]]));
 
         // Then company B leaves the incident and its removal, with its figures, is in the history
-        $response->assertOk();
         $this->assertSame([$this->contosoCompany->getKey()], BreachIncidentCompany::query()->where('breach_incident_id', $breachId)->pluck('company_id')->all());
         $this->assertHistory($breachId, [['company_removed', $this->otherCompany->getKey(), ['dataTypes' => ['pii'], 'estimatedCount' => 40], null]]);
     }
@@ -539,13 +508,12 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['banking', 'pii'], 'estimatedCount' => 40],
         ]]);
 
-        // When the platform admin sends company B only, its data types now banking and payroll, about 12 people
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['companies' => [
+        // When staff send company B only, its data types now banking and payroll, about 12 people
+        $this->amendIncident($breachId, $this->aCorrection(['companies' => [
             ['companyId' => $this->otherCompany->getKey(), 'dataTypes' => ['banking', 'payroll'], 'estimatedCount' => 12],
         ]]));
 
         // Then company A's removal and both of company B's changes are recorded in one event
-        $response->assertOk();
         $this->assertAmendedOnce($breachId, [
             ['field' => 'company_removed', 'companyId' => $this->contosoCompany->getKey(), 'old' => ['dataTypes' => ['pii'], 'estimatedCount' => 40], 'new' => null],
             ['field' => 'data_types', 'companyId' => $this->otherCompany->getKey(), 'old' => ['banking', 'pii'], 'new' => ['banking', 'payroll']],
@@ -560,10 +528,23 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         $breachId = $this->aRecordedIncident();
 
         // When staff correct its discovery moment, every statement recorded with its transaction depth
-        $capture = $this->recordedQueriesDuring(fn () => $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z'])));
+        $capture = $this->recordedQueriesDuring(fn () => $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z'])));
 
         // Then the incident is read under its row lock, inside the action's transaction
         $this->assertDecidedUnderTheRowLockOf('breach_incidents', $capture);
+    }
+
+    #[Test]
+    public function when_the_browser_and_request_ids_are_oversized_then_the_correction_keeps_them_cut_to_size(): void
+    {
+        // Given a recorded incident, and a staff origin whose browser and request id are 300 characters each
+        $breachId = $this->aRecordedIncident();
+
+        // When staff correct its description from that origin
+        $this->amendIncident($breachId, $this->aCorrection(['description' => 'Payroll and bank export left on a shared drive']), $this->oversizedStaffOrigin());
+
+        // Then the correction's audit row keeps both cut to the column's 255 characters
+        $this->assertStaffRowKeptCutToSize(AuditAction::BreachAmended);
     }
 
     // Happy
@@ -573,12 +554,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident discovered 2026-05-04 14:00 UTC, due 2026-05-07 14:00 UTC
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin corrects the discovery moment to 2026-05-03 20:00 UTC
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z']));
+        // When staff correct the discovery moment to 2026-05-03 20:00 UTC
+        $breachIncident = $this->amendIncident($breachId, $this->aCorrection(['dateDiscovered' => '2026-05-03T20:00:00Z']));
 
         // Then the deadline is 2026-05-06 20:00 UTC on the record and in the event, and the change is in the history
-        $response->assertOk();
-        $this->assertSame(['2026-05-03T20:00:00.000000Z', '2026-05-06T20:00:00.000000Z'], [$response->json('data.date_discovered'), $response->json('data.deadline')]);
+        $this->assertSame(['2026-05-03T20:00:00+00:00', '2026-05-06T20:00:00+00:00'], [$breachIncident->date_discovered->toIso8601String(), $breachIncident->deadline->toIso8601String()]);
         $this->assertTrue(CarbonImmutable::parse('2026-05-06T20:00:00Z')->equalTo(BreachIncidentRecord::query()->findOrFail($breachId)->deadline));
         $this->assertHistory($breachId, [['date_discovered', null, '2026-05-04T14:00:00Z', '2026-05-03T20:00:00Z']]);
     }
@@ -589,15 +569,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         // Given a recorded incident affecting company A (pii)
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin sends company A's data types before the severity and the description in one correction
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+        // When staff send company A's data types before the severity and the description in one correction
+        $this->amendIncident($breachId, $this->aCorrection([
             'companies' => [['companyId' => $this->contosoCompany->getKey(), 'dataTypes' => ['payroll'], 'estimatedCount' => 40]],
             'severity' => 'medium',
             'description' => 'Payroll and bank export left on a shared drive',
         ]));
 
         // Then one event carries the three changes in the field order, and three history rows share its reason and moment
-        $response->assertOk();
         $this->assertAmendedOnce($breachId, [
             ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
             ['field' => 'severity', 'companyId' => null, 'old' => 'high', 'new' => 'medium'],
@@ -611,13 +590,13 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
-    public function when_facts_are_corrected_before_the_notices_then_they_are_recorded_projected_audited_and_the_current_facts_are_returned(): void
+    public function when_staff_correct_facts_before_the_notices_then_they_are_recorded_projected_audited_and_the_current_facts_are_returned(): void
     {
         // Given a recorded incident affecting company A (pii)
         $breachId = $this->aRecordedIncident();
 
-        // When the platform admin corrects the description, the severity, the measures and company A's data types with one reason
-        $response = $this->amendIncident($this->platformAdmin, $breachId, $this->aCorrection([
+        // When staff correct the description, the severity, the measures and company A's data types with one reason
+        $breachIncident = $this->amendIncident($breachId, $this->aCorrection([
             'description' => 'Payroll and bank export left on a shared drive',
             'severity' => 'critical',
             'measures' => 'The shared drive was locked and its access log is being reviewed.',
@@ -626,11 +605,11 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
 
         // Then the current facts are returned at the recorded stage, one event carries the four changes,
         // the history holds a row for each, and the request left one audit row with no company
-        $response->assertOk();
         $this->assertSame(
-            ['recorded', 'critical', 'Payroll and bank export left on a shared drive', 'The shared drive was locked and its access log is being reviewed.', ['pii', 'banking']],
-            [$response->json('data.stage'), $response->json('data.severity'), $response->json('data.description'), $response->json('data.measures'), $response->json('data.companies.0.data_types')],
+            [BreachStage::Recorded, BreachSeverity::Critical, 'Payroll and bank export left on a shared drive', 'The shared drive was locked and its access log is being reviewed.', [['pii', 'banking']]],
+            [$breachIncident->stage, $breachIncident->severity, $breachIncident->description, $breachIncident->measures, $breachIncident->companies->pluck('data_types')->all()],
         );
+        $this->assertReturnedWithItsCompaniesAndHistory($breachIncident);
         $storedEventId = $this->assertAmendedOnce($breachId, [
             ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
             ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The shared drive was locked and its access log is being reviewed.'],
@@ -643,17 +622,17 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             ['measures', null, 'The recipient was asked to delete the file; exports now need a second check.', 'The shared drive was locked and its access log is being reviewed.'],
             ['severity', null, 'high', 'critical'],
         ]);
-        $this->assertAmendAudited($response, $breachId, $storedEventId);
-        $this->assertSame(['data_types', 'description', 'measures', 'severity'], $response->json('data.amendments.*.field'));
+        $this->assertAmendAudited($breachId, $storedEventId);
+        $this->assertSame(['data_types', 'description', 'measures', 'severity'], $breachIncident->amendments->map(fn (BreachAmendment $breachAmendment): string => $breachAmendment->field->value)->sort()->values()->all());
     }
 
-    protected function amendIncident(?User $actor, string $breachId, array $body): TestResponse
+    protected function amendIncident(string $breachId, array $correction, ?RequestOrigin $requestOrigin = null): BreachIncidentRecord
     {
-        if ($actor !== null) {
-            Sanctum::actingAs($actor);
-        }
-
-        return $this->patchJson("/api/v1/admin/breach-incidents/{$breachId}", $body);
+        return app(AmendBreachInteractor::class)->execute(
+            AmendBreachCommand::validateAndCreate([...$correction, 'breachId' => $breachId]),
+            $this->platformAdmin,
+            $requestOrigin ?? $this->staffOrigin(),
+        );
     }
 
     protected function aCorrection(array $changes): array
@@ -721,18 +700,6 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
-     */
-    public static function provideFieldsThatCannotBeAmended(): array
-    {
-        return [
-            'the stage' => ['stage', 'resolved'],
-            'the deadline' => ['deadline', '2026-05-30T14:00:00Z'],
-            'the recording moment' => ['recordedAt', '2026-05-01T09:00:00Z'],
-        ];
-    }
-
-    /**
      * @return array<string, array{array<string, mixed>}>
      */
     public static function provideNoChanges(): array
@@ -747,6 +714,26 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
                 'dateDiscovered' => '2026-05-04T14:00:00Z',
             ]],
         ];
+    }
+
+    protected function amendRefusedWith(string $breachId, array $correction): Throwable
+    {
+        try {
+            $this->amendIncident($breachId, $correction);
+        } catch (NothingToAmendException|BreachAmendmentRefusedException $throwable) {
+            return $throwable;
+        }
+
+        $this->fail('The correction was not refused.');
+    }
+
+    /**
+     * @param  class-string<Throwable>  $refusalClass
+     */
+    protected function assertRefusedAs(string $refusalClass, string $message, Throwable $throwable): void
+    {
+        $this->assertInstanceOf($refusalClass, $throwable);
+        $this->assertSame($message, $throwable->getMessage());
     }
 
     /**
@@ -834,17 +821,17 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             'the description' => [
                 fn (self $amendBreachIncidentTest): array => ['description' => 'Payroll and bank export left on a shared drive'],
                 fn (self $amendBreachIncidentTest): array => ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => 'Payroll and bank export left on a shared drive'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.description'),
+                fn (self $amendBreachIncidentTest, BreachIncidentRecord $breachIncident): mixed => $breachIncident->description,
             ],
             'the likely consequences' => [
                 fn (self $amendBreachIncidentTest): array => ['likelyConsequences' => 'Bank details may be used to attempt payment fraud.'],
                 fn (self $amendBreachIncidentTest): array => ['field' => 'likely_consequences', 'companyId' => null, 'old' => 'Salary and bank details may be read by one outside person.', 'new' => 'Bank details may be used to attempt payment fraud.'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.likely_consequences'),
+                fn (self $amendBreachIncidentTest, BreachIncidentRecord $breachIncident): mixed => $breachIncident->likely_consequences,
             ],
             'the measures' => [
                 fn (self $amendBreachIncidentTest): array => ['measures' => 'The shared drive was locked and its access log is being reviewed.'],
                 fn (self $amendBreachIncidentTest): array => ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The shared drive was locked and its access log is being reviewed.'],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->json('data.measures'),
+                fn (self $amendBreachIncidentTest, BreachIncidentRecord $breachIncident): mixed => $breachIncident->measures,
             ],
             'a company\'s data types' => [
                 fn (self $amendBreachIncidentTest): array => ['companies' => [
@@ -852,7 +839,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
                     $amendBreachIncidentTest->aNotifiedPartOf($amendBreachIncidentTest->otherCompany),
                 ]],
                 fn (self $amendBreachIncidentTest): array => ['field' => 'data_types', 'companyId' => $amendBreachIncidentTest->contosoCompany->getKey(), 'old' => ['pii'], 'new' => ['pii', 'banking']],
-                fn (self $amendBreachIncidentTest, TestResponse $response): mixed => $response->collect('data.companies')->firstWhere('company_id', $amendBreachIncidentTest->contosoCompany->getKey())['data_types'],
+                fn (self $amendBreachIncidentTest, BreachIncidentRecord $breachIncident): mixed => $breachIncident->companies->firstWhere('company_id', $amendBreachIncidentTest->contosoCompany->getKey())?->data_types,
             ],
         ];
     }
@@ -868,7 +855,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
         return $breachId;
     }
 
-    protected function assertAmendAudited(TestResponse $response, string $breachId, int $storedEventId): void
+    protected function assertAmendAudited(string $breachId, int $storedEventId): void
     {
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertDatabaseHas('audit_trail', [
@@ -881,16 +868,14 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             'action' => 'breach_amended',
             'description' => 'Platform admin corrected a data breach record.',
             'metadata' => null,
+            'recorded_at' => CarbonImmutable::now()->toDateTimeString(),
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,
-            'ip_address' => '127.0.0.1',
+            'ip_address' => self::ORIGIN_IP,
+            'user_agent' => self::ORIGIN_USER_AGENT,
+            'request_id' => self::ORIGIN_REQUEST_ID,
             'severity' => 'critical',
         ]);
-
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $auditEntry = AuditEntry::query()->where('request_id', $correlationId)->sole();
-        $this->assertSame('Symfony', $auditEntry->user_agent);
     }
 }

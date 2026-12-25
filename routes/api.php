@@ -43,7 +43,6 @@ use App\Companies\Memberships\IO\Http\Controllers\AcceptInvitationController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationsController;
 use App\Foundation\Auth\IO\Http\Controllers\RegenerateRecoveryCodesController;
 use App\Foundation\Auth\IO\Http\Controllers\ResendVerificationEmailController;
-use App\Compliance\Breach\IO\Http\Controllers\PlatformAdminBreachIncidentsController;
 use App\Foundation\Notifications\IO\Http\Controllers\NotificationPreferencesController;
 
 // Health is operational tooling: AssignCorrelationId skips it (no Correlation-Id)
@@ -448,31 +447,6 @@ Route::patch('/v1/dsar-requests/{requestId}/cancel', [DsarRequestsController::cl
 // Request a DSAR export (UC-1-070) - a member for themselves, Owner/Admin for a member.
 Route::post('/v1/dsar-requests', [DsarRequestsController::class, 'store'])
     ->middleware(['auth:sanctum', 'auth.company', 'idempotency-key:required']);
-
-// A platform admin corrects a breach incident (UC-1-130) - auth:sanctum + platform.admin only, no auth.company;
-// no idempotency mount - a repeat changes nothing and is refused as nothing to amend.
-Route::patch('/v1/admin/breach-incidents/{breachId}', [PlatformAdminBreachIncidentsController::class, 'amend'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin adds a company found after the notices and tells it at once (UC-1-130) - auth:sanctum +
-// platform.admin only, no auth.company; no idempotency mount - the already-on-the-incident guard is the dedup.
-Route::post('/v1/admin/breach-incidents/{breachId}/companies', [PlatformAdminBreachIncidentsController::class, 'addCompany'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin resolves a breach incident once its duties are done (UC-1-134) - auth:sanctum +
-// platform.admin only, no auth.company; no idempotency mount - the stage guard is the dedup (a repeat answers 409).
-Route::patch('/v1/admin/breach-incidents/{breachId}/resolve', [PlatformAdminBreachIncidentsController::class, 'resolve'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin closes a recorded breach incident as a false alarm (UC-1-135) - auth:sanctum +
-// platform.admin only, no auth.company; no idempotency mount - the stage guard is the dedup (a repeat answers 409).
-Route::patch('/v1/admin/breach-incidents/{breachId}/false-alarm', [PlatformAdminBreachIncidentsController::class, 'markFalseAlarm'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
-
-// A platform admin files a breach with the regulator for one company that asked (UC-1-131) - auth:sanctum +
-// platform.admin only, no auth.company; no idempotency mount - the once-per-company guard is the dedup.
-Route::post('/v1/admin/breach-incidents/{breachId}/companies/{companyId}/filing', [PlatformAdminBreachIncidentsController::class, 'fileWithRegulator'])
-    ->middleware(['auth:sanctum', 'platform.admin']);
 
 // The owner and admins list the breach notices Lesily sent their company (UC-1-142) - the company's own
 // part of each notified incident, newest first; a plain read, not audited.
