@@ -258,6 +258,25 @@ class ResolveBreachIncidentTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_two_incidents_are_resolved_then_each_audit_row_cites_its_own_event(): void
+    {
+        // Given two incidents company A was notified of, past their deadline, the first already resolved by staff
+        $firstBreachId = $this->aNotifiedIncident($this->contosoCompany);
+        $secondBreachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+        $this->expectingNoRefusal(fn () => $this->resolve($firstBreachId, $this->aResolution()));
+
+        // When staff resolve the second
+        $this->resolve($secondBreachId, $this->aResolution());
+
+        // Then each close's audit row cites its own incident's BreachResolved
+        $closed = LesilyStoredEvent::query()->where('event_class', BreachResolved::class)->orderBy('id')->pluck('id')->all();
+        $cited = AuditEntry::query()->where('action', 'breach_resolved')->orderBy('id')->pluck('stored_event_id')->all();
+        $this->assertCount(2, $closed);
+        $this->assertSame($closed, $cited);
+    }
+
+    #[Test]
     public function when_an_incident_is_resolved_then_the_decision_is_made_under_the_incidents_row_lock(): void
     {
         // Given an incident company A was notified of, past its deadline

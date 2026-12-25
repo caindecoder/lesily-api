@@ -868,6 +868,7 @@ class AmendBreachIncidentTest extends BreachIncidentsTestCase
             'action' => 'breach_amended',
             'description' => 'Platform admin corrected a data breach record.',
             'metadata' => null,
+            'recorded_at' => CarbonImmutable::now()->toDateTimeString(),
             'actor_user_id' => $this->platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
             'actor_label' => $this->platformAdmin->name,

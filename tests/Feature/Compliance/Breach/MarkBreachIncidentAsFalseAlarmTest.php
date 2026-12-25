@@ -183,6 +183,24 @@ class MarkBreachIncidentAsFalseAlarmTest extends BreachIncidentsTestCase
     }
 
     #[Test]
+    public function when_two_incidents_are_marked_then_each_audit_row_cites_its_own_event(): void
+    {
+        // Given two recorded incidents, the first already marked a false alarm by staff
+        $firstBreachId = $this->aRecordedIncident();
+        $secondBreachId = $this->aRecordedIncident();
+        $this->expectingNoRefusal(fn () => $this->markFalseAlarm($firstBreachId, $this->aFalseAlarm()));
+
+        // When staff mark the second a false alarm
+        $this->markFalseAlarm($secondBreachId, $this->aFalseAlarm());
+
+        // Then each close's audit row cites its own incident's BreachMarkedFalseAlarm
+        $closed = LesilyStoredEvent::query()->where('event_class', BreachMarkedFalseAlarm::class)->orderBy('id')->pluck('id')->all();
+        $cited = AuditEntry::query()->where('action', 'breach_marked_false_alarm')->orderBy('id')->pluck('stored_event_id')->all();
+        $this->assertCount(2, $closed);
+        $this->assertSame($closed, $cited);
+    }
+
+    #[Test]
     public function when_an_incident_is_marked_a_false_alarm_then_the_decision_is_made_under_the_incidents_row_lock(): void
     {
         // Given a recorded incident
