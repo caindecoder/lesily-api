@@ -12,6 +12,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AuditTrail\Enums\AuditAction;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Billing\Invoices\Entities\Invoice as InvoiceReadModel;
@@ -220,12 +221,15 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         $this->anInvoiceIssuedOn(self::OLDEST_ON, 'INV-2026-000101', 30000);
         $this->aPaidInvoiceIssuedOn(self::MIDDLE_ON, 'INV-2026-000102', 60000);
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open Contoso's invoice list
         $response = $this->openTheInvoiceListAs($this->platformAdmin, $this->company->getKey());
 
         // Then the page names Contoso and shows each invoice's details, newest first, and the view is recorded as theirs
         $this->assertInvoicesShown($response);
-        $this->assertViewRecordedFromThePage();
+        $this->assertViewRecordedFromThePage($response);
     }
 
     protected function openTheInvoiceListAs(User $user, string $companyId): TestResponse
@@ -328,15 +332,14 @@ class BrowseACompanysInvoicesInTheStaffConsoleTest extends BillingStaffConsoleTe
         ]);
     }
 
-    protected function assertViewRecordedFromThePage(): void
+    protected function assertViewRecordedFromThePage(TestResponse $response): void
     {
         $this->assertDatabaseHas('audit_trail', [
             'action' => 'invoice_list_viewed',
             'company_id' => $this->company->getKey(),
             'actor_user_id' => $this->platformAdmin->getKey(),
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
         ]);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 }

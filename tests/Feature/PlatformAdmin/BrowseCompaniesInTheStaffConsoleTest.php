@@ -201,12 +201,15 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->company->update(['status' => CompanyStatus::TrialExpired]);
         $otherCompany = $this->aCompanyOwnedByTheAdmin();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the company page
         $response = $this->openTheCompanyPageAs($this->platformAdmin);
 
         // Then each company's details are shown, newest first, and the view is recorded as theirs
         $this->assertDetailsShown($response, $otherCompany);
-        $this->assertViewRecordedFor($this->platformAdmin);
+        $this->assertViewRecordedFor($response, $this->platformAdmin);
     }
 
     protected function openTheCompanyPageAs(User $user): TestResponse
@@ -333,15 +336,14 @@ class BrowseCompaniesInTheStaffConsoleTest extends PlatformAdminTestCase
         $response->assertSee(['Sri Lanka', 'Enterprise']);
     }
 
-    protected function assertViewRecordedFor(User $platformAdmin): void
+    protected function assertViewRecordedFor(TestResponse $response, User $platformAdmin): void
     {
         $this->assertDatabaseHas('audit_trail', [
             'action' => 'company_list_viewed',
             'actor_user_id' => $platformAdmin->getKey(),
             'actor_role_code' => 'platform_super_admin',
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
         ]);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertEveryRowCameFrom($response, $platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 }

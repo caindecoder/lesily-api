@@ -374,12 +374,16 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     {
         // Given Contoso's own four rows
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the audit trail in the console
         $response = $this->openTheAuditTrailAs($this->platformAdmin);
 
         // Then the page loads under its title, and the view is recorded from the page
         $this->assertTrailPageShown($response);
-        $this->assertTrailViewRecordedFromThePage([], null);
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
+        $this->assertTrailViewFiltersRecorded([], null);
     }
 
     protected function openTheAuditTrailAs(User $user): TestResponse
@@ -515,7 +519,17 @@ class BrowseTheAuditTrailInTheStaffConsoleTest extends AuditTrailStaffConsoleTes
     protected function assertTrailViewRecordedFromThePage(array $filters, ?Company $company): void
     {
         $auditEntry = AuditEntry::query()->where('action', AuditAction::AuditTrailViewed)->orderByDesc('id')->firstOrFail();
-        $this->assertSame([$company?->getKey(), $this->platformAdmin->getKey(), '127.0.0.1', 'Symfony'], [$auditEntry->company_id, $auditEntry->actor_user_id, $auditEntry->ip_address, $auditEntry->user_agent]);
+        $this->assertSame(['127.0.0.1', 'Symfony'], [$auditEntry->ip_address, $auditEntry->user_agent]);
+        $this->assertTrailViewFiltersRecorded($filters, $company);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    protected function assertTrailViewFiltersRecorded(array $filters, ?Company $company): void
+    {
+        $auditEntry = AuditEntry::query()->where('action', AuditAction::AuditTrailViewed)->orderByDesc('id')->firstOrFail();
+        $this->assertSame([$company?->getKey(), $this->platformAdmin->getKey()], [$auditEntry->company_id, $auditEntry->actor_user_id]);
         $this->assertEquals($filters, $auditEntry->metadata['filters'] ?? null);
     }
 

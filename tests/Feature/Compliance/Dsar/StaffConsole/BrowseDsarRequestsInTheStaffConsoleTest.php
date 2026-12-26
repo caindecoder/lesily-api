@@ -214,6 +214,9 @@ class BrowseDsarRequestsInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // three, Contoso's overdue and breached, and Contoso's fulfilled one whose download has expired
         $dsarRequests = $this->fourRequestsCreatedAgainstTheSort();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the DSAR queue
         $response = $this->openTheDsarQueueAs($this->platformAdmin);
 

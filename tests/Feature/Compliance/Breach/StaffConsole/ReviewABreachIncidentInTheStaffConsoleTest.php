@@ -132,6 +132,9 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $acmeCompany = Company::factory()->named('Acme Holdings')->createOne();
         BreachIncidentCompany::factory()->forIncident($breachIncident, $acmeCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the incident's page
         $response = $this->openTheBreachIncidentAs($this->platformAdmin, $breachIncident->getKey());
 
@@ -139,13 +142,6 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // and the view is recorded
         $this->assertBreachIncidentShown($response, $breachIncident);
         $this->assertBreachReadAudited($breachIncident, $this->consoleRequestOriginOf($response));
-    }
-
-    protected function openTheBreachIncidentAs(User $user, string $breachIncidentId): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/breach-incidents/'.$breachIncidentId));
     }
 
     protected function assertBreachIncidentRefused(TestResponse $response): void

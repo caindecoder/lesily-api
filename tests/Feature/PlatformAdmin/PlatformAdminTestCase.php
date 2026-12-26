@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AssertsAuditTrail;
 use App\Companies\Enums\CompanyStatus;
 use Database\Factories\CompanyFactory;
 use App\Companies\Entities\CompanyUser;
@@ -25,12 +26,14 @@ use Filament\Notifications\NotificationMailbox;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
+use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
 
 abstract class PlatformAdminTestCase extends TestCase
 {
+    use AssertsAuditTrail;
     use CreatesInvoices;
     use FreeTierCompany;
     use HasPlatformAdmin;
@@ -133,6 +136,32 @@ abstract class PlatformAdminTestCase extends TestCase
         $this->assertCount(1, $snapshots);
 
         return $snapshots[0];
+    }
+
+    /**
+     * Where a staff request the test sent from its known device came from, as its audit row records it.
+     */
+    protected function consoleRequestOriginOf(TestResponse $response): RequestOrigin
+    {
+        $correlationId = $response->headers->get('Correlation-Id');
+        $this->assertIsString($correlationId);
+
+        return new RequestOrigin(self::DEVICE_IP, self::DEVICE, $correlationId);
+    }
+
+    protected function mountedOnTheConsole(TestResponse $pageResponse, string $pageClass, string $actionName): string
+    {
+        return $this->updateSnapshotFrom($this->mountOnTheConsole($this->pageSnapshotFrom($pageResponse, $pageClass), $actionName));
+    }
+
+    /**
+     * @param  array<string, mixed>  $form
+     */
+    protected function submitTheMountedForm(string $snapshot, array $form): TestResponse
+    {
+        $updates = collect($form)->mapWithKeys(fn (mixed $value, string $key): array => ["mountedActions.0.data.{$key}" => $value])->all();
+
+        return $this->submitToTheConsole($snapshot, $updates, 'callMountedAction');
     }
 
     /**
@@ -320,11 +349,14 @@ abstract class PlatformAdminTestCase extends TestCase
         return $snapshot;
     }
 
-    protected function mountOnTheConsole(string $snapshot, string $actionName): TestResponse
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    protected function mountOnTheConsole(string $snapshot, string $actionName, array $context = []): TestResponse
     {
         return $this->postJson(
             $this->consoleUrl(app('livewire')->getUpdateUri()),
-            ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName]]]]]],
+            ['components' => [['snapshot' => $snapshot, 'updates' => [], 'calls' => [['path' => '', 'method' => 'mountAction', 'params' => [$actionName, [], $context]]]]]],
             ['X-Livewire' => 'true'],
         );
     }

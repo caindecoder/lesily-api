@@ -9,7 +9,7 @@ use Livewire\Livewire;
 use Illuminate\Http\Response;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
-use Tests\Concerns\AssertsAuditTrail;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Database\QueryException;
 use Filament\Notifications\Notification;
 use Tests\Concerns\RecordsQueriesByDepth;
@@ -26,7 +26,6 @@ use App\Companies\Exceptions\OwnershipTransferContentionException;
 
 abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
 {
-    use AssertsAuditTrail;
     use AssertsMembershipAuditRows;
     use FreeTierCompany;
     use RecordsQueriesByDepth;
@@ -208,6 +207,13 @@ abstract class OwnershipTransferCasesTestCase extends PlatformAdminTestCase
     {
         $testable->assertNotified(Notification::make()->title($title)->success());
         $testable->assertHasNoActionErrors();
+    }
+
+    protected function openTheCasePageAs(User $user, string $caseId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/ownership-transfer-cases/'.$caseId));
     }
 
     protected function reviewTheCase(OwnershipTransferCase $ownershipTransferCase): Testable

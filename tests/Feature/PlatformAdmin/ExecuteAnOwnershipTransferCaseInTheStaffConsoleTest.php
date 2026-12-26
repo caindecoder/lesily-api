@@ -13,6 +13,7 @@ use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use App\Companies\Exceptions\OwnershipTransferContentionException;
 
 class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
@@ -66,6 +67,22 @@ class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTrans
         // Then the success is shown, the member owns Contoso, and the page shows the case carried out
         $this->assertCaseActionSucceeded($testable, self::TRANSFER_CARRIED_OUT);
         $this->assertCarriedOutFromThePage($ownershipTransferCase, $testable);
+    }
+
+    #[Test]
+    public function when_staff_carry_out_a_case_then_every_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given Contoso's case, verified by staff, naming Contoso's member, on its page from a known device,
+        // carrying it out waiting for confirmation
+        $this->fromADevice();
+        $ownershipTransferCase = $this->aCaseVerifiedByStaffFor($this->member);
+        $snapshot = $this->mountedOnTheConsole($this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey()), ReviewOwnershipTransferCase::class, 'execute');
+
+        // When staff confirm carrying it out
+        $response = $this->submitToTheConsole($snapshot, [], 'callMountedAction');
+
+        // Then every audit row of the request names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**

@@ -7,8 +7,10 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Compliance\Breach\Enums\BreachStage;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Events\BreachCompaniesNotified;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class NotifyTheAffectedCompaniesInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -63,6 +65,21 @@ class NotifyTheAffectedCompaniesInTheStaffConsoleTest extends BreachStaffConsole
 
         // Then the companies are notified, the success is shown after a confirmation, and the page reloads
         $this->assertNotifiedFromThePage($testable, $breachId);
+    }
+
+    #[Test]
+    public function when_staff_confirm_the_notice_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given a recorded incident on Contoso, open on its page from a known device, its notice waiting for confirmation
+        $this->fromADevice();
+        $breachId = $this->aRecordedIncident();
+        $snapshot = $this->mountedOnTheConsole($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class, 'notifyCompanies');
+
+        // When staff confirm the notice
+        $response = $this->submitToTheConsole($snapshot, [], 'callMountedAction');
+
+        // Then the notice's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     protected function assertNotNotifiedFromThePage(string $breachId): void

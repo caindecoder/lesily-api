@@ -196,6 +196,9 @@ class BrowseBreachIncidentsInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // that missed its deadline, and a recorded one — each with its own severity, description and counts
         $breachIncidents = $this->fourIncidentsCreatedAgainstTheSort();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the breach queue
         $response = $this->openTheBreachQueueAs($this->platformAdmin);
 

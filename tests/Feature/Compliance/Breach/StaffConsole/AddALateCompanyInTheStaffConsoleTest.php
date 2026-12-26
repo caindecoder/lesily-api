@@ -5,9 +5,11 @@ namespace Tests\Feature\Compliance\Breach\StaffConsole;
 use App\Companies\Entities\Company;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Aggregates\BreachIncident;
 use App\Compliance\Breach\Events\BreachCompanyAdded;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class AddALateCompanyInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -95,6 +97,21 @@ class AddALateCompanyInTheStaffConsoleTest extends BreachStaffConsoleTestCase
         // Then the company is stored on the incident and told, the success is shown, and the page reloads
         $this->assertLateCompanyStored($breachId, $this->otherCompany);
         $this->assertBreachActionSucceeded($testable, $breachId, self::COMPANY_ADDED);
+    }
+
+    #[Test]
+    public function when_staff_add_a_late_company_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given an incident whose companies were notified, open on its page from a known device, its late-company form open
+        $this->fromADevice();
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $snapshot = $this->mountedOnTheConsole($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class, 'addLateCompany');
+
+        // When staff submit the other company found late
+        $response = $this->submitTheMountedForm($snapshot, $this->aLateCompanyForm());
+
+        // Then the addition's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**
