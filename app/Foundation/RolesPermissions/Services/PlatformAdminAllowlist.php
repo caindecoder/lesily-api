@@ -4,8 +4,8 @@ namespace App\Foundation\RolesPermissions\Services;
 
 /**
  * The platform admins named by config/platform.php — the raw env explode,
- * normalized here (the LD trim/filter idiom): padded entries match, and blank
- * segments, including the absent-env [''] shape, name no one.
+ * normalized here (the LD trim idiom, lower-cased): a padded or upper-case
+ * entry still names its user.
  */
 class PlatformAdminAllowlist
 {
@@ -19,7 +19,6 @@ class PlatformAdminAllowlist
 
         return collect($platformAdminIds)
             ->map(fn (string $id): string => strtolower(trim($id)))
-            ->reject(fn (string $id): bool => $id === '')
             ->all();
     }
 

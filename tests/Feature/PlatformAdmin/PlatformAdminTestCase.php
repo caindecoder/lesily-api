@@ -5,7 +5,6 @@ namespace Tests\Feature\PlatformAdmin;
 use Tests\TestCase;
 use App\Models\User;
 use Livewire\Livewire;
-use Laravel\Sanctum\Sanctum;
 use Illuminate\Support\Facades\DB;
 use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
@@ -56,24 +55,9 @@ abstract class PlatformAdminTestCase extends TestCase
     protected User $platformAdmin;
 
     /**
-     * Probe the platform.admin-gated surface (routes/testing.php) as $user, or
-     * as a guest when null. Deliberately NO X-Company-Context header — the
-     * /api/v1/admin/* family is cross-tenant by design, with no auth.company
-     * in its chain (cd-foundation-http §3).
-     */
-    protected function probeAdminSurfaceAs(?User $user): TestResponse
-    {
-        if ($user !== null) {
-            Sanctum::actingAs($user);
-        }
-
-        return $this->getJson('/api/_test/platform-admin-probe');
-    }
-
-    /**
-     * The admin surface refused the caller with the generic 404 §S21 envelope —
-     * byte-identical to any real not-found, so the /api/v1/admin/* family never
-     * acknowledges its existence to anyone but a platform admin (the s143 no-information rule).
+     * The caller was refused with the generic 404 §S21 envelope — byte-identical
+     * to any real not-found, so the refusal reveals nothing (the s143
+     * no-information rule).
      */
     protected function assertResourceNotFoundNoLeak(TestResponse $response): void
     {
@@ -82,15 +66,6 @@ abstract class PlatformAdminTestCase extends TestCase
         $response->assertJsonPath('message', 'The requested resource was not found.');
         $response->assertJsonPath('errors', []);
         $response->assertJsonStructure(['status', 'message', 'error_code', 'errors', 'correlation_id']);
-    }
-
-    /**
-     * The gate passed the caller through to the probe body.
-     */
-    protected function assertProbePassed(TestResponse $response): void
-    {
-        $response->assertOk();
-        $response->assertExactJson(['ok' => true]);
     }
 
     /**

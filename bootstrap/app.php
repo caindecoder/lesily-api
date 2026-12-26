@@ -16,7 +16,6 @@ use App\Foundation\Http\Middleware\EnsurePermission;
 use App\Companies\Exceptions\StaleOwnershipException;
 use App\Companies\Exceptions\TargetNotMemberException;
 use App\Foundation\Http\Middleware\AssignCorrelationId;
-use App\Foundation\Http\Middleware\EnsurePlatformAdmin;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
 use App\Foundation\Http\Middleware\EnsureCurrentConsent;
 use App\Foundation\Http\Middleware\EnsureIdempotencyKey;
@@ -119,7 +118,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'feature' => EnsureFeatureAvailable::class,
             'permission' => EnsurePermission::class,
             'idempotency-key' => EnsureIdempotencyKey::class,
-            'platform.admin' => EnsurePlatformAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

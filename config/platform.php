@@ -7,14 +7,12 @@ return [
     | Lesily staff (SLICE-platform-admin PA2)
     |--------------------------------------------------------------------------
     |
-    | Comma-separated user UUIDs: Lesily's staff. They pass the platform.admin
-    | middleware on /api/v1/admin/* (everyone else gets the generic 404, no
-    | info leak), enter the staff panel (User::canAccessPanel; others 404),
-    | and receive the missed-deadline alerts for DSAR requests and breach
+    | Comma-separated user UUIDs: Lesily's staff. They enter the staff panel
+    | (User::canAccessPanel; everyone else gets a 404, no info leak) and
+    | receive the missed-deadline alerts for DSAR requests and breach
     | incidents. Raw explode here (the LD impersonate.php shape);
-    | PlatformAdminAllowlist trims, lower-cases and drops blank segments for
-    | every reader, so a padded or upper-case entry still names its user and
-    | a blank one names no one.
+    | PlatformAdminAllowlist trims and lower-cases each entry for every
+    | reader, so a padded or upper-case entry still names its user.
     |
     */
 
