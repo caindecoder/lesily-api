@@ -9,9 +9,11 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Entities\BreachIncidentCompany;
 use App\Compliance\Breach\Events\BreachFiledWithRegulator;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Breach\Exceptions\RegulatorAddressNotConfiguredException;
@@ -106,6 +108,23 @@ class FileABreachWithTheRegulatorInTheStaffConsoleTest extends BreachStaffConsol
         $this->assertFiledFromThePage($testable, $breachId);
     }
 
+    #[Test]
+    public function when_staff_confirm_the_filing_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given an incident on Contoso whose owner asked Lesily to file, open on its page from a known device,
+        // Contoso's filing waiting for confirmation
+        $this->fromADevice();
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->aFilingRequestBy($this->contosoCompany, $breachId);
+        $snapshot = $this->theFilingConfirmationOnTheConsole($breachId);
+
+        // When staff confirm the filing
+        $response = $this->submitToTheConsole($snapshot, [], 'callMountedAction');
+
+        // Then the filing's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
+    }
+
     protected function theFileButtonOf(Company $company): TestAction
     {
         return TestAction::make('fileWithRegulator')->schemaComponent('company-'.$company->getKey(), schema: 'content');
@@ -152,5 +171,12 @@ class FileABreachWithTheRegulatorInTheStaffConsoleTest extends BreachStaffConsol
         $testable->assertActionVisible($this->theFileButtonOf($this->contosoCompany));
         $testable->assertActionExists($this->theFileButtonOf($this->otherCompany), fn (Action $action): bool => $action->isConfirmationRequired());
         $this->assertBreachActionSucceeded($testable, $breachId, self::FILED);
+    }
+
+    protected function theFilingConfirmationOnTheConsole(string $breachId): string
+    {
+        $pageSnapshot = $this->pageSnapshotFrom($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class);
+
+        return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'fileWithRegulator', ['schemaComponent' => 'content.company-'.$this->contosoCompany->getKey()]));
     }
 }

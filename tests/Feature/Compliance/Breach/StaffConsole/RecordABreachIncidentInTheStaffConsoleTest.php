@@ -11,6 +11,7 @@ use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachRecorded;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\IO\Filament\Pages\ListBreachIncidents;
 use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
@@ -242,6 +243,20 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
 
         // Then the breach is recorded as entered, the success is shown, and its page opens
         $this->assertRecordedAsEntered($testable);
+    }
+
+    #[Test]
+    public function when_staff_record_a_breach_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given the record form is open on the breach queue from a known device
+        $this->fromADevice();
+        $snapshot = $this->theRecordFormOnTheConsole();
+
+        // When staff submit the form
+        $response = $this->submitTheMountedForm($snapshot, $this->aRecordForm());
+
+        // Then the incident's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**

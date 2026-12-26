@@ -9,7 +9,9 @@ use App\Compliance\Breach\Enums\BreachStage;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachResolved;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class ResolveABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -92,6 +94,23 @@ class ResolveABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTest
 
         // Then the incident is resolved as entered, the success is shown after a confirmation, and the page reloads
         $this->assertResolvedFromThePage($testable, $breachId);
+    }
+
+    #[Test]
+    public function when_staff_resolve_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given an incident on Contoso whose companies were notified, now past its 72-hour deadline, open on its page
+        // from a known device, its resolve form open
+        $this->fromADevice();
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+        $snapshot = $this->mountedOnTheConsole($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class, 'resolveIncident');
+
+        // When staff submit the form with every field
+        $response = $this->submitTheMountedForm($snapshot, $this->aResolutionForm());
+
+        // Then the resolution's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     protected function assertNotResolved(string $breachId): void

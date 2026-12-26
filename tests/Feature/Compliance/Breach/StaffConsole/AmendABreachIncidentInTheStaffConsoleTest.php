@@ -10,7 +10,9 @@ use Filament\Forms\Components\Repeater;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Compliance\Breach\Events\BreachAmended;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Aggregates\BreachIncident;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -208,6 +210,21 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
             ['field' => 'severity', 'companyId' => null, 'old' => 'high', 'new' => 'medium'],
         ]);
         $this->assertBreachActionSucceeded($testable, $breachId, self::BREACH_CORRECTED);
+    }
+
+    #[Test]
+    public function when_staff_amend_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given a recorded incident, open on its page from a known device, its correction form open
+        $this->fromADevice();
+        $breachId = $this->aRecordedIncident();
+        $snapshot = $this->mountedOnTheConsole($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class, 'amendBreach');
+
+        // When staff submit a corrected description with a reason
+        $response = $this->submitTheMountedForm($snapshot, ['reason' => self::CORRECTION_REASON, 'description' => self::CORRECTED_DESCRIPTION]);
+
+        // Then the correction's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     protected function assertNotAmended(string $breachId): void

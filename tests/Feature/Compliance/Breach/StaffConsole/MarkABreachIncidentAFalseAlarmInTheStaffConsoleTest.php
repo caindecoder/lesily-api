@@ -7,8 +7,10 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Compliance\Breach\Enums\BreachStage;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Compliance\Breach\Entities\BreachIncidentRecord;
 use App\Compliance\Breach\Events\BreachMarkedFalseAlarm;
+use App\Compliance\Breach\IO\Filament\Pages\ReviewBreachIncident;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 class MarkABreachIncidentAFalseAlarmInTheStaffConsoleTest extends BreachStaffConsoleTestCase
@@ -82,6 +84,21 @@ class MarkABreachIncidentAFalseAlarmInTheStaffConsoleTest extends BreachStaffCon
 
         // Then the incident is closed as entered, the success is shown after a confirmation, and the page reloads
         $this->assertClosedAsAFalseAlarmFromThePage($testable, $breachId);
+    }
+
+    #[Test]
+    public function when_staff_mark_a_false_alarm_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given a recorded incident on Contoso, open on its page from a known device, its false-alarm form open
+        $this->fromADevice();
+        $breachId = $this->aRecordedIncident();
+        $snapshot = $this->mountedOnTheConsole($this->openTheBreachIncidentAs($this->platformAdmin, $breachId), ReviewBreachIncident::class, 'markFalseAlarm');
+
+        // When staff submit the form with its reason and findings
+        $response = $this->submitTheMountedForm($snapshot, ['reason' => self::REASON, 'findings' => self::FINDINGS]);
+
+        // Then the false alarm's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     protected function assertNotClosedAsAFalseAlarm(string $breachId, BreachStage $breachStage): void
