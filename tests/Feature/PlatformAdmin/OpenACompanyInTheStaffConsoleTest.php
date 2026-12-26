@@ -263,6 +263,7 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
         $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey()]);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
         $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 

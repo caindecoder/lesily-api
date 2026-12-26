@@ -81,8 +81,7 @@ class ExecuteAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTrans
         // When staff confirm carrying it out
         $response = $this->submitToTheConsole($snapshot, [], 'callMountedAction');
 
-        // Then every audit row of the request - the case's and both role changes - names the staff member, the device and
-        // this request
+        // Then every audit row of the request names the staff member, the device and this request
         $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
