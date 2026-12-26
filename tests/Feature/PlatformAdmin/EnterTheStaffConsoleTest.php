@@ -98,6 +98,20 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertActionRefused($response);
     }
 
+    #[Test]
+    public function when_a_member_holding_the_staff_role_but_not_on_the_staff_list_opens_the_console_then_nothing_is_found(): void
+    {
+        // Given a Contoso member holding the seeded staff role, while the staff list names a staff member, not them
+        $member = $this->memberWithRole('platform_super_admin');
+        $this->aPlatformAdmin();
+
+        // When they open the staff console
+        $response = $this->openTheConsoleAs($member);
+
+        // Then the response is not found, a page that reveals no console
+        $this->assertConsoleNotRevealed($response);
+    }
+
     // Edge
     #[Test]
     public function when_staff_without_two_step_open_the_set_up_page_then_it_is_shown(): void
@@ -110,6 +124,20 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
 
         // Then the set-up page is shown
         $this->assertSetUpShown($response);
+    }
+
+    #[Test]
+    public function when_a_staff_list_entry_is_in_capitals_then_that_staff_member_still_sees_the_dashboard(): void
+    {
+        // Given a staff member with two-step sign-in set up, whose staff-list entry is written in capitals
+        $platformAdmin = $this->aPlatformAdminWithTwoStep();
+        $this->allowlist([strtoupper($platformAdmin->getKey())]);
+
+        // When they open the staff console
+        $response = $this->openTheConsoleAs($platformAdmin);
+
+        // Then they see the dashboard
+        $this->assertDashboardShown($response);
     }
 
     // Happy
