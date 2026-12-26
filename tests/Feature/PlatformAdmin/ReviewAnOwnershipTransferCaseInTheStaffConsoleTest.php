@@ -169,13 +169,6 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $this->assertCaseReadAudited($ownershipTransferCase, $this->consoleRequestOriginOf($response));
     }
 
-    protected function openTheCasePageAs(User $user, string $caseId): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/ownership-transfer-cases/'.$caseId));
-    }
-
     protected function assertCasePageRefused(TestResponse $response): void
     {
         $response->assertNotFound();

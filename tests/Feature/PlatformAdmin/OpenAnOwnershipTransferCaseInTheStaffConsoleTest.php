@@ -175,9 +175,7 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
 
     protected function theOpenCaseFormOnTheConsole(): string
     {
-        $pageSnapshot = $this->pageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()), ViewCompanyDetail::class);
-
-        return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'openOwnershipTransferCase'));
+        return $this->mountedOnTheConsole($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()), ViewCompanyDetail::class, 'openOwnershipTransferCase');
     }
 
     protected function assertOneCaseOpened(): void

@@ -39,6 +39,13 @@ abstract class BreachStaffConsoleTestCase extends BreachIncidentsTestCase
             ->test(ListBreachIncidents::class);
     }
 
+    protected function openTheBreachIncidentAs(User $user, string $breachIncidentId): TestResponse
+    {
+        $this->actingAs($user);
+
+        return $this->get($this->consoleUrl('/breach-incidents/'.$breachIncidentId));
+    }
+
     protected function openTheBreachQueueAs(User $user, string $query = ''): TestResponse
     {
         $this->actingAs($user);

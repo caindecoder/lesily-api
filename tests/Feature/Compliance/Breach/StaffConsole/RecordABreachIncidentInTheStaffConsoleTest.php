@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 use App\Companies\Entities\Company;
 use Illuminate\Testing\TestResponse;
 use Filament\Forms\Components\Select;
-use Tests\Concerns\AssertsAuditTrail;
 use PHPUnit\Framework\Attributes\Test;
 use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
@@ -20,8 +19,6 @@ use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyExceptio
 
 class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCase
 {
-    use AssertsAuditTrail;
-
     protected const string BREACH_RECORDED = 'The breach is recorded.';
 
     protected const array ENTERED_BREACH = [
@@ -82,10 +79,10 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         // Given the record form is open on the breach queue, and was submitted once
         $snapshot = $this->theRecordFormOnTheConsole();
-        $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // When staff submit the same form again
-        $response = $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $response = $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // Then the second is refused on the page, and one incident is recorded
         $this->assertRefusedWithoutReload($response, self::FORM_ALREADY_SUBMITTED);
@@ -100,7 +97,7 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $this->failTheNextAuditEntry();
 
         // When staff submit the form
-        $response = $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $response = $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // Then the failure is raised, and nothing is recorded
         $response->assertInternalServerError();
@@ -129,10 +126,10 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
     {
         // Given the record form is open on the breach queue, and was submitted once without saying what happened
         $snapshot = $this->theRecordFormOnTheConsole();
-        $this->submitTheRecordForm($snapshot, $this->aRecordForm(['description' => '']));
+        $this->submitTheMountedForm($snapshot, $this->aRecordForm(['description' => '']));
 
         // When staff submit the same form again with what happened
-        $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // Then the breach is recorded
         $this->assertOneIncidentRecorded();
@@ -144,10 +141,10 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         // Given the record form is open on the breach queue, the next audit entry fails, and the form was submitted once
         $snapshot = $this->theRecordFormOnTheConsole();
         $this->failTheNextAuditEntry();
-        $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // When staff submit the same form again
-        $response = $this->submitTheRecordForm($snapshot, $this->aRecordForm());
+        $response = $this->submitTheMountedForm($snapshot, $this->aRecordForm());
 
         // Then the breach is recorded, and its page opens
         $this->assertOneIncidentRecorded();
@@ -265,19 +262,7 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
 
     protected function theRecordFormOnTheConsole(): string
     {
-        $pageSnapshot = $this->pageSnapshotFrom($this->openTheBreachQueueAs($this->platformAdmin), ListBreachIncidents::class);
-
-        return $this->updateSnapshotFrom($this->mountOnTheConsole($pageSnapshot, 'recordBreach'));
-    }
-
-    /**
-     * @param  array<string, mixed>  $form
-     */
-    protected function submitTheRecordForm(string $snapshot, array $form): TestResponse
-    {
-        $updates = collect($form)->mapWithKeys(fn (mixed $value, string $key): array => ["mountedActions.0.data.{$key}" => $value])->all();
-
-        return $this->submitToTheConsole($snapshot, $updates, 'callMountedAction');
+        return $this->mountedOnTheConsole($this->openTheBreachQueueAs($this->platformAdmin), ListBreachIncidents::class, 'recordBreach');
     }
 
     protected function assertOneIncidentRecorded(): void

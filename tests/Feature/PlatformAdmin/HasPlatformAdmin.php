@@ -5,7 +5,6 @@ namespace Tests\Feature\PlatformAdmin;
 use Closure;
 use Throwable;
 use App\Models\User;
-use Illuminate\Testing\TestResponse;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
@@ -62,17 +61,6 @@ trait HasPlatformAdmin
     protected function oversizedStaffOrigin(): RequestOrigin
     {
         return new RequestOrigin(self::ORIGIN_IP, str_repeat('a', 300), str_repeat('b', 300));
-    }
-
-    /**
-     * Where a staff request made by the test came from, as its audit row records it.
-     */
-    protected function consoleRequestOriginOf(TestResponse $response): RequestOrigin
-    {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-
-        return new RequestOrigin('127.0.0.1', 'Symfony', $correlationId);
     }
 
     /**

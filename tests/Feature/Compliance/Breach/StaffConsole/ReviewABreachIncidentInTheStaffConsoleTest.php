@@ -141,13 +141,6 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $this->assertBreachReadAudited($breachIncident, $this->consoleRequestOriginOf($response));
     }
 
-    protected function openTheBreachIncidentAs(User $user, string $breachIncidentId): TestResponse
-    {
-        $this->actingAs($user);
-
-        return $this->get($this->consoleUrl('/breach-incidents/'.$breachIncidentId));
-    }
-
     protected function assertBreachIncidentRefused(TestResponse $response): void
     {
         $response->assertNotFound();
