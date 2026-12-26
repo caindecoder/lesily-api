@@ -12,6 +12,8 @@ use Filament\Notifications\Notification;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
+use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Compliance\Dsar\IO\Filament\Pages\ListDsarRequests;
 use App\Billing\Invoices\IO\Filament\Pages\ListCompanyInvoices;
 use App\Companies\IO\Filament\Pages\ListOwnershipTransferCases;
@@ -258,6 +260,20 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
         $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
+    }
+
+    #[Test]
+    public function when_staff_show_the_emergency_contact_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given Contoso's page open from a known device
+        $this->fromADevice();
+        $snapshot = $this->pageSnapshotFrom($this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey()), ViewCompanyDetail::class);
+
+        // When staff click show emergency contact, an action with no confirmation that runs as it is clicked
+        $response = $this->mountOnTheConsole($snapshot, 'showEmergencyContact');
+
+        // Then the showing's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**

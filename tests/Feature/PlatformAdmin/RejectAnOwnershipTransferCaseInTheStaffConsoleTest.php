@@ -14,6 +14,7 @@ use App\Companies\Entities\OwnershipTransferCase;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
 use App\Companies\Enums\OwnershipTransferCaseOutcome;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use App\Companies\Exceptions\OwnershipTransferContentionException;
 
 class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
@@ -101,6 +102,21 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         // Then the success is shown, the case closes with the reason, and the page shows it turned down
         $this->assertCaseActionSucceeded($testable, self::CASE_TURNED_DOWN);
         $this->assertTurnedDownFromThePage($ownershipTransferCase, $testable);
+    }
+
+    #[Test]
+    public function when_staff_turn_down_a_case_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given Contoso's verified case on its page from a known device, its turn-down form open
+        $this->fromADevice();
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $this->member);
+        $snapshot = $this->mountedOnTheConsole($this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey()), ReviewOwnershipTransferCase::class, 'reject');
+
+        // When staff submit the form with its reason
+        $response = $this->submitTheMountedForm($snapshot, ['reasonCode' => 'policy_violation', 'reason' => self::REASON]);
+
+        // Then the turn-down's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**

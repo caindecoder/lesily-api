@@ -9,6 +9,7 @@ use Filament\Forms\Components\Select;
 use PHPUnit\Framework\Attributes\Test;
 use Livewire\Features\SupportTesting\Testable;
 use App\Companies\Entities\OwnershipTransferCase;
+use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -165,6 +166,20 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         // Then the success is shown, the case is on the record, and its page opens
         $this->assertCaseActionSucceeded($testable, self::CASE_OPENED);
         $this->assertCaseOpenedFromThePage($testable);
+    }
+
+    #[Test]
+    public function when_staff_open_a_transfer_case_from_the_company_page_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given Contoso's page open from a known device, its open-case form open
+        $this->fromADevice();
+        $snapshot = $this->theOpenCaseFormOnTheConsole();
+
+        // When staff submit the form naming the admin as the new owner
+        $response = $this->submitTheMountedForm($snapshot, ['requestedContext' => self::ASKED_CONTEXT, 'newOwnerUserId' => $this->admin->getKey()]);
+
+        // Then the case's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     protected function assertNoCaseOpened(): void

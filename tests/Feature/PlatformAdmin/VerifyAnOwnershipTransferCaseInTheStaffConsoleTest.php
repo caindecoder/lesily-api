@@ -14,6 +14,7 @@ use App\Companies\Entities\OwnershipTransferCase;
 use App\Companies\Enums\VerificationArtefactType;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\Enums\OwnershipTransferCaseStatus;
+use App\Companies\IO\Filament\Pages\ReviewOwnershipTransferCase;
 use App\Companies\Exceptions\OwnershipTransferContentionException;
 
 class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransferCasesTestCase
@@ -147,6 +148,24 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         // Then the success is shown, the case is verified with its proof, and the page offers carrying it out
         $this->assertCaseActionSucceeded($testable, self::CASE_VERIFIED);
         $this->assertVerifiedFromThePage($ownershipTransferCase, $testable);
+    }
+
+    #[Test]
+    public function when_staff_verify_then_its_audit_row_records_where_the_request_came_from(): void
+    {
+        // Given Contoso's open case naming the member, on its page from a known device, its verify form open
+        $this->fromADevice();
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
+        $snapshot = $this->mountedOnTheConsole($this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey()), ReviewOwnershipTransferCase::class, 'verify');
+
+        // When staff submit the form with two proof items, keyed as the form keys them
+        $response = $this->submitTheMountedForm($snapshot, ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => [
+            'a4f0c1de-first-item' => ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04 10:30:00'],
+            'b7e2d3fa-second-item' => ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05 16:45:00'],
+        ]]);
+
+        // Then the verification's audit row names the staff member, the device and this request
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     /**
