@@ -12,7 +12,6 @@ use PHPUnit\Framework\Attributes\Test;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Billing\Invoices\IO\Filament\Pages\ReviewInvoice;
@@ -159,6 +158,9 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
         // Given Contoso on Pro, with a paid invoice issued on 1 October to a billing address, its two lines each over its own period
         $this->putOnPlan($this->company, BillingPlan::Pro);
         $invoice = $this->aFullyDescribedPaidInvoice();
+
+        // And staff are on a known device
+        $this->fromADevice();
 
         // When staff open it in the console
         $response = $this->openTheInvoiceReviewAs($this->platformAdmin, $invoice->getKey());
@@ -307,17 +309,13 @@ class ReviewAnInvoiceInTheStaffConsoleTest extends BillingStaffConsoleTestCase
 
     protected function assertReviewRecordedFromThePage(InvoiceReadModel $invoice, TestResponse $response): void
     {
-        $correlationId = $response->headers->get('Correlation-Id');
-        $this->assertIsString($correlationId);
-        $this->assertSame($correlationId, AuditEntry::query()->where('action', AuditAction::AdminReviewed)->sole()->request_id);
         $this->assertDatabaseHas('audit_trail', [
             'action' => 'admin_reviewed',
             'subject_id' => $invoice->getKey(),
             'company_id' => $this->company->getKey(),
             'actor_user_id' => $this->platformAdmin->getKey(),
-            'ip_address' => '127.0.0.1',
-            'user_agent' => 'Symfony',
         ]);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 }

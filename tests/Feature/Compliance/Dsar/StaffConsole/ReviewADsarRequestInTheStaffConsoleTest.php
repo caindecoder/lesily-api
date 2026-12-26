@@ -101,6 +101,9 @@ class ReviewADsarRequestInTheStaffConsoleTest extends DsarStaffConsoleTestCase
         // Given Contoso's owner asked for the member's data, fulfilled and its download expired, each on its own day
         $dsarRequest = $this->aFulfilledRequestWhoseDownloadExpired();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the request's page
         $response = $this->openTheDsarRequestAs($this->platformAdmin, $dsarRequest->getKey());
 

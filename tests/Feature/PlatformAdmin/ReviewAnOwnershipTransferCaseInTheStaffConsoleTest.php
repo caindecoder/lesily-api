@@ -161,6 +161,9 @@ class ReviewAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         // Given a case on Contoso, opened, verified by one staff member and carried out by another on three different days, naming Contoso's member as the new owner
         $ownershipTransferCase = $this->aCarriedOutCase();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the case's page
         $response = $this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey());
 

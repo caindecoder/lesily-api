@@ -254,12 +254,16 @@ class OpenACompanyInTheStaffConsoleTest extends PlatformAdminTestCase
         $this->admin->update(['name' => self::ADMIN_NAME]);
         $this->member->update(['name' => self::MEMBER_NAME]);
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open Contoso's page
         $response = $this->openTheCompanyDetailAs($this->platformAdmin, $this->company->getKey());
 
         // Then its details, owner and members are shown, the contact stays hidden, and the view is recorded as theirs
         $this->assertCompanyPageShown($response);
-        $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey(), 'ip_address' => '127.0.0.1', 'user_agent' => 'Symfony']);
+        $this->assertDatabaseHas('audit_trail', ['action' => 'company_viewed', 'actor_user_id' => $this->platformAdmin->getKey(), 'company_id' => $this->company->getKey()]);
+        $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
     }
 
     #[Test]

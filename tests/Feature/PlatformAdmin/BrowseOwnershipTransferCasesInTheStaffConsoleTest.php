@@ -174,6 +174,9 @@ class BrowseOwnershipTransferCasesInTheStaffConsoleTest extends OwnershipTransfe
         // Given another company's case, turned down, opened two days ago, and then Contoso's open case, opened today
         $otherCompany = $this->anOlderTurnedDownCaseBesideContosos();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the case queue
         $response = $this->openTheCaseQueueAs($this->platformAdmin);
 

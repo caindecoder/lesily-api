@@ -139,14 +139,14 @@ abstract class PlatformAdminTestCase extends TestCase
     }
 
     /**
-     * Where a staff request made by the test came from, as its audit row records it.
+     * Where a staff request the test sent from its known device came from, as its audit row records it.
      */
     protected function consoleRequestOriginOf(TestResponse $response): RequestOrigin
     {
         $correlationId = $response->headers->get('Correlation-Id');
         $this->assertIsString($correlationId);
 
-        return new RequestOrigin('127.0.0.1', 'Symfony', $correlationId);
+        return new RequestOrigin(self::DEVICE_IP, self::DEVICE, $correlationId);
     }
 
     protected function mountedOnTheConsole(TestResponse $pageResponse, string $pageClass, string $actionName): string

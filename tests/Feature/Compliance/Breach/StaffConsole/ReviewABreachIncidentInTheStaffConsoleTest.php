@@ -132,6 +132,9 @@ class ReviewABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $acmeCompany = Company::factory()->named('Acme Holdings')->createOne();
         BreachIncidentCompany::factory()->forIncident($breachIncident, $acmeCompany)->withFigures(['payroll', 'banking'], 7)->notified()->createOne();
 
+        // And staff are on a known device
+        $this->fromADevice();
+
         // When staff open the incident's page
         $response = $this->openTheBreachIncidentAs($this->platformAdmin, $breachIncident->getKey());
 
