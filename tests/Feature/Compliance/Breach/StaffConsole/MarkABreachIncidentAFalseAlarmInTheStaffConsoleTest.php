@@ -71,6 +71,20 @@ class MarkABreachIncidentAFalseAlarmInTheStaffConsoleTest extends BreachStaffCon
         $isOffered ? $testable->assertActionVisible('markFalseAlarm') : $testable->assertActionHidden('markFalseAlarm');
     }
 
+    #[Test]
+    public function when_staff_mark_a_false_alarm_with_spaces_around_its_reason_and_findings_then_they_are_stored_without_them(): void
+    {
+        // Given a recorded incident on Contoso, open on its page
+        $breachId = $this->aRecordedIncident();
+        $testable = $this->reviewTheBreachIncident($breachId);
+
+        // When staff confirm closing it as a false alarm, typing spaces around its reason and findings
+        $testable->callAction('markFalseAlarm', data: ['reason' => $this->withSpacesAround(self::REASON), 'findings' => $this->withSpacesAround(self::FINDINGS)]);
+
+        // Then the incident is closed with both texts as typed between the spaces, and the page reloads
+        $this->assertClosedAsAFalseAlarmFromThePage($testable, $breachId);
+    }
+
     // Happy
     #[Test]
     public function when_staff_confirm_the_false_alarm_with_its_reason_and_findings_then_it_is_closed_as_entered_and_the_page_shows_it(): void

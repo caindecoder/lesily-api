@@ -183,6 +183,26 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
         $this->assertBreachActionSucceeded($testable, $breachId, self::BREACH_CORRECTED);
     }
 
+    #[Test]
+    public function when_staff_correct_an_incident_with_spaces_around_the_reason_and_text_then_they_are_stored_without_them(): void
+    {
+        // Given a recorded incident open on its page
+        $breachId = $this->aRecordedIncident();
+        $testable = $this->reviewTheBreachIncident($breachId);
+
+        // When staff correct its description, typing spaces around the new text and the reason
+        $testable->callAction('amendBreach', data: [
+            'reason' => $this->withSpacesAround(self::CORRECTION_REASON),
+            'description' => $this->withSpacesAround(self::CORRECTED_DESCRIPTION),
+        ]);
+
+        // Then the one change and its reason are stored as typed between the spaces, and the success is shown
+        $this->assertCorrectionStored($breachId, [
+            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => self::CORRECTED_DESCRIPTION],
+        ]);
+        $this->assertBreachActionSucceeded($testable, $breachId, self::BREACH_CORRECTED);
+    }
+
     // Happy
     #[Test]
     public function when_staff_amend_facts_with_a_reason_then_the_correction_is_stored_and_the_page_shows_it(): void

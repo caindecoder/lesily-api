@@ -83,6 +83,21 @@ class AddALateCompanyInTheStaffConsoleTest extends BreachStaffConsoleTestCase
         $isOffered ? $testable->assertActionVisible('addLateCompany') : $testable->assertActionHidden('addLateCompany');
     }
 
+    #[Test]
+    public function when_staff_add_a_late_company_with_spaces_around_the_reason_then_it_is_stored_without_them(): void
+    {
+        // Given an incident whose companies were notified, open on its page
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $testable = $this->reviewTheBreachIncident($breachId);
+
+        // When staff add the other company, typing spaces around the reason
+        $testable->callAction('addLateCompany', data: $this->aLateCompanyForm(['reason' => $this->withSpacesAround(self::LATE_REASON)]));
+
+        // Then the company is stored with the reason as typed between the spaces, and the success is shown
+        $this->assertLateCompanyStored($breachId, $this->otherCompany);
+        $this->assertBreachActionSucceeded($testable, $breachId, self::COMPANY_ADDED);
+    }
+
     // Happy
     #[Test]
     public function when_staff_add_a_company_found_late_then_it_is_stored_told_and_shown(): void

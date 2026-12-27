@@ -218,6 +218,24 @@ class RecordABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestC
         $this->assertSame([$holdingCompany->getKey() => "{$holdingCompany->name} ({$holdingCompany->br_number})"], $offeredLabels);
     }
 
+    #[Test]
+    public function when_staff_record_a_breach_with_spaces_around_its_texts_then_they_are_stored_without_them(): void
+    {
+        // Given the breach queue is open
+        $testable = $this->browseTheBreachQueue();
+
+        // When staff record a breach on two companies, typing spaces around its description, consequences and measures
+        $testable->callAction('recordBreach', data: [
+            ...$this->anEnteredBreachForm(),
+            'description' => $this->withSpacesAround(self::ENTERED_BREACH['description']),
+            'likelyConsequences' => $this->withSpacesAround(self::ENTERED_BREACH['likelyConsequences']),
+            'measures' => $this->withSpacesAround(self::ENTERED_BREACH['measures']),
+        ]);
+
+        // Then the breach is recorded with each text as typed between the spaces, the success is shown, and its page opens
+        $this->assertRecordedAsEntered($testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_search_companies_by_name_then_only_the_matching_companies_are_offered(): void
