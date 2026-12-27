@@ -7,6 +7,7 @@ use Livewire\Livewire;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Illuminate\Support\Facades\Route;
+use Filament\Forms\Components\Textarea;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -45,6 +46,13 @@ class AdminPanelProvider extends PanelProvider
             $route->middleware(RecordAccessOutcome::class);
 
             return $route;
+        });
+    }
+
+    public function boot(): void
+    {
+        Textarea::configureUsing(function (Textarea $textarea): void {
+            $textarea->trim();
         });
     }
 

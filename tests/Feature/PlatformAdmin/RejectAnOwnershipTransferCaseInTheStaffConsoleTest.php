@@ -70,6 +70,22 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $this->assertReportedExactly($reportedExceptions);
     }
 
+    // Edge
+    #[Test]
+    public function when_staff_turn_down_a_case_with_spaces_around_the_reason_then_the_reason_is_stored_without_them(): void
+    {
+        // Given Contoso's verified case is on the page
+        $ownershipTransferCase = $this->aVerifiedCaseFor($this->company, $this->member);
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // When staff turn it down, typing spaces around the reason
+        $testable->callAction('reject', data: ['reasonCode' => 'policy_violation', 'reason' => $this->withSpacesAround(self::REASON)]);
+
+        // Then the success is shown, and the case closes with the reason as typed between the spaces
+        $this->assertCaseActionSucceeded($testable, self::CASE_TURNED_DOWN);
+        $this->assertTurnedDownFromThePage($ownershipTransferCase, $testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_open_turn_down_then_the_reasons_are_offered_in_words(): void

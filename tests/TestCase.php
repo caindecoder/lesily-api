@@ -97,6 +97,11 @@ abstract class TestCase extends BaseTestCase
             ->persist();
     }
 
+    protected function withSpacesAround(string $text): string
+    {
+        return '  '.$text.'  ';
+    }
+
     /**
      * The company-scope claim was rejected by AuthorizeCompany — 403 envelope
      * with COMPANY_ACCESS_DENIED per api-1-infrastructure §4.2.
