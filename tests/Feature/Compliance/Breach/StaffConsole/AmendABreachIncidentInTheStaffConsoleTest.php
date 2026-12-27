@@ -23,6 +23,8 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
 
     protected const string CORRECTED_DESCRIPTION = 'A payroll export reached a supplier\'s shared mailbox.';
 
+    protected const string RECORDED_DESCRIPTION = 'A payroll export was emailed to the wrong recipient.';
+
     // Sad
     #[Test]
     public function when_staff_amend_without_a_reason_then_the_field_shows_why_and_nothing_changes(): void
@@ -198,7 +200,7 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
 
         // Then the one change and its reason are stored as typed between the spaces, and the success is shown
         $this->assertCorrectionStored($breachId, [
-            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => self::CORRECTED_DESCRIPTION],
+            ['field' => 'description', 'companyId' => null, 'old' => self::RECORDED_DESCRIPTION, 'new' => self::CORRECTED_DESCRIPTION],
         ]);
         $this->assertBreachActionSucceeded($testable, $breachId, self::BREACH_CORRECTED);
     }
@@ -223,7 +225,7 @@ class AmendABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTestCa
 
         // Then the correction is stored with those five changes, the success is shown, and the page reloads
         $this->assertCorrectionStored($breachId, [
-            ['field' => 'description', 'companyId' => null, 'old' => 'A payroll export was emailed to the wrong recipient.', 'new' => self::CORRECTED_DESCRIPTION],
+            ['field' => 'description', 'companyId' => null, 'old' => self::RECORDED_DESCRIPTION, 'new' => self::CORRECTED_DESCRIPTION],
             ['field' => 'likely_consequences', 'companyId' => null, 'old' => 'Salary and bank details may be read by one outside person.', 'new' => 'The supplier\'s staff could read the salaries of 40 people.'],
             ['field' => 'measures', 'companyId' => null, 'old' => 'The recipient was asked to delete the file; exports now need a second check.', 'new' => 'The supplier deleted the file and the mailbox is now off the export list.'],
             ['field' => 'date_discovered', 'companyId' => null, 'old' => '2026-05-04T14:00:00Z', 'new' => '2026-05-04T13:42:07Z'],

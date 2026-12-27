@@ -21,6 +21,8 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
 {
     protected const string REASON = 'The documents the family sent do not match the registry.';
 
+    protected const string REASON_CODE = 'policy_violation';
+
     protected const string CASE_TURNED_DOWN = 'The case is turned down.';
 
     protected function setUp(): void
@@ -41,7 +43,7 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
         // When staff turn it down without saying why
-        $testable->callAction('reject', data: ['reasonCode' => 'policy_violation', 'reason' => '']);
+        $testable->callAction('reject', data: ['reasonCode' => self::REASON_CODE, 'reason' => '']);
 
         // Then the field shows why, and the case is unchanged
         $testable->assertHasActionErrors(['reason' => 'The reason field is required.']);
@@ -62,7 +64,7 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $ownershipTransferCase = $this->theRejectionIsRefusedBy($refusal, $ownershipTransferCase);
 
         // When staff turn the case down
-        $testable->callAction('reject', data: ['reasonCode' => 'policy_violation', 'reason' => self::REASON]);
+        $testable->callAction('reject', data: ['reasonCode' => self::REASON_CODE, 'reason' => self::REASON]);
 
         // Then the use case's reason is shown, the case is unchanged, and only a lock fight is reported
         $this->assertCaseActionRefused($testable, $ownershipTransferCase, $message);
@@ -79,7 +81,7 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
         // When staff turn it down, typing spaces around the reason
-        $testable->callAction('reject', data: ['reasonCode' => 'policy_violation', 'reason' => $this->withSpacesAround(self::REASON)]);
+        $testable->callAction('reject', data: ['reasonCode' => self::REASON_CODE, 'reason' => $this->withSpacesAround(self::REASON)]);
 
         // Then the success is shown, and the case closes with the reason as typed between the spaces
         $this->assertCaseActionSucceeded($testable, self::CASE_TURNED_DOWN);
@@ -113,7 +115,7 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
         // When staff confirm turning it down as against Lesily policy
-        $testable->callAction('reject', data: ['reasonCode' => 'policy_violation', 'reason' => self::REASON]);
+        $testable->callAction('reject', data: ['reasonCode' => self::REASON_CODE, 'reason' => self::REASON]);
 
         // Then the success is shown, the case closes with the reason, and the page shows it turned down
         $this->assertCaseActionSucceeded($testable, self::CASE_TURNED_DOWN);
@@ -129,7 +131,7 @@ class RejectAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $snapshot = $this->mountedOnTheConsole($this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey()), ReviewOwnershipTransferCase::class, 'reject');
 
         // When staff submit the form with its reason
-        $response = $this->submitTheMountedForm($snapshot, ['reasonCode' => 'policy_violation', 'reason' => self::REASON]);
+        $response = $this->submitTheMountedForm($snapshot, ['reasonCode' => self::REASON_CODE, 'reason' => self::REASON]);
 
         // Then the turn-down's audit row names the staff member, the device and this request
         $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
