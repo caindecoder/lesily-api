@@ -8,6 +8,7 @@ use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Illuminate\Support\Facades\Route;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -53,6 +54,9 @@ class AdminPanelProvider extends PanelProvider
     {
         Textarea::configureUsing(function (Textarea $textarea): void {
             $textarea->trim();
+        });
+        TextInput::configureUsing(function (TextInput $textInput): void {
+            $textInput->trim();
         });
     }
 
