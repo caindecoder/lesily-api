@@ -133,7 +133,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
             ->createOne();
 
         // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey()]);
 
         // Then only the member's own change is listed
         $this->assertEntriesListed($response, [$auditEntry->getKey()]);
@@ -154,13 +154,13 @@ class SearchAuditLogsTest extends AuditTrailTestCase
     }
 
     #[Test]
-    public function when_a_member_row_has_no_role_on_record_then_the_user_filter_still_lists_it(): void
+    public function when_a_member_row_has_no_role_on_record_then_the_actor_filter_still_lists_it(): void
     {
         // Given a change by the member written when their membership was gone
         $auditEntry = $this->aChangeBy($this->actor)->withoutRole()->createOne();
 
         // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey()]);
 
         // Then the change is listed
         $this->assertEntriesListed($response, [$auditEntry->getKey()]);
@@ -176,7 +176,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
             ->ofAction(AuditAction::PasswordChanged, AuditSubjectType::User)->fromOrigin('203.0.113.5', 'Firefox')->createOne();
 
         // When the owner searches by the member and the address
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey(), 'ip' => '203.0.113.5']);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey(), 'ip' => '203.0.113.5']);
 
         // Then only this company's sign-in is listed
         $this->assertEntriesListed($response, [$accessLogEntry->getKey()]);
@@ -190,7 +190,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->aSignInBy($this->actor)->seenAt(CarbonImmutable::parse('2023-11-14 23:59:59'))->createOne();
 
         // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey()]);
 
         // Then only the sign-in inside the horizon is listed
         $this->assertEntriesListed($response, [$accessLogEntry->getKey()]);
@@ -203,7 +203,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->aSignInBy($this->actor)->createOne();
 
         // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey()]);
 
         // Then the search leaves no audit-trail row
         $response->assertOk();
@@ -225,7 +225,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         AccessLogEntry::factory()->forCompany($company)->byUser($this->platformAdmin)->createOne();
 
         // When the owner searches by the member
-        $response = $this->viewAuditLogs($owner, $company, ['user' => $this->actor->getKey()]);
+        $response = $this->viewAuditLogs($owner, $company, ['actor' => $this->actor->getKey()]);
 
         // Then only the member's sign-in is listed
         $this->assertEntriesListed($response, [$accessLogEntry->getKey()]);
@@ -242,7 +242,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->aChangeBy($otherUser)->createOne();
 
         // When the owner searches by the member
-        $response = $this->searchAuditLogs(['user' => $this->actor->getKey()]);
+        $response = $this->searchAuditLogs(['actor' => $this->actor->getKey()]);
 
         // Then only the member's rows are listed, newest first
         $this->assertEntriesListed($response, [$auditEntry->getKey(), $accessLogEntry->getKey()]);
@@ -257,7 +257,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
         $this->aSignInBy($this->actor)->createOne();
 
         // When the owner searches by Lesily support
-        $response = $this->searchAuditLogs(['user' => 'lesily_support']);
+        $response = $this->searchAuditLogs(['actor' => 'lesily_support']);
 
         // Then only the staff change is listed
         $this->assertEntriesListed($response, [$auditEntry->getKey()]);
@@ -323,7 +323,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
 
         // When the owner searches by the member and the address within the dates
         $response = $this->searchAuditLogs([
-            'user' => $this->actor->getKey(),
+            'actor' => $this->actor->getKey(),
             'ip' => '203.0.113.5',
             'within' => '2026-11-01,2026-11-14',
         ]);
@@ -343,8 +343,8 @@ class SearchAuditLogsTest extends AuditTrailTestCase
             'an expired trial' => fn (CompanyFactory $companyFactory) => $companyFactory->trialExpired(),
         ];
         $searches = [
-            'by user' => ['user' => '0199a0b0-0000-7000-8000-000000000001'],
-            'by lesily support' => ['user' => 'lesily_support'],
+            'by actor' => ['actor' => '0199a0b0-0000-7000-8000-000000000001'],
+            'by lesily support' => ['actor' => 'lesily_support'],
             'by event' => ['event' => 'login_failed'],
             'by ip' => ['ip' => '203.0.113.5'],
         ];
@@ -373,8 +373,8 @@ class SearchAuditLogsTest extends AuditTrailTestCase
     public static function provideInvalidSearches(): array
     {
         return [
-            'user neither a member id nor lesily_support' => [['user' => 'someone'], 'user', "The user filter must be a member's id or lesily_support."],
-            'array-valued user' => [['user' => ['someone']], 'user', 'The user field must be a string.'],
+            'actor neither a member id nor lesily_support' => [['actor' => 'someone'], 'actor', "The actor filter must be a member's id or lesily_support."],
+            'array-valued actor' => [['actor' => ['someone']], 'actor', 'The actor field must be a string.'],
             'event that is no logged code' => [['event' => 'sideways'], 'event', 'The selected event is invalid.'],
             'event the audit logs never show' => [['event' => 'user_invited'], 'event', 'The selected event is invalid.'],
             'array-valued event' => [['event' => ['login_failed']], 'event', 'The event field must be a string.'],
@@ -397,7 +397,7 @@ class SearchAuditLogsTest extends AuditTrailTestCase
     public static function provideEmptySearchValues(): array
     {
         return [
-            'empty user' => ['user', ''],
+            'empty actor' => ['actor', ''],
             'empty event' => ['event', ''],
             'empty ip' => ['ip', ''],
         ];

@@ -560,6 +560,7 @@ class ViewAuditLogsTest extends AuditTrailTestCase
 
         return [
             'unknown key' => [['sort' => 'time'], 'sort', $notSupported],
+            'the old user key' => [['user' => 'lesily_support'], 'user', $notSupported],
             'per_page below floor' => [['per_page' => 0], 'per_page', 'The per page field must be at least 1.'],
             'per_page above cap' => [['per_page' => 101], 'per_page', 'The per page field must not be greater than 100.'],
             'per_page not a number' => [['per_page' => 'abc'], 'per_page', 'The per page field must be an integer.'],

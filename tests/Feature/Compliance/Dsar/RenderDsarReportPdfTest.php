@@ -3,6 +3,7 @@
 namespace Tests\Feature\Compliance\Dsar;
 
 use RuntimeException;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Spatie\LaravelPdf\PdfBuilder;
 use Spatie\LaravelPdf\Facades\Pdf;
@@ -171,7 +172,7 @@ class RenderDsarReportPdfTest extends DsarTestCase
 
     protected function aReportNaming(string $subjectName): DsarReport
     {
-        return new DsarReport(new DsarReportCover($subjectName, 'nimal@example.com', 'Lanka Tech Solutions', 'a-request-reference', '1 Oct 2026, 09:00 UTC', '1 Oct 2026, 09:00 UTC'), []);
+        return new DsarReport(new DsarReportCover($subjectName, 'nimal@example.com', 'Lanka Tech Solutions', 'a-request-reference', CarbonImmutable::parse('2026-10-01 09:00:00', 'UTC'), CarbonImmutable::parse('2026-10-01 09:00:00', 'UTC')), []);
     }
 
     protected function anEmptyWorkDirectory(): string

@@ -478,14 +478,14 @@ class ExportAuditLogsTest extends AuditTrailTestCase
         // When the owner exports their own failed sign-ins from one address, from further back than the plan keeps, as JSON
         $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, [
             'format' => 'json', 'within' => '2015-01-01,2026-11-14',
-            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
+            'actor' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
         ]);
 
         // Then one warning row records the export: the company, the range exported and the filters used
         $response->assertOk();
         $this->assertExportRecorded([
             'format' => 'json', 'from' => '2019-11-15', 'until' => '2026-11-14',
-            'user' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
+            'actor' => $this->owner->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5',
         ]);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
@@ -518,7 +518,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
             ->ofEvent(AccessEvent::LoginFailed, AccessEventReason::WrongPassword)
             ->fromOrigin('203.0.113.5', 'Firefox on Linux')->createOne();
         $this->aSignInAt('2026-11-10 12:00:00')->fromOrigin('198.51.100.7', 'Edge on Windows')->createOne();
-        $search = ['user' => $member->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5'];
+        $search = ['actor' => $member->getKey(), 'event' => 'login_failed', 'ip' => '203.0.113.5'];
 
         // When the owner exports with the one search key
         $response = $this->exportAuditLogs($this->owner, $this->contosoCompany, ['format' => 'csv', $key => $search[$key]]);
@@ -680,7 +680,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     {
         return [
             'a range that is not two dates' => [['within' => 'last-week'], 'within', 'The within filter must be two ISO-8601 (YYYY-MM-DD) dates separated by a comma.'],
-            'user neither a member id nor lesily_support' => [['user' => 'someone'], 'user', "The user filter must be a member's id or lesily_support."],
+            'actor neither a member id nor lesily_support' => [['actor' => 'someone'], 'actor', "The actor filter must be a member's id or lesily_support."],
             'event the audit logs never show' => [['event' => 'user_invited'], 'event', 'The selected event is invalid.'],
             'ip that is only part of an address' => [['ip' => '203.0.113'], 'ip', 'The ip field must be a valid IP address.'],
         ];
@@ -696,6 +696,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
             'per page' => ['per_page'],
             'sort' => ['sort'],
             'company' => ['company'],
+            'the old user key' => ['user'],
         ];
     }
 
@@ -919,7 +920,7 @@ class ExportAuditLogsTest extends AuditTrailTestCase
     public static function provideSearchKeys(): array
     {
         return [
-            'by user' => ['user'],
+            'by actor' => ['actor'],
             'by event' => ['event'],
             'by ip' => ['ip'],
         ];

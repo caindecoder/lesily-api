@@ -23,7 +23,7 @@ abstract class AuditLogsQueryCommand extends QueryCommand
     public ?CarbonPeriod $within = null;
 
     #[OpaqueString('a member id or lesily_support; an unknown member yields an empty list')]
-    public ?string $user = null;
+    public ?string $actor = null;
 
     #[OpaqueString('one access event or one shown security action, values of two enums')]
     public ?string $event = null;
@@ -33,7 +33,7 @@ abstract class AuditLogsQueryCommand extends QueryCommand
 
     public function usesSearch(): bool
     {
-        return $this->user !== null || $this->event !== null || $this->ip !== null;
+        return $this->actor !== null || $this->event !== null || $this->ip !== null;
     }
 
     /**
@@ -44,7 +44,7 @@ abstract class AuditLogsQueryCommand extends QueryCommand
         return [
             ...parent::rules($context),
             'within' => ['filled', 'sometimes', 'bail', 'string', new IsoDateRange],
-            'user' => ['filled', 'sometimes', 'bail', 'string', new MemberOrLesilySupport],
+            'actor' => ['filled', 'sometimes', 'bail', 'string', new MemberOrLesilySupport],
             'event' => ['filled', 'sometimes', 'string', Rule::in([...AccessEvent::cases(), ...AuditAction::SECURITY_ACTIONS])],
             'ip' => ['filled', 'sometimes', 'string', 'ip'],
         ];

@@ -1,3 +1,4 @@
+@use('App\Compliance\Dsar\UseCases\Reports\DsarReportPresenter')
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -45,8 +46,8 @@
             <tr><td colspan="2"><strong>{{ $report->dsarReportCover->subjectName }}</strong><br>{{ $report->dsarReportCover->subjectEmail }}</td></tr>
             <tr><td class="label">{{ __('dsar.report.company') }}</td><td>{{ $report->dsarReportCover->companyName }}</td></tr>
             <tr><td class="label">{{ __('dsar.report.reference') }}</td><td>{{ $report->dsarReportCover->reference }}</td></tr>
-            <tr><td class="label">{{ __('dsar.report.requested') }}</td><td>{{ $report->dsarReportCover->requestedAt }}</td></tr>
-            <tr><td class="label">{{ __('dsar.report.generated') }}</td><td>{{ $report->dsarReportCover->generatedAt }}</td></tr>
+            <tr><td class="label">{{ __('dsar.report.requested') }}</td><td>{{ $report->dsarReportCover->requestedAt->utc()->format(DsarReportPresenter::READABLE_TIME) }}</td></tr>
+            <tr><td class="label">{{ __('dsar.report.generated') }}</td><td>{{ $report->dsarReportCover->generatedAt->utc()->format(DsarReportPresenter::READABLE_TIME) }}</td></tr>
         </table>
         <p class="guide">{{ __('dsar.report.guide') }}</p>
         <h2>{{ __('dsar.report.contents') }}</h2>
