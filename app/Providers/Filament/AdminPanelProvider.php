@@ -56,7 +56,7 @@ class AdminPanelProvider extends PanelProvider
             $textarea->trim();
         });
         TextInput::configureUsing(function (TextInput $textInput): void {
-            $textInput->trim();
+            $textInput->trim(fn (): bool => ! $textInput->isPassword());
         });
     }
 
