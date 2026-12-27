@@ -49,6 +49,18 @@ class SignInToTheStaffConsoleTest extends PlatformAdminTestCase
     }
 
     #[Test]
+    public function when_staff_sign_in_with_spaces_around_their_password_then_they_are_refused_and_stay_signed_out(): void
+    {
+        // Given a staff member with a known password
+
+        // When they sign in to the console typing spaces around that password
+        $testable = $this->signInToTheConsoleWith($this->withSpacesAround(self::STAFF_PASSWORD));
+
+        // Then the password is checked as typed, so the sign-in page refuses them and they are not signed in
+        $this->assertSignInRefused($testable);
+    }
+
+    #[Test]
     public function when_a_person_not_on_the_staff_list_signs_in_with_their_password_then_they_are_refused_and_stay_signed_out(): void
     {
         // Given the person's password is right, but the staff list names someone else

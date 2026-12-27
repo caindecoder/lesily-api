@@ -80,6 +80,25 @@ class ResolveABreachIncidentInTheStaffConsoleTest extends BreachStaffConsoleTest
         $isOffered ? $testable->assertActionVisible('resolveIncident') : $testable->assertActionHidden('resolveIncident');
     }
 
+    #[Test]
+    public function when_staff_resolve_with_spaces_around_each_text_then_they_are_stored_without_them(): void
+    {
+        // Given an incident on Contoso whose companies were notified, now past its 72-hour deadline, open on its page
+        $breachId = $this->aNotifiedIncident($this->contosoCompany);
+        $this->travelTo(CarbonImmutable::parse(self::PAST_THE_DEADLINE));
+        $testable = $this->reviewTheBreachIncident($breachId);
+
+        // When staff confirm resolving it, typing spaces around its root cause, remediation steps and summary
+        $testable->callAction('resolveIncident', data: [
+            'rootCause' => $this->withSpacesAround(self::ROOT_CAUSE),
+            'remediationSteps' => $this->withSpacesAround(self::REMEDIATION_STEPS),
+            'summary' => $this->withSpacesAround(self::SUMMARY),
+        ]);
+
+        // Then the incident is resolved with each text as typed between the spaces, and the page reloads
+        $this->assertResolvedFromThePage($testable, $breachId);
+    }
+
     // Happy
     #[Test]
     public function when_staff_resolve_with_every_field_then_the_incident_is_resolved_as_entered_and_the_page_shows_it(): void

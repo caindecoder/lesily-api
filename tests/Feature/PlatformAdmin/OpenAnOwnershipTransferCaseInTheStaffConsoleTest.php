@@ -153,6 +153,20 @@ class OpenAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransfer
         $this->assertIncomingOwnerChoices($testable, [$this->owner, $this->admin, $this->member]);
     }
 
+    #[Test]
+    public function when_staff_open_a_case_with_spaces_around_what_was_asked_then_it_is_stored_without_them(): void
+    {
+        // Given Contoso's page is open
+        $testable = $this->openTheCompanyDetail();
+
+        // When staff open a case naming the admin, typing spaces around what was asked
+        $testable->callAction('openOwnershipTransferCase', data: ['requestedContext' => $this->withSpacesAround(self::ASKED_CONTEXT), 'newOwnerUserId' => $this->admin->getKey()]);
+
+        // Then the success is shown, and the case is on the record with what was asked as typed between the spaces
+        $this->assertCaseActionSucceeded($testable, self::CASE_OPENED);
+        $this->assertCaseOpenedFromThePage($testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_open_a_case_then_it_is_recorded_and_its_page_opens(): void

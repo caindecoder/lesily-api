@@ -27,6 +27,8 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
 
     protected const string NOTES = 'Video call with the late owner\'s daughter; the death certificate checked against the registry.';
 
+    protected const string VERIFICATION_MOMENT = '2026-11-20 09:00:00';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,7 +80,7 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     {
         // Given the clock on 20 November 2026, Contoso's open case naming the member on the page, and then the refusal's condition arises
         Exceptions::fake();
-        $this->travelTo(CarbonImmutable::parse('2026-11-20 09:00:00'));
+        $this->travelTo(CarbonImmutable::parse(self::VERIFICATION_MOMENT));
         $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
         $testable = $this->reviewTheCase($ownershipTransferCase);
         $ownershipTransferCase = $this->theVerificationIsRefusedBy($refusal, $ownershipTransferCase);
@@ -117,6 +119,25 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $testable->assertActionDataSet(['newOwnerUserId' => $this->admin->getKey()]);
     }
 
+    #[Test]
+    public function when_staff_verify_with_spaces_around_each_proof_reference_then_the_references_are_stored_without_them(): void
+    {
+        // Given the clock on 20 November 2026, and Contoso's open case naming the member on the page
+        $this->travelTo(CarbonImmutable::parse(self::VERIFICATION_MOMENT));
+        $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
+        $testable = $this->reviewTheCase($ownershipTransferCase);
+
+        // When staff verify it with two proof items, typing spaces around each reference
+        $testable->callAction('verify', data: ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => $this->proofItemsReferencing(
+            $this->withSpacesAround(self::ID_DOCUMENT_REFERENCE),
+            $this->withSpacesAround(self::CALL_REFERENCE),
+        )]);
+
+        // Then the success is shown, and the case is verified with each reference as typed between the spaces
+        $this->assertCaseActionSucceeded($testable, self::CASE_VERIFIED);
+        $this->assertVerifiedFromThePage($ownershipTransferCase, $testable);
+    }
+
     // Happy
     #[Test]
     public function when_staff_open_verify_then_every_kind_of_proof_is_offered_in_words(): void
@@ -135,15 +156,12 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
     public function when_staff_verify_a_case_then_it_is_verified_and_the_page_shows_it(): void
     {
         // Given the clock on 20 November 2026, and Contoso's open case naming the member on the page
-        $this->travelTo(CarbonImmutable::parse('2026-11-20 09:00:00'));
+        $this->travelTo(CarbonImmutable::parse(self::VERIFICATION_MOMENT));
         $ownershipTransferCase = $this->anOpenCaseFor($this->company, $this->member);
         $testable = $this->reviewTheCase($ownershipTransferCase);
 
         // When staff verify it with two proof items, keyed as the form keys them
-        $testable->callAction('verify', data: ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => [
-            'a4f0c1de-first-item' => ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04 10:30:00'],
-            'b7e2d3fa-second-item' => ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05 16:45:00'],
-        ]]);
+        $testable->callAction('verify', data: ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => $this->proofItemsReferencing(self::ID_DOCUMENT_REFERENCE, self::CALL_REFERENCE)]);
 
         // Then the success is shown, the case is verified with its proof, and the page offers carrying it out
         $this->assertCaseActionSucceeded($testable, self::CASE_VERIFIED);
@@ -159,10 +177,7 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         $snapshot = $this->mountedOnTheConsole($this->openTheCasePageAs($this->platformAdmin, $ownershipTransferCase->getKey()), ReviewOwnershipTransferCase::class, 'verify');
 
         // When staff submit the form with two proof items, keyed as the form keys them
-        $response = $this->submitTheMountedForm($snapshot, ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => [
-            'a4f0c1de-first-item' => ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04 10:30:00'],
-            'b7e2d3fa-second-item' => ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05 16:45:00'],
-        ]]);
+        $response = $this->submitTheMountedForm($snapshot, ['newOwnerUserId' => $this->member->getKey(), 'notes' => self::NOTES, 'artefacts' => $this->proofItemsReferencing(self::ID_DOCUMENT_REFERENCE, self::CALL_REFERENCE)]);
 
         // Then the verification's audit row names the staff member, the device and this request
         $this->assertEveryRowCameFrom($response, $this->platformAdmin, AuditEntry::STAFF_ROLE_CODE);
@@ -191,6 +206,26 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
         return $ownershipTransferCase->refresh();
     }
 
+    protected function proofItemsReferencing(string $idDocumentReference, string $callReference): array
+    {
+        return [
+            'a4f0c1de-first-item' => ['type' => 'death_certificate', 'reference' => $idDocumentReference, 'capturedAt' => '2026-11-04 10:30:00'],
+            'b7e2d3fa-second-item' => ['type' => 'video_call', 'reference' => $callReference, 'capturedAt' => '2026-11-05 16:45:00'],
+        ];
+    }
+
+    protected function assertVerifiedFromThePage(OwnershipTransferCase $ownershipTransferCase, Testable $testable): void
+    {
+        $ownershipTransferCase->refresh();
+        $this->assertSame([OwnershipTransferCaseStatus::Verified, $this->platformAdmin->getKey(), $this->member->getKey(), self::NOTES], [$ownershipTransferCase->status, $ownershipTransferCase->verified_by, $ownershipTransferCase->new_owner_user_id, $ownershipTransferCase->verification_notes]);
+        $this->assertSame([
+            ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04T10:30:00Z'],
+            ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05T16:45:00Z'],
+        ], $ownershipTransferCase->verification_artefacts);
+        $testable->assertSeeText($this->platformAdmin->name);
+        $testable->assertActionVisible('execute');
+    }
+
     protected function assertProofKindsOffered(Testable $testable): void
     {
         $offeredKinds = [];
@@ -211,17 +246,5 @@ class VerifyAnOwnershipTransferCaseInTheStaffConsoleTest extends OwnershipTransf
             'other' => 'Other',
         ], $offeredKinds);
         $this->assertSame(array_column(VerificationArtefactType::cases(), 'value'), array_keys($offeredKinds));
-    }
-
-    protected function assertVerifiedFromThePage(OwnershipTransferCase $ownershipTransferCase, Testable $testable): void
-    {
-        $ownershipTransferCase->refresh();
-        $this->assertSame([OwnershipTransferCaseStatus::Verified, $this->platformAdmin->getKey(), $this->member->getKey(), self::NOTES], [$ownershipTransferCase->status, $ownershipTransferCase->verified_by, $ownershipTransferCase->new_owner_user_id, $ownershipTransferCase->verification_notes]);
-        $this->assertSame([
-            ['type' => 'death_certificate', 'reference' => self::ID_DOCUMENT_REFERENCE, 'capturedAt' => '2026-11-04T10:30:00Z'],
-            ['type' => 'video_call', 'reference' => self::CALL_REFERENCE, 'capturedAt' => '2026-11-05T16:45:00Z'],
-        ], $ownershipTransferCase->verification_artefacts);
-        $testable->assertSeeText($this->platformAdmin->name);
-        $testable->assertActionVisible('execute');
     }
 }
