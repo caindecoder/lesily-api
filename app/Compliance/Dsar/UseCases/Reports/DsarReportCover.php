@@ -2,6 +2,8 @@
 
 namespace App\Compliance\Dsar\UseCases\Reports;
 
+use Carbon\CarbonImmutable;
+
 class DsarReportCover
 {
     public function __construct(
@@ -9,7 +11,7 @@ class DsarReportCover
         public readonly string $subjectEmail,
         public readonly string $companyName,
         public readonly string $reference,
-        public readonly string $requestedAt,
-        public readonly string $generatedAt,
+        public readonly CarbonImmutable $requestedAt,
+        public readonly CarbonImmutable $generatedAt,
     ) {}
 }

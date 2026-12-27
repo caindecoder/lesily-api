@@ -11,6 +11,8 @@ use App\Compliance\Dsar\Entities\DsarRequestRecord;
 
 class DsarReportPresenter
 {
+    public const string READABLE_TIME = 'j M Y, H:i \U\T\C';
+
     /** @var array<string, string>|null */
     private ?array $roleNames = null;
 
@@ -39,8 +41,8 @@ class DsarReportPresenter
             subjectEmail: $dsarRequest->subject->email,
             companyName: Company::query()->findOrFail($dsarRequest->company_id)->name,
             reference: $dsarRequest->getKey(),
-            requestedAt: $this->readableTime($dsarRequest->requested_at),
-            generatedAt: $this->readableTime(now()),
+            requestedAt: $dsarRequest->requested_at,
+            generatedAt: CarbonImmutable::now(),
         );
     }
 
@@ -148,6 +150,6 @@ class DsarReportPresenter
 
     protected function readableTime(CarbonInterface $happenedAt): string
     {
-        return $happenedAt->utc()->format('j M Y, H:i').' UTC';
+        return $happenedAt->utc()->format(self::READABLE_TIME);
     }
 }

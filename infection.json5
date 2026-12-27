@@ -417,8 +417,8 @@
                 // a bool / null handled before these arms (the sections write ISO strings,
                 // ids and codes); the casts only satisfy Larastan's mixed. Remove when a
                 // section exports an int or float.
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::120", // at: CarbonImmutable::parse((string) $value)
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::121", // at: $this->explained($field, (string) $value)
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::122", // at: CarbonImmutable::parse((string) $value)
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::readable::123", // at: $this->explained($field, (string) $value)
             ],
         },
         // L-WHOLE-DAYS: both dates sit at start of day in UTC (no DST), so diffInDays()
@@ -436,7 +436,7 @@
                 // memo every role cell re-reads the same rows - the same output, more
                 // queries (performance only, no behaviour). Remove when the role names come
                 // from a cached repository.
-                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::roleNames::146", // at: $this->roleNames ??=
+                "App\\Compliance\\Dsar\\UseCases\\Reports\\DsarReportPresenter::roleNames::148", // at: $this->roleNames ??=
             ],
         },
     },
