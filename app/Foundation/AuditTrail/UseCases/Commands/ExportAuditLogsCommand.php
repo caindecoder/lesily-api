@@ -15,7 +15,7 @@ class ExportAuditLogsCommand extends AuditLogsQueryCommand
     /**
      * @var list<string>
      */
-    protected const array QUERY_KEY_WHITELIST = ['within', 'user', 'event', 'ip', 'format'];
+    protected const array QUERY_KEY_WHITELIST = ['within', 'actor', 'event', 'ip', 'format'];
 
     #[WithCast(ModelCast::class, Company::class)]
     public Company $company;

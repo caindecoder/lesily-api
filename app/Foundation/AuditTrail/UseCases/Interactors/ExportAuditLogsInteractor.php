@@ -49,7 +49,7 @@ class ExportAuditLogsInteractor
                 'format' => $exportAuditLogsCommand->format->value,
                 'from' => $this->auditLogRows->from($exportAuditLogsCommand, $exportAuditLogsCommand->company)->toDateString(),
                 'until' => ($exportAuditLogsCommand->within?->getIncludedEndDate() ?? today())->toDateString(),
-                ...array_filter(['user' => $exportAuditLogsCommand->user, 'event' => $exportAuditLogsCommand->event, 'ip' => $exportAuditLogsCommand->ip]),
+                ...array_filter(['actor' => $exportAuditLogsCommand->actor, 'event' => $exportAuditLogsCommand->event, 'ip' => $exportAuditLogsCommand->ip]),
             ],
         ], AuditAction::AuditLogsExported, 'warning');
     }

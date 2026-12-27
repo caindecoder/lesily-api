@@ -7,5 +7,5 @@ class ListAuditLogsCommand extends AuditLogsQueryCommand
     /**
      * @var list<string>
      */
-    protected const array QUERY_KEY_WHITELIST = ['within', 'user', 'event', 'ip', 'page', 'per_page'];
+    protected const array QUERY_KEY_WHITELIST = ['within', 'actor', 'event', 'ip', 'page', 'per_page'];
 }

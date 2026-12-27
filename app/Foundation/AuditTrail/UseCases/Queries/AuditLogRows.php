@@ -125,7 +125,7 @@ class AuditLogRows
     protected function searchedAccessRows(Builder $builder, AuditLogsQueryCommand $auditLogsQueryCommand): Builder
     {
         return $builder
-            ->when($auditLogsQueryCommand->user, fn (Builder $builder, string $user) => $builder->where('access_log.user_id', $user))
+            ->when($auditLogsQueryCommand->actor, fn (Builder $builder, string $actor) => $builder->where('access_log.user_id', $actor))
             ->when($auditLogsQueryCommand->event, fn (Builder $builder, string $event) => $builder->where('access_log.event', $event))
             ->when($auditLogsQueryCommand->ip, fn (Builder $builder, string $ip) => $builder->where('access_log.ip_address', $ip));
     }
@@ -133,18 +133,18 @@ class AuditLogRows
     protected function searchedSecurityRows(Builder $builder, AuditLogsQueryCommand $auditLogsQueryCommand): Builder
     {
         return $builder
-            ->when($auditLogsQueryCommand->user, fn (Builder $builder, string $user) => $this->byUser($builder, $user))
+            ->when($auditLogsQueryCommand->actor, fn (Builder $builder, string $actor) => $this->byActor($builder, $actor))
             ->when($auditLogsQueryCommand->event, fn (Builder $builder, string $event) => $builder->where('action', $event))
             ->when($auditLogsQueryCommand->ip, fn (Builder $builder, string $ip) => $this->exceptStaff($builder->where('ip_address', $ip)));
     }
 
-    protected function byUser(Builder $builder, string $user): Builder
+    protected function byActor(Builder $builder, string $actor): Builder
     {
-        if ($user === MemberOrLesilySupport::LESILY_SUPPORT) {
+        if ($actor === MemberOrLesilySupport::LESILY_SUPPORT) {
             return $builder->where('actor_role_code', AuditEntry::STAFF_ROLE_CODE);
         }
 
-        return $this->exceptStaff($builder->where('actor_user_id', $user));
+        return $this->exceptStaff($builder->where('actor_user_id', $actor));
     }
 
     /**
