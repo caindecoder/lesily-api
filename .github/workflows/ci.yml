@@ -183,6 +183,9 @@ jobs:
         # Per worker: a private-repo runner has 2 cores, so each of the 2 workers analyses
         # half the tree, and 512M crashed on main (s371); 1G passes with 2 workers.
         run: vendor/bin/phpstan analyse --memory-limit=1G
+      - name: PHPArkitect (the layer law and the kind folders, conv-plan §2.30)
+        # The tool's own exit status is the verdict: 1 on a violation, a parse error or a crash.
+        run: vendor/bin/phparkitect check
       - name: Semgrep SAST (native image, OQ-1-187)
         # returntocorp/semgrep-action@v1 is archived (its README: "This project is
         # deprecated ... migrate to native Semgrep") and pinned an unsupported semgrep.

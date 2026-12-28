@@ -75,6 +75,7 @@
         "lint": "vendor/bin/pint --test",
         "format": "vendor/bin/pint",
         "analyze": "vendor/bin/phpstan analyse",
+        "arkitect": "vendor/bin/phparkitect check",
         "mutate": "vendor/bin/infection",
         "mutate:local": [
             "Composer\\Config::disableProcessTimeout",

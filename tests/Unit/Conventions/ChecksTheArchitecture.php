@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Unit\Conventions;
+
+use Arkitect\CLI\Config;
+use Arkitect\CLI\Runner;
+use Arkitect\Rules\Rule;
+use Arkitect\ClassSetRules;
+use Arkitect\Rules\Violation;
+use Arkitect\Rules\Violations;
+use Arkitect\CLI\TargetPhpVersion;
+use Arkitect\Expression\Expression;
+use Arkitect\Analyzer\ParsingErrors;
+use Arkitect\CLI\Progress\VoidProgress;
+use Arkitect\Analyzer\FileParserFactory;
+use Conventions\Arkitect\LesilyArchitecture;
+use Arkitect\Expression\ForClasses\HaveNameMatching;
+
+trait ChecksTheArchitecture
+{
+    protected const FIXTURES = 'Tests\Unit\Conventions\Fixtures\Architecture';
+
+    protected int $classFilesRead = 0;
+
+    protected function breachesIn(string $fixtureFolder): Violations
+    {
+        return $this->breachesOf(ClassSetRules::create(
+            LesilyArchitecture::classSet(__DIR__.'/Fixtures/Architecture/'.$fixtureFolder),
+            ...LesilyArchitecture::rules(self::FIXTURES.'\\'.$fixtureFolder),
+        ));
+    }
+
+    protected function breachesOfTheApp(): Violations
+    {
+        return $this->breachesOf($this->configuredClassSetRules());
+    }
+
+    protected function selectedBy(Expression $expression, Expression ...$expressions): int
+    {
+        $andThatShouldParser = Rule::allClasses()->that($expression);
+        foreach ($expressions as $andExpression) {
+            $andThatShouldParser = $andThatShouldParser->andThat($andExpression);
+        }
+
+        return $this->breachesOf(ClassSetRules::create(
+            $this->configuredClassSetRules()->getClassSet(),
+            $andThatShouldParser->should(new HaveNameMatching('NoClassIsNamedThis'))->because('every selected class is counted'),
+        ))->count();
+    }
+
+    protected function breachesOf(ClassSetRules $classSetRules): Violations
+    {
+        $violations = new Violations;
+        $parsingErrors = new ParsingErrors;
+
+        (new Runner)->check(
+            $classSetRules,
+            new VoidProgress,
+            FileParserFactory::createFileParser(TargetPhpVersion::latest()),
+            $violations,
+            $parsingErrors,
+            false,
+        );
+        $this->classFilesRead = iterator_count($classSetRules->getClassSet());
+
+        foreach ($parsingErrors as $parsingError) {
+            $violations->add(new Violation('parse error', (string) $parsingError));
+        }
+
+        return $violations;
+    }
+
+    protected function configuredClassSetRules(): ClassSetRules
+    {
+        $config = new Config;
+        (require dirname(__DIR__, 3).'/phparkitect.php')($config);
+
+        return $config->getClassSetRules()[0];
+    }
+
+    protected function assertBreaksTheLaw(Violations $violations, string $class, string $breach): void
+    {
+        $errors = [];
+        foreach ($violations as $violation) {
+            if ($violation->getFqcn() === $class) {
+                $errors[] = $violation->getError();
+            }
+        }
+
+        $this->assertNotEmpty($errors, "{$class} was not reported");
+        $this->assertStringContainsString($breach, implode("\n", $errors));
+    }
+
+    protected function assertNothingBreaks(Violations $violations): void
+    {
+        $this->assertGreaterThan(0, $this->classFilesRead, 'no class file was read');
+        $this->assertCount(0, $violations, implode("\n", array_map(fn (Violation $violation): string => $violation->getFqcn().' '.$violation->getError(), $violations->toArray())));
+    }
+}
