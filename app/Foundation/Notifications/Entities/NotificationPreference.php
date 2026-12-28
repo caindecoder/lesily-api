@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Database\Factories\NotificationPreferenceFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use App\Foundation\Notifications\Enums\NotificationType;
-use App\Foundation\Notifications\Values\EmailPreference;
 
 /**
  * A person's switch for one (notification_type, channel) pair. No row means on;

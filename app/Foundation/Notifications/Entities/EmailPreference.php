@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Foundation\Notifications\Values;
+namespace App\Foundation\Notifications\Entities;
 
 use Spatie\LaravelData\Data;
 use App\Foundation\Notifications\Enums\NotificationType;

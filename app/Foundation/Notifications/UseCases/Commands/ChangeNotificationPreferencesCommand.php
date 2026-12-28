@@ -6,7 +6,7 @@ use Spatie\LaravelData\Data;
 use Illuminate\Validation\Rule;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use App\Foundation\Notifications\Enums\NotificationType;
-use App\Foundation\Notifications\Values\EmailPreference;
+use App\Foundation\Notifications\Entities\EmailPreference;
 use App\Foundation\Notifications\UseCases\Rules\SwitchableEmail;
 
 class ChangeNotificationPreferencesCommand extends Data
