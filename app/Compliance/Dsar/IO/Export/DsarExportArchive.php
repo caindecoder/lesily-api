@@ -5,9 +5,10 @@ namespace App\Compliance\Dsar\IO\Export;
 use ZipArchive;
 use Illuminate\Support\Str;
 use Illuminate\Filesystem\Filesystem;
+use App\Compliance\Dsar\UseCases\Export\DsarExportArchiveInterface;
 use App\Compliance\Dsar\Exceptions\DsarExportArchiveFailedException;
 
-class DsarExportArchive
+class DsarExportArchive implements DsarExportArchiveInterface
 {
     public function __construct(
         private readonly Filesystem $filesystem,

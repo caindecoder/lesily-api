@@ -63,6 +63,7 @@ use App\Compliance\Dsar\UseCases\Commands\CancelDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\FulfilDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\RejectDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\SubmitDsarRequestCommand;
+use App\Compliance\Dsar\UseCases\Export\DsarExportArchiveInterface;
 use App\Companies\UseCases\Commands\TransferCompanyOwnershipCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Dsar\Exceptions\DsarReportRenderingFailedException;
@@ -1627,7 +1628,7 @@ abstract class DsarTestCase extends TestCase
         $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-work-'.Str::uuid7()->toString();
         mkdir($directory);
         $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($directory));
-        $this->app->instance(DsarExportArchive::class, new DsarExportArchive($filesystem, $directory));
+        $this->app->instance(DsarExportArchiveInterface::class, new DsarExportArchive($filesystem, $directory));
 
         return $directory;
     }
