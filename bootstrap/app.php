@@ -29,7 +29,6 @@ use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use App\Compliance\Breach\Exceptions\NothingToAmendException;
 use App\Foundation\Auth\Exceptions\EmailNotVerifiedException;
 use App\Foundation\Auth\Exceptions\InvalidResetLinkException;
-use App\Foundation\Http\Exceptions\RoleInsufficientException;
 use App\Foundation\Auth\Exceptions\IncorrectPasswordException;
 use App\Compliance\Dsar\Exceptions\DsarExportNotReadyException;
 use App\Foundation\Auth\Exceptions\DeviceLimitReachedException;
@@ -82,6 +81,7 @@ use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
 use App\Foundation\Auth\Exceptions\TwoFactorVerificationFailedException;
 use App\Foundation\Http\Exceptions\IdempotencyCacheUnavailableException;
 use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
+use App\Foundation\RolesPermissions\Exceptions\RoleInsufficientException;
 use App\Companies\Memberships\Exceptions\InvitationAcceptContentionException;
 use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 
