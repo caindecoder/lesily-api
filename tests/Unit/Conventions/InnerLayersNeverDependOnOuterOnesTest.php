@@ -25,7 +25,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\Billing\\{$class}", 'depends on '.self::FIXTURES."\\{$fixtureFolder}\\{$dependency}");
+        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\Billing\\{$class}", self::DEPENDS_ON.self::FIXTURES."\\{$fixtureFolder}\\{$dependency}");
     }
 
     #[Test, DataProvider('provideOtherWaysToNameAClass')]
@@ -37,7 +37,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\Billing\\UseCases\\Interactors\\IssueInvoiceInteractor", 'depends on '.self::FIXTURES."\\{$fixtureFolder}\\Billing\\IO\\Http\\Resources\\InvoiceResource");
+        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\Billing\\UseCases\\Interactors\\IssueInvoiceInteractor", self::DEPENDS_ON.self::FIXTURES."\\{$fixtureFolder}\\Billing\\IO\\Http\\Resources\\InvoiceResource");
     }
 
     #[Test]
@@ -49,7 +49,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         $violations = $this->breachesIn('UnmappedKind');
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES.'\UnmappedKind\Billing\Gateways\InvoiceGateway', 'should reside in one of these namespaces');
+        $this->assertBreaksTheLaw($violations, self::FIXTURES.'\UnmappedKind\Billing\Gateways\InvoiceGateway', self::RESIDES_IN);
     }
 
     // Edge
@@ -73,6 +73,18 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
 
         // When
         $violations = $this->breachesIn('FoundationHttpOnIo');
+
+        // Then
+        $this->assertNothingBreaks($violations);
+    }
+
+    #[Test]
+    public function when_an_io_class_in_an_enums_folder_names_io_then_nothing_is_reported(): void
+    {
+        // Given an enum under IO, which the Enums pattern also claims, naming an IO controller
+
+        // When
+        $violations = $this->breachesIn('IoEnumOnIo');
 
         // Then
         $this->assertNothingBreaks($violations);
@@ -122,10 +134,10 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         // Given the application's own classes, the wiring left out
 
         // When
-        $unmapped = $this->selectedBy(new NotResideInTheseNamespaces(...LesilyArchitecture::entities('App'), ...LesilyArchitecture::useCases('App'), ...LesilyArchitecture::io('App')));
+        $unmapped = $this->selectedBy(new NotResideInTheseNamespaces(...LesilyArchitecture::entities(self::APP), ...LesilyArchitecture::useCases(self::APP), ...LesilyArchitecture::io(self::APP)));
 
         // Then
-        $this->assertSame(0, $unmapped);
+        $this->assertNoClassUnmapped($unmapped);
     }
 
     /** @return array<string, array{string, string, string}> */
@@ -151,6 +163,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'an action on IO' => ['ActionOnIo', 'Actions\CheckInvoices', 'Billing\IO\Http\Resources\InvoiceResource'],
             'a channel on IO' => ['ChannelOnIo', 'Channels\InvoiceChannel', 'Billing\IO\Http\Resources\InvoiceResource'],
             'a use case on the HTTP foundation' => ['UseCaseOnFoundationHttp', 'UseCases\Interactors\IssueInvoiceInteractor', 'Foundation\Http\Exceptions\RoleInsufficientException'],
+            'a use case on the base controller' => ['UseCaseOnTheBaseController', 'UseCases\Interactors\IssueInvoiceInteractor', 'Http\Controllers\Controller'],
         ];
     }
 
@@ -166,6 +179,11 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'an instanceof check' => ['NamedInAnInstanceofCheck'],
             'a catch type' => ['NamedInACatch'],
             'a new' => ['NamedInANew'],
+            'a static call' => ['NamedInAStaticCall'],
+            'a parent class' => ['NamedAsAParent'],
+            'an interface' => ['NamedAsAnInterface'],
+            'a return type' => ['NamedAsAReturnType'],
+            'a property type' => ['NamedAsAPropertyType'],
         ];
     }
 
@@ -178,6 +196,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'a use case on an entity' => ['UseCaseOnEntity'],
             'an entity on its own exception' => ['EntityOnEntity'],
             'a use case on an aggregate' => ['UseCaseOnUseCase'],
+            'a use case on a model' => ['UseCaseOnModel'],
         ];
     }
 
@@ -185,9 +204,15 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
     public static function provideLayerFloors(): array
     {
         return [
-            'entities' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::entities('App')), new NotResideInTheseNamespaces(...LesilyArchitecture::io('App'))], 100],
-            'use cases' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::useCases('App')), new NotResideInTheseNamespaces(...LesilyArchitecture::io('App'))], 380],
-            'IO' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::io('App'))], 120],
+            'entities' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::entities(self::APP)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP))], 100],
+            'use cases' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::useCases(self::APP)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP))], 380],
+            'IO' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::io(self::APP))], 120],
         ];
+    }
+
+    protected function assertNoClassUnmapped(int $unmapped): void
+    {
+        $this->assertGreaterThan(0, $this->classFilesRead, 'no class file was read');
+        $this->assertSame(0, $unmapped);
     }
 }

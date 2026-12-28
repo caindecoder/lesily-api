@@ -21,6 +21,8 @@ class LesilyArchitecture
 {
     public const ENTITY_KINDS = ['Entities', 'Events', 'Enums'];
 
+    public const IN_THEIR_OWN_FOLDER = 'live in their own folder';
+
     public const USE_CASE_KINDS = [
         'UseCases', 'Aggregates', 'Projectors', 'Reactors', 'Exceptions', 'Notifications', 'Mail',
         'Services', 'Values', 'Listeners', 'Totp', 'Support', 'Actions', 'Channels',
@@ -48,6 +50,7 @@ class LesilyArchitecture
                 ->should(new ResideInOneOfTheseNamespaces(...$entities, ...$useCases, ...$io))
                 ->because('every class sits in a layer, or is wiring outside the law'),
             Rule::allClasses()
+                // Laravel's user model: its framework hooks (password reset, panel access) name outer classes.
                 ->except("{$root}\\Models\\User")
                 ->that(new ResideInOneOfTheseNamespaces(...$entities))
                 ->andThat(new NotResideInTheseNamespaces(...$io))
@@ -81,11 +84,15 @@ class LesilyArchitecture
     {
         $rules = [];
         foreach (self::placements($root) as $kind => [$selectors, $folder]) {
-            $andThatShouldParser = Rule::allClasses()->except("{$root}\\Http\\Controllers\\Controller")->that(array_shift($selectors));
+            $thatParser = $kind === 'controllers'
+                // Laravel's scaffold base controller, outside any module.
+                ? Rule::allClasses()->except("{$root}\\Http\\Controllers\\Controller")
+                : Rule::allClasses();
+            $andThatShouldParser = $thatParser->that(array_shift($selectors));
             foreach ($selectors as $expression) {
                 $andThatShouldParser = $andThatShouldParser->andThat($expression);
             }
-            $rules[] = $andThatShouldParser->should(new ResideInOneOfTheseNamespaces($folder))->because("{$kind} live in their own folder");
+            $rules[] = $andThatShouldParser->should(new ResideInOneOfTheseNamespaces($folder))->because("{$kind} ".self::IN_THEIR_OWN_FOLDER);
         }
 
         return $rules;

@@ -20,11 +20,19 @@ trait ChecksTheArchitecture
 {
     protected const FIXTURES = 'Tests\Unit\Conventions\Fixtures\Architecture';
 
+    protected const PARSE_ERROR = 'parse error';
+
+    protected const APP = 'App';
+
+    protected const DEPENDS_ON = 'depends on ';
+
+    protected const RESIDES_IN = 'should reside in one of these namespaces: ';
+
     protected int $classFilesRead = 0;
 
     protected function breachesIn(string $fixtureFolder): Violations
     {
-        return $this->breachesOf(ClassSetRules::create(
+        return $this->violationsFrom(ClassSetRules::create(
             LesilyArchitecture::classSet(__DIR__.'/Fixtures/Architecture/'.$fixtureFolder),
             ...LesilyArchitecture::rules(self::FIXTURES.'\\'.$fixtureFolder),
         ));
@@ -32,7 +40,7 @@ trait ChecksTheArchitecture
 
     protected function breachesOfTheApp(): Violations
     {
-        return $this->breachesOf($this->configuredClassSetRules());
+        return $this->violationsFrom($this->configuredClassSetRules());
     }
 
     protected function selectedBy(Expression $expression, Expression ...$expressions): int
@@ -42,13 +50,15 @@ trait ChecksTheArchitecture
             $andThatShouldParser = $andThatShouldParser->andThat($andExpression);
         }
 
-        return $this->breachesOf(ClassSetRules::create(
+        $violations = $this->violationsFrom(ClassSetRules::create(
             $this->configuredClassSetRules()->getClassSet(),
             $andThatShouldParser->should(new HaveNameMatching('NoClassIsNamedThis'))->because('every selected class is counted'),
-        ))->count();
+        ));
+
+        return count(array_filter($violations->toArray(), fn (Violation $violation): bool => $violation->getFqcn() !== self::PARSE_ERROR));
     }
 
-    protected function breachesOf(ClassSetRules $classSetRules): Violations
+    protected function violationsFrom(ClassSetRules $classSetRules): Violations
     {
         $violations = new Violations;
         $parsingErrors = new ParsingErrors;
@@ -64,7 +74,7 @@ trait ChecksTheArchitecture
         $this->classFilesRead = iterator_count($classSetRules->getClassSet());
 
         foreach ($parsingErrors as $parsingError) {
-            $violations->add(new Violation('parse error', (string) $parsingError));
+            $violations->add(new Violation(self::PARSE_ERROR, (string) $parsingError));
         }
 
         return $violations;

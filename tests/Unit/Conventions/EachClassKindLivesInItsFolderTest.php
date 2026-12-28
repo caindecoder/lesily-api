@@ -24,7 +24,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", 'should reside in one of these namespaces: '.self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
+        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
     }
 
     #[Test, DataProvider('provideKindsThroughAParent')]
@@ -36,7 +36,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", 'should reside in one of these namespaces: '.self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
+        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
     }
 
     // Edge
@@ -54,6 +54,18 @@ class EachClassKindLivesInItsFolderTest extends TestCase
     }
 
     #[Test]
+    public function when_a_class_named_as_a_command_is_no_data_class_then_it_may_live_anywhere(): void
+    {
+        // Given a plain class under Values whose name ends in Command
+
+        // When
+        $violations = $this->breachesIn('PlainCommandInValues');
+
+        // Then
+        $this->assertNothingBreaks($violations);
+    }
+
+    #[Test]
     public function when_the_laravel_base_controller_is_checked_then_it_is_excepted(): void
     {
         // Given the application's classes, Laravel's base controller among them
@@ -62,7 +74,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         $violations = $this->breachesOfTheApp();
 
         // Then
-        $this->assertNotContains('App\Http\Controllers\Controller', array_map(fn (Violation $violation): string => $violation->getFqcn(), $violations->toArray()));
+        $this->assertExceptedFromTheLaw($violations, self::APP.'\Http\Controllers\Controller');
     }
 
     // Happy
@@ -97,7 +109,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         // Given the application's own classes and one kind's selectors
 
         // When
-        $selected = $this->selectedBy(...LesilyArchitecture::placements('App')[$kind][0]);
+        $selected = $this->selectedBy(...LesilyArchitecture::placements(self::APP)[$kind][0]);
 
         // Then
         $this->assertGreaterThanOrEqual($floor, $selected);
@@ -114,7 +126,14 @@ class EachClassKindLivesInItsFolderTest extends TestCase
             'a projector in reactors' => ['ProjectorInReactors', 'Billing\Reactors\InvoiceProjector', 'Projectors'],
             'a reactor in projectors' => ['ReactorInProjectors', 'Billing\Projectors\InvoiceReactor', 'Reactors'],
             'a console command in use cases' => ['ConsoleCommandInUseCases', 'Billing\UseCases\Console\ExpireInvoices', 'IO\Console'],
+            'a resource named as the base controller' => ['BaseControllerAsAResource', 'Http\Controllers\Controller', 'IO\Http\Resources'],
         ];
+    }
+
+    protected function assertHeldOutsideItsFolder(Violations $violations, string $class, string $folder): void
+    {
+        $this->assertBreaksTheLaw($violations, $class, self::RESIDES_IN.$folder);
+        $this->assertBreaksTheLaw($violations, $class, LesilyArchitecture::IN_THEIR_OWN_FOLDER);
     }
 
     /** @return array<string, array{string, string, string}> */
@@ -127,9 +146,16 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         ];
     }
 
+    protected function assertExceptedFromTheLaw(Violations $violations, string $class): void
+    {
+        $this->assertGreaterThan(0, $this->classFilesRead, 'no class file was read');
+        $this->assertTrue(class_exists($class), "{$class} does not exist");
+        $this->assertNotContains($class, array_map(fn (Violation $violation): string => $violation->getFqcn(), $violations->toArray()));
+    }
+
     protected function assertNoKindOutsideItsFolder(Violations $violations): void
     {
-        $misplaced = array_filter($violations->toArray(), fn (Violation $violation): bool => str_contains($violation->getError(), 'live in their own folder'));
+        $misplaced = array_filter($violations->toArray(), fn (Violation $violation): bool => str_contains($violation->getError(), LesilyArchitecture::IN_THEIR_OWN_FOLDER));
 
         $this->assertGreaterThan(0, $this->classFilesRead, 'no class file was read');
         $this->assertSame([], array_map(fn (Violation $violation): string => $violation->getFqcn(), array_values($misplaced)));
