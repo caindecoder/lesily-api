@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Compliance\Dsar\Exceptions;
+namespace App\Compliance\Dsar\Entities\Exceptions;
 
 use Exception;
 

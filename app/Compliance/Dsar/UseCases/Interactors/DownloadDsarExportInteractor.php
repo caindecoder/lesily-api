@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Compliance\Dsar\UseCases\Responses\DsarExportFile;
 use App\Foundation\AuditTrail\UseCases\Queries\MemberRoleCode;
 use App\Compliance\Dsar\Exceptions\DsarDownloadExpiredException;
-use App\Compliance\Dsar\Exceptions\DsarExportFileMissingException;
 use App\Compliance\Dsar\UseCases\Commands\DownloadDsarExportCommand;
+use App\Compliance\Dsar\Entities\Exceptions\DsarExportFileMissingException;
 
 class DownloadDsarExportInteractor
 {
