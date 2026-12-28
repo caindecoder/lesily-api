@@ -3,7 +3,6 @@
 namespace App\Compliance\Dsar\UseCases\Export;
 
 use App\Compliance\Dsar\Entities\DsarRequestRecord;
-use App\Compliance\Dsar\IO\Export\DsarExportArchive;
 use App\Compliance\Dsar\UseCases\Sections\DsarSections;
 use App\Compliance\Dsar\UseCases\Reports\DsarReportPresenter;
 use App\Compliance\Dsar\UseCases\Renderers\DsarReportRendererInterface;
@@ -14,7 +13,7 @@ class DsarExport
         private readonly DsarSections $dsarSections,
         private readonly DsarReportPresenter $dsarReportPresenter,
         private readonly DsarReportRendererInterface $dsarReportRenderer,
-        private readonly DsarExportArchive $dsarExportArchive,
+        private readonly DsarExportArchiveInterface $dsarExportArchive,
     ) {}
 
     /**

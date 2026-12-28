@@ -15,11 +15,11 @@ use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Compliance\Dsar\Events\DsarRequestSubmitted;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use Illuminate\Database\UniqueConstraintViolationException;
-use App\Foundation\Http\Exceptions\RoleInsufficientException;
 use App\Foundation\RolesPermissions\Services\PermissionEvaluator;
 use App\Compliance\Dsar\Exceptions\DsarRequestInProgressException;
 use App\Compliance\Dsar\UseCases\Commands\SubmitDsarRequestCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
+use App\Foundation\RolesPermissions\Exceptions\RoleInsufficientException;
 
 class SubmitDsarRequestInteractor
 {

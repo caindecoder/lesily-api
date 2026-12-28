@@ -17,6 +17,7 @@ use App\Companies\Exceptions\StaleOwnershipException;
 use App\Companies\Exceptions\TargetNotMemberException;
 use App\Foundation\Http\Middleware\AssignCorrelationId;
 use App\Foundation\Http\Middleware\RecordAccessOutcome;
+use App\Foundation\Auth\Enums\RegistrationConflictField;
 use App\Foundation\Http\Middleware\EnsureCurrentConsent;
 use App\Foundation\Http\Middleware\EnsureIdempotencyKey;
 use App\Companies\Exceptions\UnsupportedCountryException;
@@ -29,9 +30,7 @@ use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use App\Compliance\Breach\Exceptions\NothingToAmendException;
 use App\Foundation\Auth\Exceptions\EmailNotVerifiedException;
 use App\Foundation\Auth\Exceptions\InvalidResetLinkException;
-use App\Foundation\Http\Exceptions\RoleInsufficientException;
 use App\Foundation\Auth\Exceptions\IncorrectPasswordException;
-use App\Compliance\Dsar\Exceptions\DsarExportNotReadyException;
 use App\Foundation\Auth\Exceptions\DeviceLimitReachedException;
 use App\Foundation\Auth\Exceptions\GoogleAccountInUseException;
 use App\Foundation\Auth\Exceptions\GoogleTokenInvalidException;
@@ -79,9 +78,11 @@ use App\Foundation\Auth\Exceptions\GoogleAccountNotRegisteredException;
 use App\Companies\Memberships\Exceptions\OwnerTransferRequiredException;
 use App\Companies\Memberships\Exceptions\SelfRoleChangeBlockedException;
 use App\Compliance\Breach\Exceptions\BreachIncidentNotRecordedException;
+use App\Compliance\Dsar\Entities\Exceptions\DsarExportNotReadyException;
 use App\Foundation\Auth\Exceptions\TwoFactorVerificationFailedException;
 use App\Foundation\Http\Exceptions\IdempotencyCacheUnavailableException;
 use App\Companies\Exceptions\OwnershipTransferCaseAlreadyClosedException;
+use App\Foundation\RolesPermissions\Exceptions\RoleInsufficientException;
 use App\Companies\Memberships\Exceptions\InvitationAcceptContentionException;
 use App\Companies\Memberships\Exceptions\InvitationAllowanceExceededException;
 
@@ -464,7 +465,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ));
 
         $envelope->render(fn (RegistrationConflictException $e) => EnvelopeBuilder::build(
-            $e->apiErrorCode,
+            match ($e->registrationConflictField) {
+                RegistrationConflictField::Email => ApiErrorCode::EmailRegistered,
+                RegistrationConflictField::BrNumber => ApiErrorCode::BrNumberRegistered,
+                RegistrationConflictField::EpfNumber => ApiErrorCode::EpfNumberRegistered,
+            },
             $e->getMessage(),
         ));
 

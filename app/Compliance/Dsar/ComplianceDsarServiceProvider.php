@@ -18,6 +18,7 @@ use App\Compliance\Dsar\UseCases\Sections\MembershipSection;
 use App\Compliance\Dsar\UseCases\Sections\InvitationsSection;
 use App\Compliance\Dsar\UseCases\Sections\NotificationsSection;
 use App\Compliance\Dsar\UseCases\Sections\ConsentRecordsSection;
+use App\Compliance\Dsar\UseCases\Export\DsarExportArchiveInterface;
 use App\Compliance\Dsar\UseCases\Renderers\DsarReportRendererInterface;
 use App\Compliance\Dsar\UseCases\Sections\OwnershipTransferCasesSection;
 
@@ -25,7 +26,7 @@ class ComplianceDsarServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(DsarExportArchive::class, fn (Application $application): DsarExportArchive => new DsarExportArchive(
+        $this->app->bind(DsarExportArchiveInterface::class, fn (Application $application): DsarExportArchive => new DsarExportArchive(
             $application->make(Filesystem::class),
             sys_get_temp_dir(),
         ));

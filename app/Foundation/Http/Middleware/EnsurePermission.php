@@ -6,8 +6,8 @@ use Closure;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use App\Foundation\Http\Exceptions\RoleInsufficientException;
 use App\Foundation\RolesPermissions\Services\PermissionEvaluator;
+use App\Foundation\RolesPermissions\Exceptions\RoleInsufficientException;
 
 /**
  * The role gate (second of the two gates per api-conventions §11). Denies the

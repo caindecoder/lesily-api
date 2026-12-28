@@ -57,12 +57,12 @@ use App\Compliance\Dsar\UseCases\Jobs\BuildDsarExportJob;
 use Tests\Feature\Foundation\InteractsWithQueuedReactors;
 use App\Compliance\Dsar\UseCases\Jobs\DeleteDsarExportFileJob;
 use App\Compliance\Dsar\UseCases\Sections\DsarSectionProvider;
-use App\Compliance\Dsar\Exceptions\DsarExportFileMissingException;
 use App\Foundation\Notifications\Notifications\SystemNotification;
 use App\Compliance\Dsar\UseCases\Commands\CancelDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\FulfilDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\RejectDsarRequestCommand;
 use App\Compliance\Dsar\UseCases\Commands\SubmitDsarRequestCommand;
+use App\Compliance\Dsar\UseCases\Export\DsarExportArchiveInterface;
 use App\Companies\UseCases\Commands\TransferCompanyOwnershipCommand;
 use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 use App\Compliance\Dsar\Exceptions\DsarReportRenderingFailedException;
@@ -71,6 +71,7 @@ use App\Companies\Memberships\UseCases\Commands\CreateInvitationCommand;
 use App\Companies\Memberships\UseCases\Commands\ResendInvitationCommand;
 use App\Companies\Memberships\UseCases\Commands\RevokeInvitationCommand;
 use App\Compliance\Dsar\UseCases\Interactors\RejectDsarRequestInteractor;
+use App\Compliance\Dsar\Entities\Exceptions\DsarExportFileMissingException;
 use App\Companies\Memberships\UseCases\Commands\ChangeMembershipRoleCommand;
 
 abstract class DsarTestCase extends TestCase
@@ -1627,7 +1628,7 @@ abstract class DsarTestCase extends TestCase
         $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dsar-work-'.Str::uuid7()->toString();
         mkdir($directory);
         $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($directory));
-        $this->app->instance(DsarExportArchive::class, new DsarExportArchive($filesystem, $directory));
+        $this->app->instance(DsarExportArchiveInterface::class, new DsarExportArchive($filesystem, $directory));
 
         return $directory;
     }

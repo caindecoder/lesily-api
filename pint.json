@@ -1,5 +1,8 @@
 {
     "preset": "laravel",
+    "notPath": [
+        "tests/Unit/Conventions/Fixtures/Architecture/NamedByItsFullName/Billing/UseCases/Interactors/IssueInvoiceInteractor.php"
+    ],
     "rules": {
         "no_unused_imports": true,
         "ordered_imports": {

@@ -9,12 +9,12 @@ use App\Foundation\AuditTrail\Values\RequestOrigin;
 use App\Foundation\Notifications\Values\EmailPreference;
 use App\Foundation\Auth\Aggregates\User as UserAggregate;
 use App\Foundation\AuditTrail\UseCases\Audit\UserLevelAudit;
-use App\Foundation\Notifications\Entities\NotificationPreference;
+use App\Foundation\Notifications\UseCases\Queries\EmailPreferences;
 use App\Foundation\Notifications\UseCases\Commands\ChangeNotificationPreferencesCommand;
 
 class ChangeNotificationPreferencesInteractor
 {
-    public function __construct(protected readonly UserLevelAudit $userLevelAudit) {}
+    public function __construct(protected readonly UserLevelAudit $userLevelAudit, protected readonly EmailPreferences $emailPreferences) {}
 
     /**
      * @return list<EmailPreference>
@@ -24,7 +24,7 @@ class ChangeNotificationPreferencesInteractor
         $fieldChanges = $this->changesOf($actor, $changeNotificationPreferencesCommand);
 
         if ($fieldChanges->isEmpty()) {
-            return NotificationPreference::emailPreferencesOf($actor);
+            return $this->emailPreferences->of($actor);
         }
 
         DB::transaction(function () use ($actor, $changeNotificationPreferencesCommand, $fieldChanges, $requestOrigin): void {
@@ -35,13 +35,13 @@ class ChangeNotificationPreferencesInteractor
             $this->userLevelAudit->notificationPreferencesChanged($actor, $fieldChanges, $requestOrigin);
         });
 
-        return NotificationPreference::emailPreferencesOf($actor);
+        return $this->emailPreferences->of($actor);
     }
 
     protected function changesOf(User $actor, ChangeNotificationPreferencesCommand $changeNotificationPreferencesCommand): FieldChanges
     {
         return FieldChanges::between(
-            $this->emailSwitchesOf(NotificationPreference::emailPreferencesOf($actor)),
+            $this->emailSwitchesOf($this->emailPreferences->of($actor)),
             $this->emailSwitchesOf($changeNotificationPreferencesCommand->preferences),
         );
     }
