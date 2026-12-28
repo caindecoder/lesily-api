@@ -69,7 +69,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
     #[Test]
     public function when_a_foundation_http_class_depends_on_io_then_it_counts_as_io(): void
     {
-        // Given an exception under Foundation\Http, which an Exceptions pattern would otherwise claim, naming an IO class
+        // Given an exception under Foundation\Http, which is IO, naming an IO class
 
         // When
         $violations = $this->breachesIn('FoundationHttpOnIo');
@@ -81,7 +81,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
     #[Test]
     public function when_an_io_class_in_an_enums_folder_names_io_then_nothing_is_reported(): void
     {
-        // Given an enum under IO, which the Enums pattern also claims, naming an IO controller
+        // Given an enum under a module's IO, which is IO, naming an IO controller
 
         // When
         $violations = $this->breachesIn('IoEnumOnIo');
@@ -148,6 +148,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'an entity on IO' => ['EntityOnIo', 'Entities\Invoice', 'Billing\IO\Http\Controllers\InvoicesController'],
             'an event on a use case' => ['EventOnUseCase', 'Events\InvoiceIssued', 'Billing\UseCases\Interactors\IssueInvoiceInteractor'],
             'an enum on IO' => ['EnumOnIo', 'Enums\InvoiceStatus', 'Billing\IO\Http\Controllers\InvoicesController'],
+            'an enum on a use case' => ['EnumOnUseCase', 'Enums\InvoiceStatus', 'Billing\UseCases\Interactors\IssueInvoiceInteractor'],
             'a use case on IO' => ['UseCaseOnIo', 'UseCases\Interactors\IssueInvoiceInteractor', 'Billing\IO\Http\Resources\InvoiceResource'],
             'an aggregate on IO' => ['AggregateOnIo', 'Aggregates\Invoice', 'Billing\IO\Http\Resources\InvoiceResource'],
             'a projector on IO' => ['ProjectorOnIo', 'Projectors\InvoiceProjector', 'Billing\IO\Http\Resources\InvoiceResource'],
@@ -209,6 +210,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'an entity on its own exception' => ['EntityOnEntity'],
             'a use case on an aggregate' => ['UseCaseOnUseCase'],
             'a use case on a model' => ['UseCaseOnModel'],
+            'every use-case kind on an interactor' => ['EveryUseCaseKindOnAUseCase'],
         ];
     }
 
