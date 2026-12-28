@@ -3,7 +3,7 @@
 namespace App\Billing\Subscriptions;
 
 use Illuminate\Support\ServiceProvider;
-use App\Billing\Subscriptions\UseCases\Console\ExpireTrials;
+use App\Billing\Subscriptions\IO\Console\ExpireTrials;
 use App\Billing\Subscriptions\UseCases\Repositories\SubscriptionRepositoryInterface;
 use App\Billing\Subscriptions\IO\Database\Repositories\EloquentSubscriptionRepository;
 

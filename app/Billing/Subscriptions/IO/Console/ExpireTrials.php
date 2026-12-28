@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Billing\Subscriptions\UseCases\Console;
+namespace App\Billing\Subscriptions\IO\Console;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
