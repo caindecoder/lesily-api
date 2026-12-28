@@ -7,19 +7,19 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use App\Foundation\Notifications\Entities\NotificationPreference;
+use App\Foundation\Notifications\UseCases\Queries\EmailPreferences;
 use App\Foundation\Notifications\IO\Http\Resources\EmailPreferenceResource;
 use App\Foundation\Notifications\UseCases\Commands\ChangeNotificationPreferencesCommand;
 use App\Foundation\Notifications\UseCases\Interactors\ChangeNotificationPreferencesInteractor;
 
 class NotificationPreferencesController extends Controller
 {
-    public function show(Request $request): AnonymousResourceCollection
+    public function show(Request $request, EmailPreferences $emailPreferences): AnonymousResourceCollection
     {
         /** @var User $actor */
         $actor = $request->user();
 
-        return EmailPreferenceResource::collection(NotificationPreference::emailPreferencesOf($actor));
+        return EmailPreferenceResource::collection($emailPreferences->of($actor));
     }
 
     public function update(Request $request, ChangeNotificationPreferencesInteractor $changeNotificationPreferencesInteractor): AnonymousResourceCollection

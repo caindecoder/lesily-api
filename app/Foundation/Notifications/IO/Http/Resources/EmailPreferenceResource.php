@@ -4,7 +4,7 @@ namespace App\Foundation\Notifications\IO\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use App\Foundation\Notifications\Entities\EmailPreference;
+use App\Foundation\Notifications\Values\EmailPreference;
 
 /**
  * @property-read EmailPreference $resource
