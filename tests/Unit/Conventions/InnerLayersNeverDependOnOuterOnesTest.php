@@ -40,16 +40,16 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\Billing\\UseCases\\Interactors\\IssueInvoiceInteractor", self::DEPENDS_ON.self::FIXTURES."\\{$fixtureFolder}\\Billing\\IO\\Http\\Resources\\InvoiceResource");
     }
 
-    #[Test]
-    public function when_a_class_sits_in_no_layer_then_it_is_reported(): void
+    #[Test, DataProvider('provideUnmappedClasses')]
+    public function when_a_class_sits_in_no_layer_then_it_is_reported(string $fixtureFolder, string $class): void
     {
-        // Given a class in a folder kind the layers do not name
+        // Given a class in a folder the layers do not name
 
         // When
-        $violations = $this->breachesIn('UnmappedKind');
+        $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertBreaksTheLaw($violations, self::FIXTURES.'\UnmappedKind\Billing\Gateways\InvoiceGateway', self::RESIDES_IN);
+        $this->assertBreaksTheLaw($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::RESIDES_IN);
     }
 
     // Edge
@@ -134,7 +134,7 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         // Given the application's own classes, the wiring left out
 
         // When
-        $unmapped = $this->selectedBy(new NotResideInTheseNamespaces(...LesilyArchitecture::entities(self::APP), ...LesilyArchitecture::useCases(self::APP), ...LesilyArchitecture::io(self::APP)));
+        $unmapped = $this->selectedBy(new NotResideInTheseNamespaces(...LesilyArchitecture::entities(self::APP, LesilyArchitecture::MODULES), ...LesilyArchitecture::useCases(self::APP, LesilyArchitecture::MODULES), ...LesilyArchitecture::io(self::APP, LesilyArchitecture::MODULES), ...LesilyArchitecture::wiring(self::APP, LesilyArchitecture::MODULES)));
 
         // Then
         $this->assertNoClassUnmapped($unmapped);
@@ -164,6 +164,9 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
             'a channel on IO' => ['ChannelOnIo', 'Channels\InvoiceChannel', 'Billing\IO\Http\Resources\InvoiceResource'],
             'a use case on the HTTP foundation' => ['UseCaseOnFoundationHttp', 'UseCases\Interactors\IssueInvoiceInteractor', 'Foundation\Http\Exceptions\RoleInsufficientException'],
             'a use case on the base controller' => ['UseCaseOnTheBaseController', 'UseCases\Interactors\IssueInvoiceInteractor', 'Http\Controllers\Controller'],
+            'an entity on an enum under IO' => ['EntityOnAnIoEnum', 'Entities\Invoice', 'Billing\IO\Http\Enums\InvoiceSort'],
+            'a use case in a subfolder named IO' => ['UseCaseWithAnIoSubfolder', 'UseCases\IO\InvoiceFormat', 'Billing\IO\Http\Resources\InvoiceResource'],
+            'a use case in a folder ending in Providers' => ['ProvidersFolderNotWiring', 'UseCases\DataProviders\InvoiceSource', 'Billing\IO\Http\Resources\InvoiceResource'],
         ];
     }
 
@@ -187,6 +190,15 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
         ];
     }
 
+    /** @return array<string, array{string, string}> */
+    public static function provideUnmappedClasses(): array
+    {
+        return [
+            'a folder kind the layers do not name' => ['UnmappedKind', 'Billing\Gateways\InvoiceGateway'],
+            'a folder inside a module named like a kind' => ['ModuleNamedLikeAKind', 'Foundation\Notifications\Gateways\InvoiceGateway'],
+        ];
+    }
+
     /** @return array<string, array{string}> */
     public static function provideInwardDependencies(): array
     {
@@ -204,9 +216,9 @@ class InnerLayersNeverDependOnOuterOnesTest extends TestCase
     public static function provideLayerFloors(): array
     {
         return [
-            'entities' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::entities(self::APP)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP))], 100],
-            'use cases' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::useCases(self::APP)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP))], 380],
-            'IO' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::io(self::APP))], 120],
+            'entities' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::entities(self::APP, LesilyArchitecture::MODULES)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP, LesilyArchitecture::MODULES))], 100],
+            'use cases' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::useCases(self::APP, LesilyArchitecture::MODULES)), new NotResideInTheseNamespaces(...LesilyArchitecture::io(self::APP, LesilyArchitecture::MODULES))], 380],
+            'IO' => [[new ResideInOneOfTheseNamespaces(...LesilyArchitecture::io(self::APP, LesilyArchitecture::MODULES))], 120],
         ];
     }
 

@@ -5,7 +5,7 @@ namespace Tests\Unit\Conventions\Fixtures\Architecture\WiringOutsideTheLaw\Billi
 use Tests\Unit\Conventions\Fixtures\Architecture\WiringOutsideTheLaw\Billing\IO\Http\Resources\InvoiceResource;
 use Tests\Unit\Conventions\Fixtures\Architecture\WiringOutsideTheLaw\Billing\UseCases\Interactors\IssueInvoiceInteractor;
 
-class BillingFixtureServiceProvider
+class BillingServiceProvider
 {
     public function register(IssueInvoiceInteractor $issueInvoiceInteractor, InvoiceResource $invoiceResource): void {}
 }

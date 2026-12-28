@@ -24,7 +24,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
+        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\Billing\\{$folder}");
     }
 
     #[Test, DataProvider('provideKindsThroughAParent')]
@@ -36,7 +36,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         $violations = $this->breachesIn($fixtureFolder);
 
         // Then
-        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\*\\{$folder}");
+        $this->assertHeldOutsideItsFolder($violations, self::FIXTURES."\\{$fixtureFolder}\\{$class}", self::FIXTURES."\\{$fixtureFolder}\\Billing\\{$folder}");
     }
 
     // Edge
@@ -109,7 +109,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
         // Given the application's own classes and one kind's selectors
 
         // When
-        $selected = $this->selectedBy(...LesilyArchitecture::placements(self::APP)[$kind][0]);
+        $selected = $this->selectedBy(...LesilyArchitecture::placements(self::APP, LesilyArchitecture::MODULES)[$kind][0]);
 
         // Then
         $this->assertGreaterThanOrEqual($floor, $selected);
@@ -127,6 +127,7 @@ class EachClassKindLivesInItsFolderTest extends TestCase
             'a reactor in projectors' => ['ReactorInProjectors', 'Billing\Projectors\InvoiceReactor', 'Reactors'],
             'a console command in use cases' => ['ConsoleCommandInUseCases', 'Billing\UseCases\Console\ExpireInvoices', 'IO\Console'],
             'a resource named as the base controller' => ['BaseControllerAsAResource', 'Http\Controllers\Controller', 'IO\Http\Resources'],
+            'an interactor in a use-case folder under IO' => ['InteractorUnderIo', 'Billing\IO\UseCases\Interactors\IssueInvoiceInteractor', 'UseCases\Interactors'],
         ];
     }
 

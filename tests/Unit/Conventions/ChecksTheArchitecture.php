@@ -24,6 +24,8 @@ trait ChecksTheArchitecture
 
     protected const APP = 'App';
 
+    protected const FIXTURE_MODULES = ['Billing', 'Foundation', 'Foundation\Notifications'];
+
     protected const DEPENDS_ON = 'depends on ';
 
     protected const RESIDES_IN = 'should reside in one of these namespaces: ';
@@ -34,7 +36,7 @@ trait ChecksTheArchitecture
     {
         return $this->violationsFrom(ClassSetRules::create(
             LesilyArchitecture::classSet(__DIR__.'/Fixtures/Architecture/'.$fixtureFolder),
-            ...LesilyArchitecture::rules(self::FIXTURES.'\\'.$fixtureFolder),
+            ...LesilyArchitecture::rules(self::FIXTURES.'\\'.$fixtureFolder, self::FIXTURE_MODULES),
         ));
     }
 
