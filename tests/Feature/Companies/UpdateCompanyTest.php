@@ -512,6 +512,11 @@ class UpdateCompanyTest extends CompaniesTestCase
             ->where('event_class', CompanySettingReset::class)
             ->where('event_properties->setting', 'timezone')
             ->whereForCompany($company->getKey())->count());
+        $this->assertSettingsEventCarriesOnlyWorkingDays($company, $workingDays);
+    }
+
+    protected function assertSettingsEventCarriesOnlyWorkingDays(Company $company, int $workingDays): void
+    {
         $this->assertSame(1, LesilyStoredEvent::query()
             ->where('event_class', CompanySettingsUpdated::class)
             ->whereNull('event_properties->timezone')

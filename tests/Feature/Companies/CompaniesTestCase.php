@@ -201,6 +201,11 @@ abstract class CompaniesTestCase extends TestCase
 
         $this->assertSame($expectedName, $company->name);
         $this->assertNull($companySettings->timezone);
+        $this->assertNoCompanyEventSince($company, $eventsBefore);
+    }
+
+    protected function assertNoCompanyEventSince(Company $company, int $eventsBefore): void
+    {
         $this->assertSame($eventsBefore, LesilyStoredEvent::query()->whereForCompany($company->getKey())->where('event_class', '!=', ConsentRecorded::class)->count());
     }
 

@@ -8,11 +8,9 @@ use App\Companies\Entities\Company;
 use Tests\Concerns\FreeTierCompany;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
-use App\Consent\Events\ConsentRecorded;
 use App\Companies\Entities\CompanySettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Foundation\AuditTrail\Enums\AuditAction;
-use App\Foundation\EventStore\StoredEvents\Models\LesilyStoredEvent;
 
 /**
  * UC-1-058 alt 1a — DELETE /api/v1/companies/{companyId}/settings/{setting}:
@@ -107,7 +105,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
 
         // Then it is not found and nothing is recorded
         $this->assertResourceNotFound($response);
-        $this->assertNothingRecorded($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertNoCompanyEventSince($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
     // Edge
@@ -121,7 +119,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
 
         // Then the reset answers, nothing is recorded and nothing is audited
         $response->assertNoContent();
-        $this->assertNothingRecorded($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertNoCompanyEventSince($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
         $this->assertSettingFollowsTheCountry($this->company, 'working_days_per_week');
     }
@@ -179,12 +177,7 @@ class ResetCompanySettingTest extends CompaniesTestCase
         $this->assertSame(7, $companySettings->fiscal_year_start_month);
         $this->assertSame(6, $companySettings->working_days_per_week);
         $this->assertSame(7.5, $companySettings->default_work_hours_per_day);
-        $this->assertNothingRecorded($company, $eventsBefore);
-    }
-
-    protected function assertNothingRecorded(Company $company, int $eventsBefore): void
-    {
-        $this->assertSame($eventsBefore, LesilyStoredEvent::query()->whereForCompany($company->getKey())->where('event_class', '!=', ConsentRecorded::class)->count());
+        $this->assertNoCompanyEventSince($company, $eventsBefore);
     }
 
     /**
