@@ -31,6 +31,8 @@ class Company extends AggregateRoot
 
     protected ?CompanyStatus $companyStatus = null;
 
+    protected ?string $name = null;
+
     public function create(CreateCompanyCommand $createCompanyCommand): static
     {
         if ($this->companyStatus !== null) {
@@ -53,14 +55,14 @@ class Company extends AggregateRoot
     }
 
     /**
-     * Update the editable details (UC-1-033). The details event fires only when
-     * a name is supplied. A setting sent with its country's default over an own
-     * value follows the country again (UC-1-058); the other sent settings become
-     * own values.
+     * Update the editable details (UC-1-033). The details event fires only for a
+     * name other than the company's own. A setting sent with its country's
+     * default over an own value follows the country again (UC-1-058); the other
+     * sent settings that differ become own values.
      */
     public function updateDetails(UpdateCompanyCommand $updateCompanyCommand, SettingsBaseline $settingsBaseline, string $updatedBy): static
     {
-        if ($updateCompanyCommand->name !== null) {
+        if ($updateCompanyCommand->name !== null && $updateCompanyCommand->name !== $this->name) {
             $this->recordThat(new CompanyDetailsUpdated(
                 name: $updateCompanyCommand->name,
                 updatedBy: $updatedBy,
@@ -178,6 +180,12 @@ class Company extends AggregateRoot
     protected function applyCompanyCreated(CompanyCreated $companyCreated): void
     {
         $this->companyStatus = CompanyStatus::Trial;
+        $this->name = $companyCreated->name;
+    }
+
+    protected function applyCompanyDetailsUpdated(CompanyDetailsUpdated $companyDetailsUpdated): void
+    {
+        $this->name = $companyDetailsUpdated->name;
     }
 
     protected function applyCompanyTrialExpired(CompanyTrialExpired $companyTrialExpired): void

@@ -198,7 +198,7 @@ class UpdateCompanyTest extends CompaniesTestCase
     }
 
     #[Test]
-    public function when_submitted_setting_equals_the_country_default_while_following_then_nothing_is_recorded_for_it(): void
+    public function when_the_current_name_and_the_country_timezone_are_submitted_while_following_then_nothing_is_recorded(): void
     {
         // Given the owner of a company that follows Sri Lanka's timezone
 
@@ -208,10 +208,27 @@ class UpdateCompanyTest extends CompaniesTestCase
             'timezone' => 'Asia/Colombo',
         ]);
 
-        // Then only the name is recorded and the timezone still follows the country
+        // Then nothing changed, so nothing is recorded and the timezone still follows the country
         $response->assertOk();
-        $this->assertOnlyDetailsEventRecorded($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertSettingFollowsTheCountry($this->company, 'timezone');
+    }
+
+    #[Test]
+    public function when_the_name_is_unchanged_and_a_setting_changes_then_only_the_settings_event_is_recorded(): void
+    {
+        // Given the owner of a company that follows Sri Lanka's timezone
+
+        // When they submit the current name and a timezone of the company's own
+        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), [
+            'name' => self::READY_MADE_COMPANY_NAME,
+            'timezone' => 'Asia/Singapore',
+        ]);
+
+        // Then only the settings change is recorded and audited
+        $response->assertOk();
+        $this->assertOnlySettingsEventRecorded($this->company, 'Asia/Singapore', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
     #[Test]
@@ -271,6 +288,22 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, ['working_days_per_week' => ['from' => 6, 'to' => 4]]);
     }
 
+    #[Test]
+    public function when_one_own_setting_is_resent_and_another_changes_then_only_the_changed_one_is_recorded(): void
+    {
+        // Given the owner of a company whose own timezone is Asia/Singapore and own working days 6
+        $this->giveOwnSettings($this->company);
+
+        // When they submit that timezone again beside new working days
+        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['timezone' => 'Asia/Singapore', 'workingDaysPerWeek' => 4]);
+
+        // Then only the working days are recorded and audited
+        $response->assertOk();
+        $this->assertSettingsEventCarriesOnlyWorkingDays($this->company, 4);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, ['working_days_per_week' => ['from' => 6, 'to' => 4]]);
+    }
+
     // An empty update is a deliberate 200, not a 422.
     #[Test]
     public function when_no_fields_submitted_then_update_is_a_no_op(): void
@@ -287,31 +320,33 @@ class UpdateCompanyTest extends CompaniesTestCase
     }
 
     #[Test]
-    public function when_the_same_name_is_submitted_again_then_no_details_row_is_written(): void
+    public function when_the_same_name_is_submitted_again_then_nothing_is_recorded(): void
     {
         // Given the owner of a company named Contoso
 
         // When they submit the name it already has
         $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => self::READY_MADE_COMPANY_NAME]);
 
-        // Then the details event is recorded as before, but nothing changed, so nothing is audited
+        // Then nothing changed, so nothing is recorded and nothing is audited
         $response->assertOk();
-        $this->assertOnlyDetailsEventRecorded($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
     #[Test]
-    public function when_a_setting_is_submitted_at_its_own_value_again_then_no_settings_row_is_written(): void
+    #[DataProvider('provideOwnSettingsResentAtTheirValue')]
+    public function when_a_setting_is_submitted_at_its_own_value_again_then_nothing_is_recorded(string $field, string $setting, float|int|string $ownValue, float|int|string $sentValue): void
     {
-        // Given the owner of a company whose own timezone is Asia/Singapore
-        $this->giveOwnSettings($this->company);
+        // Given the owner of a company that keeps its own value for one setting
+        CompanySettings::query()->where('company_id', $this->company->getKey())->update([$setting => $ownValue]);
 
-        // When they submit that timezone again
-        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['timezone' => 'Asia/Singapore']);
+        // When they submit that value again
+        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), [$field => $sentValue]);
 
-        // Then the settings event is recorded as before, but nothing changed, so nothing is audited
+        // Then nothing changed, so nothing is recorded and nothing is audited
         $response->assertOk();
-        $this->assertOnlySettingsEventRecorded($this->company, 'Asia/Singapore', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertSame($ownValue, CompanySettings::query()->where('company_id', $this->company->getKey())->sole()->{$setting});
+        $this->assertNoCompanyEventSince($this->company, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
@@ -346,6 +381,21 @@ class UpdateCompanyTest extends CompaniesTestCase
     }
 
     // The projector writes only non-null keys, so the untouched settings keep their values.
+    #[Test]
+    public function when_the_name_is_changed_and_then_sent_again_then_only_the_first_change_is_recorded(): void
+    {
+        // Given the owner renamed the company to Contoso Lanka
+        $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => 'Contoso Lanka']);
+
+        // When they submit Contoso Lanka again
+        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => 'Contoso Lanka']);
+
+        // Then only the first change is recorded and audited
+        $response->assertOk();
+        $this->assertOnlyDetailsEventRecorded($this->company, 'Contoso Lanka', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+    }
+
     #[Test]
     public function when_one_setting_is_updated_then_the_others_are_preserved(): void
     {
@@ -503,6 +553,20 @@ class UpdateCompanyTest extends CompaniesTestCase
             'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 4, 7],
             'working days' => ['workingDaysPerWeek', 'working_days_per_week', 5, 6],
             'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 8, 7.5],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, string, float|int|string, float|int|string}>
+     */
+    public static function provideOwnSettingsResentAtTheirValue(): array
+    {
+        return [
+            'timezone' => ['timezone', 'timezone', 'Asia/Singapore', 'Asia/Singapore'],
+            'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 7, 7],
+            'working days' => ['workingDaysPerWeek', 'working_days_per_week', 6, 6],
+            'work hours' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 7.5, 7.5],
+            'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 9.0, 9],
         ];
     }
 
