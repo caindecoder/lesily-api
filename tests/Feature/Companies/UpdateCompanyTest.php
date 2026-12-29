@@ -89,7 +89,7 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the update is rejected and the company is untouched
         $this->assertValidationRejected($response, 'name', 'The name field is required.');
-        $this->assertCompanyUnchanged($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
     // auth.company resolves the company from the URL first, so membership is checked against it.
@@ -149,7 +149,7 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the update fails whole: the old name and settings, no recorded events
         $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertCompanyUnchanged($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
     }
 
     #[Test]
@@ -166,7 +166,7 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the update fails whole: the old name and settings, no recorded events, nothing audited
         $this->assertRefusedWith($response, Response::HTTP_INTERNAL_SERVER_ERROR, ApiErrorCode::InternalError);
-        $this->assertCompanyUnchanged($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
@@ -204,13 +204,13 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // When they submit the current name and Sri Lanka's own timezone
         $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), [
-            'name' => 'Contoso',
+            'name' => self::READY_MADE_COMPANY_NAME,
             'timezone' => 'Asia/Colombo',
         ]);
 
         // Then only the name is recorded and the timezone still follows the country
         $response->assertOk();
-        $this->assertOnlyDetailsEventRecorded($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertOnlyDetailsEventRecorded($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertSettingFollowsTheCountry($this->company, 'timezone');
     }
 
@@ -282,7 +282,7 @@ class UpdateCompanyTest extends CompaniesTestCase
 
         // Then the request succeeds, nothing changed and nothing is audited
         $response->assertOk();
-        $this->assertCompanyUnchanged($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
@@ -292,11 +292,11 @@ class UpdateCompanyTest extends CompaniesTestCase
         // Given the owner of a company named Contoso
 
         // When they submit the name it already has
-        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => 'Contoso']);
+        $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => self::READY_MADE_COMPANY_NAME]);
 
         // Then the details event is recorded as before, but nothing changed, so nothing is audited
         $response->assertOk();
-        $this->assertOnlyDetailsEventRecorded($this->company, 'Contoso', self::READY_MADE_NON_CONSENT_EVENTS);
+        $this->assertOnlyDetailsEventRecorded($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
@@ -433,7 +433,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         ]);
         $this->assertCompanyUpdateWasEventSourced($this->company, $this->owner->getKey());
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 2);
-        $this->assertCompanyChangeAudited($this->company, AuditAction::CompanyDetailsUpdated, ['name' => ['from' => 'Contoso', 'to' => 'Contoso (Pvt) Ltd']]);
+        $this->assertCompanyChangeAudited($this->company, AuditAction::CompanyDetailsUpdated, ['name' => ['from' => self::READY_MADE_COMPANY_NAME, 'to' => 'Contoso (Pvt) Ltd']]);
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, [
             'default_work_hours_per_day' => ['from' => 8, 'to' => 7.5],
             'fiscal_year_start_month' => ['from' => 4, 'to' => 9],
