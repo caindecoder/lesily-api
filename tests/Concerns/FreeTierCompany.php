@@ -28,6 +28,8 @@ trait FreeTierCompany
 
     protected const int READY_MADE_PEOPLE = 3;
 
+    protected const string READY_MADE_COMPANY_NAME = 'Contoso';
+
     protected const string READY_MADE_CONTACT_NAME = 'Kamala Perera';
 
     protected const string READY_MADE_CONTACT_EMAIL = 'kamala@contoso.lk';
@@ -71,7 +73,7 @@ trait FreeTierCompany
     protected function createCompanyOnTrialFor(User $owner): Company
     {
         return app(CreateCompanyInteractor::class)->execute(CreateCompanyCommand::from([
-            'name' => 'Contoso',
+            'name' => self::READY_MADE_COMPANY_NAME,
             'brNumber' => fake()->unique()->numerify('PV-########'),
             'epfNumber' => fake()->unique()->numerify('EPF-#######'),
             'country' => 'LK',

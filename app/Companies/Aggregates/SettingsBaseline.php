@@ -57,8 +57,8 @@ class SettingsBaseline
     }
 
     /**
-     * The sent settings that become the company's own values — every one not
-     * equal to its country's default.
+     * The sent settings that become the company's own values — every one equal
+     * neither to its country's default nor to the own value it already has.
      *
      * @param  array<string, int|float|string>  $sent  keyed by ResettableSetting value
      * @return array<string, int|float|string>
@@ -68,7 +68,7 @@ class SettingsBaseline
         $changes = [];
 
         foreach ($sent as $column => $value) {
-            if (! $this->isCountryDefault($column, $value)) {
+            if (! $this->isCountryDefault($column, $value) && $value !== $this->ownValues[$column]) {
                 $changes[$column] = $value;
             }
         }

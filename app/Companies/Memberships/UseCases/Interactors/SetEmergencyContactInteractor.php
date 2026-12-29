@@ -24,6 +24,10 @@ class SetEmergencyContactInteractor
             $setEmergencyContactCommand = $updateEmergencyContactCommand->contact();
             $fieldChanges = $setEmergencyContactCommand->changesFrom($companyUser);
 
+            if ($fieldChanges->isEmpty()) {
+                return;
+            }
+
             UserAggregate::retrieve($updateEmergencyContactCommand->setBy->getKey())
                 ->setEmergencyContact($updateEmergencyContactCommand->company->getKey(), $setEmergencyContactCommand)
                 ->persist();
