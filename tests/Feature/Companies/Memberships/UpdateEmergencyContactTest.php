@@ -166,6 +166,7 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
         $response->assertOk();
         $response->assertExactJson(['data' => self::CONTACT]);
         $this->assertContactUnchanged($this->company, self::CONTACT, self::READY_MADE_CONTACT_EVENTS);
+        $this->assertDatabaseCount('stored_events', self::READY_MADE_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 

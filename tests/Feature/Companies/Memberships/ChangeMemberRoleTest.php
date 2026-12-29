@@ -305,6 +305,7 @@ class ChangeMemberRoleTest extends MembershipsTestCase
         // Then the membership is returned as it is, and nothing changed, so nothing is recorded or audited
         $this->assertRoleChangeEnvelope($response, $this->seededRole('employee'), $membershipId);
         $this->assertMembershipRoleUnchanged($membershipId, $this->seededRole('employee'));
+        $this->assertDatabaseCount('stored_events', self::READY_MADE_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 

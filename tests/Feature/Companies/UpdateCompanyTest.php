@@ -229,6 +229,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $response->assertOk();
         $this->assertOnlySettingsEventRecorded($this->company, 'Asia/Singapore', self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
+        $this->assertCompanyChangeAudited($this->company, AuditAction::CompanySettingsUpdated, ['timezone' => ['from' => 'Asia/Colombo', 'to' => 'Asia/Singapore']]);
     }
 
     #[Test]
@@ -327,8 +328,9 @@ class UpdateCompanyTest extends CompaniesTestCase
         // When they submit the name it already has
         $response = $this->updateCompanyDetails($this->owner, $this->company->getKey(), ['name' => self::READY_MADE_COMPANY_NAME]);
 
-        // Then nothing changed, so nothing is recorded and nothing is audited
+        // Then the company is returned as it is, and nothing changed, so nothing is recorded and nothing is audited
         $response->assertOk();
+        $response->assertExactJson(['data' => $this->expectedCompanyDetails($this->company)]);
         $this->assertCompanyUnchanged($this->company, self::READY_MADE_COMPANY_NAME, self::READY_MADE_NON_CONSENT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
@@ -380,7 +382,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertCompanyChangeAudited($this->company, AuditAction::CompanyDetailsUpdated, ['name' => ['from' => 'Contoso Lanka', 'to' => 'Contoso (Pvt) Ltd']]);
     }
 
-    // The projector writes only non-null keys, so the untouched settings keep their values.
     #[Test]
     public function when_the_name_is_changed_and_then_sent_again_then_only_the_first_change_is_recorded(): void
     {
@@ -396,6 +397,7 @@ class UpdateCompanyTest extends CompaniesTestCase
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS + 1);
     }
 
+    // The projector writes only non-null keys, so the untouched settings keep their values.
     #[Test]
     public function when_one_setting_is_updated_then_the_others_are_preserved(): void
     {
