@@ -556,20 +556,6 @@ class UpdateCompanyTest extends CompaniesTestCase
         ];
     }
 
-    /**
-     * @return array<string, array{string, string, float|int|string, float|int|string}>
-     */
-    public static function provideOwnSettingsResentAtTheirValue(): array
-    {
-        return [
-            'timezone' => ['timezone', 'timezone', 'Asia/Singapore', 'Asia/Singapore'],
-            'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 7, 7],
-            'working days' => ['workingDaysPerWeek', 'working_days_per_week', 6, 6],
-            'work hours' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 7.5, 7.5],
-            'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 9.0, 9],
-        ];
-    }
-
     protected function assertOnlyWorkingDaysUpdatedTo(Company $company, int $workingDays): void
     {
         $this->assertSame(1, LesilyStoredEvent::query()
@@ -587,6 +573,20 @@ class UpdateCompanyTest extends CompaniesTestCase
             ->where('event_properties->workingDaysPerWeek', $workingDays)
             ->whereForCompany($company->getKey())->count());
         $this->assertSame($workingDays, CompanySettings::query()->where('company_id', $company->getKey())->sole()->working_days_per_week);
+    }
+
+    /**
+     * @return array<string, array{string, string, float|int|string, float|int|string}>
+     */
+    public static function provideOwnSettingsResentAtTheirValue(): array
+    {
+        return [
+            'timezone' => ['timezone', 'timezone', 'Asia/Singapore', 'Asia/Singapore'],
+            'fiscal year start' => ['fiscalYearStartMonth', 'fiscal_year_start_month', 7, 7],
+            'working days' => ['workingDaysPerWeek', 'working_days_per_week', 6, 6],
+            'work hours' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 7.5, 7.5],
+            'work hours sent as a whole number' => ['defaultWorkHoursPerDay', 'default_work_hours_per_day', 9.0, 9],
+        ];
     }
 
     protected function renameOnceWhenTheSettingsAreRead(Company $company, string $name): void
