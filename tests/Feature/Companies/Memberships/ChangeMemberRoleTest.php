@@ -132,6 +132,22 @@ class ChangeMemberRoleTest extends MembershipsTestCase
     }
 
     #[Test]
+    public function when_actor_sends_their_own_current_role_to_their_own_membership_then_change_is_refused(): void
+    {
+        // Given an admin, and the admin role sent for the admin's own membership
+        $ownMembershipId = $this->membershipIdOf($this->company, $this->admin);
+        $this->roleCode = 'admin';
+
+        // When
+        $response = $this->changeRole($this->admin, $this->company, $ownMembershipId);
+
+        // Then a role the admin already holds is still a change to their own role, so it is refused
+        $this->assertRefusedWith($response, Response::HTTP_UNPROCESSABLE_ENTITY, ApiErrorCode::SelfRoleChangeBlocked);
+        $response->assertJsonPath('message', 'You cannot change your own role. Ask another Owner/Admin.');
+        $this->assertMembershipRoleUnchanged($ownMembershipId, $this->seededRole('admin'));
+    }
+
+    #[Test]
     public function when_owner_targets_their_own_membership_then_self_block_wins(): void
     {
         // Given the company Owner — who satisfies BOTH 422 guards at once
@@ -277,21 +293,19 @@ class ChangeMemberRoleTest extends MembershipsTestCase
 
     // Edge
     #[Test]
-    public function when_new_role_equals_current_role_then_change_succeeds(): void
+    public function when_the_new_role_is_the_role_already_held_then_nothing_is_recorded(): void
     {
-        // Given
-        [, $membershipId] = $this->anAcceptedMembership($this->company, $this->admin, 'bob@contoso.lk');
+        // Given the company's employee, and the employee role sent for them
+        $membershipId = $this->membershipIdOf($this->company, $this->member);
         $this->roleCode = 'employee';
-        $this->fromADevice();
 
-        // When
+        // When the admin sends the role the employee already holds
         $response = $this->changeRole($this->admin, $this->company, $membershipId);
 
-        // Then a same-role change is a legitimate no-op success — the aggregate
-        // is guardless (cd-users §5), so the event and its audit row record from == to
+        // Then the membership is returned as it is, and nothing changed, so nothing is recorded or audited
         $this->assertRoleChangeEnvelope($response, $this->seededRole('employee'), $membershipId);
-        $this->assertMembershipRoleChanged($membershipId, $this->admin, $this->seededRole('employee'));
-        $this->assertRoleChangeAudited($this->deviceOriginOf($response), CompanyUser::query()->findOrFail($membershipId), 'employee');
+        $this->assertMembershipRoleUnchanged($membershipId, $this->seededRole('employee'));
+        $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
     #[Test]

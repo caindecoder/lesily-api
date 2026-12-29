@@ -86,8 +86,9 @@ class UserMembership extends AggregateRoot
 
     /**
      * Non-lifecycle attribute mutation (no SM transition): reassign the member's
-     * role — guardless like invite() (the interactor's owner-target/self checks
-     * are the gates, R-A/R-B s112). from/to arrive resolved by the interactor
+     * role — guardless like invite() (the interactor's owner-target and self
+     * checks are the gates, R-A/R-B s112, and it records nothing when the role
+     * sent is the role held). from/to arrive resolved by the interactor
      * (role-code lookups are read-model work the aggregate must not perform);
      * changedBy rides the Command, changedAt is computed here (revoke parity).
      */

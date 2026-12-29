@@ -63,6 +63,11 @@ class ChangeMembershipRoleInteractor
             $toRole = Role::query()->where('code', $changeMembershipRoleCommand->roleCode)->sole();
             /** @var string $toRoleId roles are UUID-keyed (HasUuids) */
             $toRoleId = $toRole->getKey();
+
+            if ($companyUser->role_id === $toRoleId) {
+                return $companyUser;
+            }
+
             $fromRoleCode = $companyUser->role()->sole()->code;
 
             UserMembership::retrieve($companyUser->getKey())
