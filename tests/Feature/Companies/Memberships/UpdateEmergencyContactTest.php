@@ -155,16 +155,17 @@ class UpdateEmergencyContactTest extends MembershipsTestCase
     }
 
     #[Test]
-    public function when_the_same_contact_is_submitted_again_then_no_row_is_written(): void
+    public function when_the_same_contact_is_submitted_again_then_nothing_is_recorded(): void
     {
         // Given a company whose owner keeps an emergency contact
 
         // When the owner submits the same contact again
         $response = $this->updateEmergencyContact($this->owner, $this->company->getKey(), self::CONTACT);
 
-        // Then the contact event is recorded as before, but nothing changed, so nothing is audited
+        // Then the contact is returned as it is, and nothing changed, so nothing is recorded or audited
         $response->assertOk();
-        $this->assertContactRecorded($this->company, self::CONTACT, self::READY_MADE_CONTACT_EVENTS);
+        $response->assertExactJson(['data' => self::CONTACT]);
+        $this->assertContactUnchanged($this->company, self::CONTACT, self::READY_MADE_CONTACT_EVENTS);
         $this->assertDatabaseCount('audit_trail', self::READY_MADE_AUDIT_ROWS);
     }
 
