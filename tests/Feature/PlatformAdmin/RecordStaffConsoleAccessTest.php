@@ -251,16 +251,6 @@ class RecordStaffConsoleAccessTest extends PlatformAdminTestCase
         return $this->submitToTheConsole($snapshot, ['data.multiFactor.app.code' => $code], 'authenticate');
     }
 
-    protected function assertOneRefusalCounting(User $user, int $occurrences): void
-    {
-        $this->assertDatabaseCount('access_log', 1);
-        $accessLogEntry = AccessLogEntry::query()->sole();
-        $this->assertSame(AccessEvent::NotFound, $accessLogEntry->event);
-        $this->assertSame($user->getKey(), $accessLogEntry->user_id);
-        $this->assertNull($accessLogEntry->company_id);
-        $this->assertSame($occurrences, $accessLogEntry->occurrences);
-    }
-
     protected function enterTheRecoveryCodeThroughTheConsole(TestResponse $challengeResponse, string $recoveryCode): TestResponse
     {
         $snapshot = $challengeResponse->json('components.0.snapshot');
