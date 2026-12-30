@@ -26,7 +26,7 @@ class GuardTheApiDocumentationLikeTheConsoleTest extends PlatformAdminTestCase
         // When the API documentation's routes are read
         $routes = $this->docsRoutes();
 
-        // Then each sits on the console's domain and runs every middleware the console runs
+        // Then each sits on the console's domain and runs every middleware the console runs, in the console's order
         $this->assertCarriesTheConsoleGate($routes);
     }
 
@@ -60,7 +60,7 @@ class GuardTheApiDocumentationLikeTheConsoleTest extends PlatformAdminTestCase
         $this->assertCount(count(self::DOCS_ROUTE_NAMES), $routes);
         foreach ($routes as $route) {
             $this->assertSame(config('platform.panel_domain'), $route->getDomain());
-            $this->assertSame([], array_values(array_diff($consoleGate, $route->gatherMiddleware())));
+            $this->assertSame($consoleGate, array_values(array_intersect($route->gatherMiddleware(), $consoleGate)));
         }
     }
 }

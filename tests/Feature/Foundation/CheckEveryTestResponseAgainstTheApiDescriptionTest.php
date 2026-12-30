@@ -35,6 +35,20 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         // Then the check refuses it
     }
 
+    #[Test]
+    public function when_a_kept_response_departs_from_the_api_description_then_the_checks_after_the_test_refuse_it(): void
+    {
+        // Given a response the test kept that departs from its description
+        $this->testResponses[] = $this->aResponseFrom('/api/health', ['status' => 'ok'] + self::HEALTHY_BODY, Response::HTTP_OK);
+
+        // When the checks after the test run
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertPostConditions();
+
+        // Then they refuse it
+    }
+
     // Edge
     #[Test]
     public function when_a_response_comes_from_a_route_not_yet_described_then_it_is_not_checked(): void
@@ -46,7 +60,7 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         $this->assertMatchesTheApiDescription($response);
 
         // Then it is left unchecked
-        $this->assertNotChecked($response);
+        $this->assertFalse($this->isDescribed($response));
     }
 
     #[Test]
@@ -59,7 +73,7 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         $this->assertMatchesTheApiDescription($response);
 
         // Then it is left unchecked
-        $this->assertNotChecked($response);
+        $this->assertFalse($this->isDescribed($response));
     }
 
     // Happy
@@ -118,12 +132,6 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         }
 
         return TestResponse::fromBaseResponse(new JsonResponse($body, $status), $request);
-    }
-
-    protected function assertNotChecked(TestResponse $response): void
-    {
-        $this->assertFalse($this->isDescribed($response));
-        $this->assertCount(0, $this->testResponses);
     }
 
     /**

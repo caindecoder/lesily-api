@@ -121,10 +121,10 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         // Given the committed API description
 
         // When every part of it is read
-        $openings = $this->partsThatSkipTheCheck(self::apiDescription(), '');
+        $parts = $this->partsOf(self::apiDescription(), '');
 
-        // Then no schema allows fields it does not name, and no operation answers with a catch-all response
-        $this->assertSame([], $openings);
+        // Then the walk reached the deepest schema, and no schema allows fields it does not name, and no operation answers with a catch-all response
+        $this->assertLetsNoCheckThrough($parts);
     }
 
     /**
@@ -208,26 +208,37 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     }
 
     /**
-     * The JSON paths under which a schema allows fields it does not name, or an
-     * operation answers with a catch-all response: byjg/swagger-test lets either
-     * through unchecked.
+     * The JSON path of every part of the description, read to its leaves.
      *
      * @param  array<array-key, mixed>  $part
      * @return list<string>
      */
-    protected function partsThatSkipTheCheck(array $part, string $path): array
+    protected function partsOf(array $part, string $path): array
     {
-        $openings = [];
+        $parts = [];
         foreach ($part as $key => $value) {
             $keyPath = $path.'/'.$key;
-            if ($key === 'additionalProperties' || ($key === 'default' && str_ends_with($path, '/responses'))) {
-                $openings[] = $keyPath;
-            }
+            $parts[] = $keyPath;
             if (is_array($value)) {
-                $openings = [...$openings, ...$this->partsThatSkipTheCheck($value, $keyPath)];
+                $parts = [...$parts, ...$this->partsOf($value, $keyPath)];
             }
         }
 
-        return $openings;
+        return $parts;
+    }
+
+    /**
+     * byjg/swagger-test lets through unchecked a schema with an additionalProperties
+     * key and a status answered by a catch-all default response.
+     *
+     * @param  list<string>  $parts
+     */
+    protected function assertLetsNoCheckThrough(array $parts): void
+    {
+        $this->assertContains('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
+        $this->assertSame([], array_values(array_filter(
+            $parts,
+            fn (string $part) => str_ends_with($part, '/additionalProperties') || preg_match('~/responses/default$~', $part) === 1,
+        )));
     }
 }

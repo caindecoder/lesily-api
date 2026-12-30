@@ -91,6 +91,7 @@ return [
             'group_options' => [
                 'domain' => strtolower((string) (env('PLATFORM_PANEL_DOMAIN') ?: 'admin.lesily.test')),
                 'middleware' => [
+                    'panel:admin',
                     EncryptCookies::class,
                     AddQueuedCookiesToResponse::class,
                     StartSession::class,
@@ -101,7 +102,6 @@ return [
                     DisableBladeIconComponents::class,
                     DispatchServingFilamentEvent::class,
                     RecordAccessOutcome::class,
-                    'panel:admin',
                     AuthenticatePlatformAdmin::class,
                     EnsureMultiFactorAuthenticationIsEnabled::class,
                 ],
