@@ -80,6 +80,47 @@ class ReadTheApiDocumentationTest extends PlatformAdminTestCase
         $this->assertResourceNotFound($response);
     }
 
+    // Edge
+    #[Test]
+    public function when_staff_read_the_api_description_then_it_names_no_company_or_person(): void
+    {
+        // Given a staff member with two-step sign-in, and Contoso with its people beside them
+        $platformAdmin = $this->aPlatformAdminWithTwoStep();
+
+        // When they ask for the API description
+        $response = $this->openTheApiDocumentationAs($platformAdmin, self::DOCS_SPEC);
+
+        // Then it is served, and it names neither Contoso nor any of its people
+        $this->assertNamesNoCompany($response);
+    }
+
+    // Happy
+    #[Test]
+    public function when_staff_open_the_api_documentation_then_they_see_the_api_described(): void
+    {
+        // Given a staff member with two-step sign-in
+        $platformAdmin = $this->aPlatformAdminWithTwoStep();
+
+        // When they open the API documentation page
+        $response = $this->openTheApiDocumentationAs($platformAdmin, self::DOCS_PAGE);
+
+        // Then they see the page for the Lesily API, reading its description from the console
+        $this->assertDocsPageShown($response);
+    }
+
+    #[Test]
+    public function when_staff_ask_for_the_api_description_then_they_get_the_openapi_3_1_description_of_health(): void
+    {
+        // Given a staff member with two-step sign-in
+        $platformAdmin = $this->aPlatformAdminWithTwoStep();
+
+        // When they ask for the API description
+        $response = $this->openTheApiDocumentationAs($platformAdmin, self::DOCS_SPEC);
+
+        // Then they get the OpenAPI 3.1 description, the health check among it
+        $this->assertHealthDescribed($response);
+    }
+
     /**
      * @return array<string, array{string}>
      */
@@ -118,5 +159,27 @@ class ReadTheApiDocumentationTest extends PlatformAdminTestCase
     protected function askTheApiHostFor(string $address): TestResponse
     {
         return $this->get(config('app.url').$address);
+    }
+
+    protected function assertNamesNoCompany(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertDontSee($this->company->name);
+        $response->assertDontSee($this->owner->email);
+        $response->assertDontSee($this->company->getKey());
+    }
+
+    protected function assertDocsPageShown(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertSee('Lesily HRMS API');
+        $response->assertSee($this->consoleUrl(self::DOCS_SPEC));
+    }
+
+    protected function assertHealthDescribed(TestResponse $response): void
+    {
+        $response->assertOk();
+        $response->assertJsonPath('openapi', '3.1.0');
+        $response->assertJsonPath('paths./api/health.get.operationId', 'getHealth');
     }
 }

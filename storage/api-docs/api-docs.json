@@ -1,0 +1,121 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Lesily HRMS API",
+        "description": "Laravel 13 API backend for the Lesily HRMS SaaS platform (FusionRealm). An OpenAPI 3.1 description emitted via L5-Swagger, read by Lesily staff on the console.",
+        "version": "0.1.0"
+    },
+    "servers": [
+        {
+            "url": "https://api.lesily.com",
+            "description": "Production"
+        },
+        {
+            "url": "https://api-staging.lesily.com",
+            "description": "Staging"
+        }
+    ],
+    "paths": {
+        "/api/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Report whether the API and the services it needs are up.",
+                "operationId": "getHealth",
+                "responses": {
+                    "200": {
+                        "description": "Every subsystem is up.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthReport"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "At least one subsystem is down.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthReport"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "HealthReport": {
+                "required": [
+                    "status",
+                    "checked_at",
+                    "subsystems"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "healthy",
+                            "unhealthy"
+                        ]
+                    },
+                    "checked_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "subsystems": {
+                        "required": [
+                            "app",
+                            "database",
+                            "redis",
+                            "queue"
+                        ],
+                        "properties": {
+                            "app": {
+                                "type": "string",
+                                "enum": [
+                                    "up",
+                                    "down"
+                                ]
+                            },
+                            "database": {
+                                "type": "string",
+                                "enum": [
+                                    "up",
+                                    "down"
+                                ]
+                            },
+                            "redis": {
+                                "type": "string",
+                                "enum": [
+                                    "up",
+                                    "down"
+                                ]
+                            },
+                            "queue": {
+                                "type": "string",
+                                "enum": [
+                                    "up",
+                                    "down"
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Health",
+            "description": "Health"
+        }
+    ]
+}
