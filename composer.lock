@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7233042cd5b175ef5943be038a0c324b",
+    "content-hash": "94ab1b9d8b76d3ea67669ad32519b65f",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -12150,6 +12150,166 @@
                 }
             ],
             "time": "2026-03-29T15:46:14+00:00"
+        },
+        {
+            "name": "byjg/swagger-test",
+            "version": "6.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/byjg/php-swagger-test.git",
+                "reference": "da419b7abfd4b55f5a6ec5bc3398b9d8cf20c611"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/byjg/php-swagger-test/zipball/da419b7abfd4b55f5a6ec5bc3398b9d8cf20c611",
+                "reference": "da419b7abfd4b55f5a6ec5bc3398b9d8cf20c611",
+                "shasum": ""
+            },
+            "require": {
+                "byjg/webrequest": "^6.0",
+                "ext-json": "*",
+                "php": ">=8.3 <8.6"
+            },
+            "require-dev": {
+                "byjg/restserver": "^6.0",
+                "phpunit/phpunit": "^10.5|^11.5",
+                "vimeo/psalm": "^5.9|^6.13"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "ByJG\\ApiTools\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "A set of tools for testing your REST calls based on the OpenApi specification using PHPUnit. Currently, this library supports the OpenApi specifications 2.0 (formerly swagger) and 3.0.",
+            "support": {
+                "issues": "https://github.com/byjg/php-swagger-test/issues",
+                "source": "https://github.com/byjg/php-swagger-test/tree/6.1.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/byjg",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-08-02T18:21:14+00:00",
+            "published-time": "2026-08-02T18:22:27+00:00"
+        },
+        {
+            "name": "byjg/uri",
+            "version": "6.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/byjg/php-uri.git",
+                "reference": "5a749946ebde62d142f345c02ff62b472d2c97dc"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/byjg/php-uri/zipball/5a749946ebde62d142f345c02ff62b472d2c97dc",
+                "reference": "5a749946ebde62d142f345c02ff62b472d2c97dc",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.3 <8.6",
+                "psr/http-message": "^1.0|^1.1|^2.0"
+            },
+            "provide": {
+                "psr/http-message-implementation": "1.0"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^10.5|^11.5",
+                "vimeo/psalm": "^5.9|^6.13"
+            },
+            "type": "project",
+            "autoload": {
+                "psr-4": {
+                    "ByJG\\Util\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "A PHP implementation of PSR-7 UriInterface with additional utility methods",
+            "support": {
+                "issues": "https://github.com/byjg/php-uri/issues",
+                "source": "https://github.com/byjg/php-uri/tree/6.0.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/byjg",
+                    "type": "github"
+                }
+            ],
+            "time": "2025-11-25T17:47:41+00:00",
+            "published-time": "2025-11-26T01:39:13+00:00"
+        },
+        {
+            "name": "byjg/webrequest",
+            "version": "6.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/byjg/php-webrequest.git",
+                "reference": "f4e85957ea7b5647a5584a7a15594d5a07670ba2"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/byjg/php-webrequest/zipball/f4e85957ea7b5647a5584a7a15594d5a07670ba2",
+                "reference": "f4e85957ea7b5647a5584a7a15594d5a07670ba2",
+                "shasum": ""
+            },
+            "require": {
+                "byjg/uri": "^6.0",
+                "ext-curl": "*",
+                "ext-json": "*",
+                "php": ">=8.3 <8.6",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.0|^1.1",
+                "psr/http-message": "^1.0|^2.0"
+            },
+            "provide": {
+                "psr/http-client-implementation": "1.0",
+                "psr/http-factory-implementation": "1.0",
+                "psr/http-message-implementation": "1.0"
+            },
+            "require-dev": {
+                "ext-soap": "*",
+                "phpunit/phpunit": "^10.5|^11.5",
+                "vimeo/psalm": "^5.9|^6.13"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "ByJG\\WebRequest\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "João Gilberto Magalhães",
+                    "email": "joao@byjg.com.br"
+                }
+            ],
+            "description": "A lightweight PSR-7 implementation and highly customized CURL wrapper for making REST calls.",
+            "support": {
+                "issues": "https://github.com/byjg/php-webrequest/issues",
+                "source": "https://github.com/byjg/php-webrequest/tree/6.0.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/byjg",
+                    "type": "github"
+                }
+            ],
+            "time": "2025-11-22T05:25:27+00:00",
+            "published-time": "2025-11-26T03:14:23+00:00"
         },
         {
             "name": "colinodell/json5",

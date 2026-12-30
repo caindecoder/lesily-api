@@ -4,12 +4,17 @@ namespace Tests;
 
 use App\Models\User;
 use Illuminate\Support\Str;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Sleep;
+use ByJG\ApiTools\Base\Schema;
 use App\Companies\Entities\Company;
 use App\Consent\Aggregates\Consent;
+use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
 use Database\Seeders\CountriesSeeder;
 use Illuminate\Support\Facades\Context;
+use ByJG\ApiTools\Exception\BaseException;
 use Database\Seeders\RolesPermissionsSeeder;
 use Illuminate\Validation\ValidationException;
 use App\Foundation\Http\Responses\ApiErrorCode;
@@ -21,6 +26,18 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     use RefreshDatabase;
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    protected static ?array $apiDescription = null;
+
+    protected static ?Schema $schema = null;
+
+    /**
+     * @var list<TestResponse>
+     */
+    protected array $testResponses = [];
 
     /**
      * Every test runs with the supported countries a company is created in and
@@ -44,7 +61,84 @@ abstract class TestCase extends BaseTestCase
     {
         Context::flush();
 
-        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
+        return $this->testResponses[] = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
+    }
+
+    /**
+     * Every response a test received is checked against the committed API
+     * description once the test has run (conventions plan section 2.32).
+     */
+    protected function assertPostConditions(): void
+    {
+        parent::assertPostConditions();
+
+        while ($this->testResponses !== []) {
+            $this->assertMatchesTheApiDescription(array_shift($this->testResponses));
+        }
+    }
+
+    protected function assertMatchesTheApiDescription(TestResponse $response): void
+    {
+        $request = $response->baseRequest;
+        $path = $this->describedPathOf($response);
+        if (! $request instanceof Request || $path === null) {
+            return;
+        }
+
+        $method = $request->getMethod();
+        $body = null;
+        if ($response->getContent() !== '') {
+            $body = $response->json();
+            $this->assertIsArray($body);
+        }
+
+        try {
+            self::schema()->getResponseParameters($path, $method, $response->getStatusCode())->match($body);
+        } catch (BaseException $baseException) {
+            $this->fail(sprintf(
+                '%s %s answered %d in a way the API description does not allow: %s',
+                $method,
+                $path,
+                $response->getStatusCode(),
+                $baseException->getMessage(),
+            ));
+        }
+
+        $this->addToAssertionCount(1);
+    }
+
+    protected function isDescribed(TestResponse $response): bool
+    {
+        return $this->describedPathOf($response) !== null;
+    }
+
+    /**
+     * The route template the response answered, when the API description
+     * describes that route and method; null otherwise.
+     */
+    protected function describedPathOf(TestResponse $response): ?string
+    {
+        $request = $response->baseRequest;
+        if (! $request instanceof Request || ! $request->route() instanceof Route) {
+            return null;
+        }
+
+        $path = '/'.$request->route()->uri();
+
+        return isset(self::apiDescription()['paths'][$path][strtolower($request->getMethod())]) ? $path : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected static function apiDescription(): array
+    {
+        return self::$apiDescription ??= File::json(base_path('storage/api-docs/api-docs.json'), JSON_THROW_ON_ERROR);
+    }
+
+    protected static function schema(): Schema
+    {
+        return self::$schema ??= Schema::fromArray(self::apiDescription());
     }
 
     /**

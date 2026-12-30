@@ -1,0 +1,244 @@
+<?php
+
+namespace Tests\Feature\Foundation;
+
+use Illuminate\Routing\Route;
+use Illuminate\Routing\Router;
+use PHPUnit\Framework\Attributes\Test;
+
+class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
+{
+    protected const array NOT_YET_DESCRIBED = [
+        'DELETE api/v1/auth/2fa',
+        'DELETE api/v1/companies/{companyId}/data-protection-officer',
+        'DELETE api/v1/companies/{companyId}/settings/{setting}',
+        'DELETE api/v1/invitations/{invitationId}',
+        'DELETE api/v1/me/default-company',
+        'DELETE api/v1/me/google',
+        'DELETE api/v1/me/sessions/{tokenId}',
+        'DELETE api/v1/memberships/{membershipId}',
+        'GET|HEAD api/v1/audit-logs',
+        'GET|HEAD api/v1/audit-logs/export',
+        'GET|HEAD api/v1/audit-trail',
+        'GET|HEAD api/v1/auth/email/verify/{id}/{hash}',
+        'GET|HEAD api/v1/companies/{companyId}',
+        'GET|HEAD api/v1/companies/{companyId}/breach-notices',
+        'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
+        'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
+        'GET|HEAD api/v1/companies/{companyId}/settings',
+        'GET|HEAD api/v1/dsar-requests',
+        'GET|HEAD api/v1/dsar-requests/{requestId}',
+        'GET|HEAD api/v1/dsar-requests/{requestId}/download',
+        'GET|HEAD api/v1/invoices',
+        'GET|HEAD api/v1/invoices/{invoiceId}/receipt',
+        'GET|HEAD api/v1/me',
+        'GET|HEAD api/v1/me/companies',
+        'GET|HEAD api/v1/me/notification-preferences',
+        'GET|HEAD api/v1/me/notifications',
+        'GET|HEAD api/v1/me/sessions',
+        'GET|HEAD api/v1/memberships',
+        'GET|HEAD api/v1/plans',
+        'GET|HEAD api/v1/privacy/notice',
+        'GET|HEAD api/v1/privacy/processing-register',
+        'GET|HEAD api/v1/roles',
+        'GET|HEAD api/v1/subscription',
+        'PATCH api/v1/companies/{companyId}/owner',
+        'PATCH api/v1/dsar-requests/{requestId}/cancel',
+        'PATCH api/v1/memberships/{membershipId}',
+        'POST api/v1/auth/2fa/confirm',
+        'POST api/v1/auth/2fa/enable',
+        'POST api/v1/auth/2fa/recovery-codes',
+        'POST api/v1/auth/2fa/verify',
+        'POST api/v1/auth/email/verification-notification',
+        'POST api/v1/auth/forgot-password',
+        'POST api/v1/auth/google',
+        'POST api/v1/auth/login',
+        'POST api/v1/auth/logout',
+        'POST api/v1/auth/logout-all',
+        'POST api/v1/auth/register',
+        'POST api/v1/auth/reset-password',
+        'POST api/v1/companies',
+        'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
+        'POST api/v1/companies/{companyId}/consents',
+        'POST api/v1/dsar-requests',
+        'POST api/v1/invitations',
+        'POST api/v1/invitations/accept/{token}',
+        'POST api/v1/invitations/bulk',
+        'POST api/v1/invitations/{invitationId}/resend',
+        'POST api/v1/me/google',
+        'POST api/v1/me/notifications/read',
+        'POST api/v1/me/notifications/{notificationId}/read',
+        'PUT api/v1/companies/{companyId}',
+        'PUT api/v1/companies/{companyId}/data-protection-officer',
+        'PUT api/v1/companies/{companyId}/emergency-contact',
+        'PUT api/v1/me',
+        'PUT api/v1/me/default-company',
+        'PUT api/v1/me/notification-preferences',
+        'PUT api/v1/me/password',
+    ];
+
+    // Edge
+    #[Test]
+    public function when_a_route_is_listed_as_not_yet_described_then_it_exists_and_is_not_described(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When the API routes are walked
+        $walked = $this->walkApiRoutes();
+
+        // Then every listed route is one of them, and none of them is described
+        $this->assertListedRoutesExistUndescribed($walked);
+    }
+
+    // Happy
+    #[Test]
+    public function when_any_api_route_is_registered_then_it_is_described_unless_listed(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When the API routes are walked
+        $walked = $this->walkApiRoutes();
+
+        // Then every one outside the list is described
+        $this->assertEveryRouteIsDescribedOrListed($walked);
+    }
+
+    #[Test]
+    public function when_a_path_is_described_then_a_route_answers_it(): void
+    {
+        // Given the committed API description
+
+        // When its operations are read
+        $operations = $this->describedOperations();
+
+        // Then a registered route answers each one
+        $this->assertEveryOperationHasARoute($operations);
+    }
+
+    #[Test]
+    public function when_the_api_description_is_read_then_it_lets_no_check_through(): void
+    {
+        // Given the committed API description
+
+        // When every part of it is read
+        $parts = $this->partsOf(self::apiDescription(), '');
+
+        // Then the walk reached the deepest schema, and no schema allows fields it does not name, and no operation answers with a catch-all response
+        $this->assertLetsNoCheckThrough($parts);
+    }
+
+    /**
+     * Every route at or under api/ outside the test routes, keyed `METHODS uri`,
+     * mapped to whether the description describes each of its methods.
+     *
+     * @return array<string, bool>
+     */
+    protected function walkApiRoutes(): array
+    {
+        return collect($this->app->make(Router::class)->getRoutes()->getRoutes())
+            ->filter(fn (Route $route) => str_starts_with($route->uri().'/', 'api/') && ! str_starts_with($route->uri(), 'api/_test/'))
+            ->mapWithKeys(fn (Route $route) => [implode('|', $route->methods()).' '.$route->uri() => $this->describes($route)])
+            ->all();
+    }
+
+    protected function describes(Route $route): bool
+    {
+        $operations = self::apiDescription()['paths']['/'.$route->uri()] ?? [];
+        $methods = array_diff($route->methods(), ['HEAD']);
+
+        return $methods !== [] && array_diff(array_map('strtolower', $methods), array_keys($operations)) === [];
+    }
+
+    /**
+     * @param  array<string, bool>  $walked
+     */
+    protected function assertListedRoutesExistUndescribed(array $walked): void
+    {
+        $expected = array_fill_keys(self::NOT_YET_DESCRIBED, false);
+        $listed = array_intersect_key($walked, $expected);
+        ksort($expected);
+        ksort($listed);
+
+        $this->assertSame($expected, $listed);
+    }
+
+    /**
+     * @param  array<string, bool>  $walked
+     */
+    protected function assertEveryRouteIsDescribedOrListed(array $walked): void
+    {
+        $this->assertTrue($walked['GET|HEAD api/health'] ?? false);
+        $this->assertFalse($walked['GET|HEAD api/v1/plans'] ?? true);
+        $this->assertGreaterThanOrEqual(60, count($walked));
+        $this->assertSame([], array_keys(array_filter(
+            $walked,
+            fn (bool $described, string $route) => ! $described && ! in_array($route, self::NOT_YET_DESCRIBED, true),
+            ARRAY_FILTER_USE_BOTH,
+        )));
+    }
+
+    /**
+     * Every operation of the description, written `METHOD /path`.
+     *
+     * @return list<string>
+     */
+    protected function describedOperations(): array
+    {
+        $operations = [];
+        foreach (self::apiDescription()['paths'] ?? [] as $path => $pathItem) {
+            foreach (array_keys($pathItem) as $method) {
+                $operations[] = strtoupper("{$method}").' '.$path;
+            }
+        }
+
+        return $operations;
+    }
+
+    /**
+     * @param  list<string>  $operations
+     */
+    protected function assertEveryOperationHasARoute(array $operations): void
+    {
+        $routed = collect($this->app->make(Router::class)->getRoutes()->getRoutes())
+            ->flatMap(fn (Route $route) => array_map(fn (string $method) => $method.' /'.$route->uri(), $route->methods()))
+            ->all();
+
+        $this->assertNotEmpty($operations);
+        $this->assertSame([], array_values(array_diff($operations, $routed)));
+    }
+
+    /**
+     * The JSON path of every part of the description, read to its leaves.
+     *
+     * @param  array<array-key, mixed>  $part
+     * @return list<string>
+     */
+    protected function partsOf(array $part, string $path): array
+    {
+        $parts = [];
+        foreach ($part as $key => $value) {
+            $keyPath = $path.'/'.$key;
+            $parts[] = $keyPath;
+            if (is_array($value)) {
+                $parts = [...$parts, ...$this->partsOf($value, $keyPath)];
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * byjg/swagger-test lets through unchecked a schema with an additionalProperties
+     * key and a status answered by a catch-all default response.
+     *
+     * @param  list<string>  $parts
+     */
+    protected function assertLetsNoCheckThrough(array $parts): void
+    {
+        $this->assertContains('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
+        $this->assertSame([], array_values(array_filter(
+            $parts,
+            fn (string $part) => str_ends_with($part, '/additionalProperties') || preg_match('~/responses/default$~', $part) === 1,
+        )));
+    }
+}

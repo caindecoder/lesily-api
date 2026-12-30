@@ -22,11 +22,13 @@ use Tests\Feature\Billing\CreatesInvoices;
 use Tests\Concerns\InducesDatabaseFailures;
 use App\Foundation\Billing\Enums\BillingPlan;
 use Livewire\Features\SupportTesting\Testable;
+use App\Foundation\AccessLog\Enums\AccessEvent;
 use Filament\Notifications\NotificationMailbox;
 use App\Foundation\AuditTrail\Enums\AuditAction;
 use App\Foundation\AuditTrail\Entities\AuditEntry;
 use App\Foundation\CountryConfig\Entities\Country;
 use App\Foundation\AuditTrail\Values\RequestOrigin;
+use App\Foundation\AccessLog\Entities\AccessLogEntry;
 use App\Foundation\AuditTrail\Enums\AuditSubjectType;
 use App\Companies\IO\Filament\Pages\ViewCompanyDetail;
 use App\Companies\UseCases\Interactors\ViewPlatformDashboardInteractor;
@@ -368,5 +370,33 @@ abstract class PlatformAdminTestCase extends TestCase
     {
         Exceptions::assertReportedCount(count($exceptionClasses));
         array_map(fn (string $exceptionClass) => Exceptions::assertReported($exceptionClass), $exceptionClasses);
+    }
+
+    protected function assertSentToSignIn(TestResponse $response): void
+    {
+        $response->assertRedirect($this->consoleUrl('/login'));
+        $this->assertGuest();
+    }
+
+    protected function assertConsoleNotRevealed(TestResponse $response): void
+    {
+        $response->assertNotFound();
+        $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    protected function assertSentToSetUp(TestResponse $response, User $platformAdmin): void
+    {
+        $response->assertRedirect($this->consoleUrl('/multi-factor-authentication/set-up'));
+        $this->assertAuthenticatedAs($platformAdmin);
+    }
+
+    protected function assertOneRefusalCounting(User $user, int $occurrences): void
+    {
+        $this->assertDatabaseCount('access_log', 1);
+        $accessLogEntry = AccessLogEntry::query()->sole();
+        $this->assertSame(AccessEvent::NotFound, $accessLogEntry->event);
+        $this->assertSame($user->getKey(), $accessLogEntry->user_id);
+        $this->assertNull($accessLogEntry->company_id);
+        $this->assertSame($occurrences, $accessLogEntry->occurrences);
     }
 }

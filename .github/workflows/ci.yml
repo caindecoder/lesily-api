@@ -61,14 +61,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4' }
       - run: composer install --no-interaction --prefer-dist
-      - name: Generate OpenAPI spec (guarded on a path annotation - OQ-1-187)
-        # app/ carries #[OA\Info] + #[OA\Server] but no PATH annotation, so generation
-        # fails ("Required @OA\PathItem() not found") and the old `|| echo` fallback masked
-        # that on every run since the scaffold (the Rule-13 report-only class). The guard
-        # (scripts/generate-openapi-if-annotated.sh, pattern self-tested at startup) runs
-        # generation only when a path annotation exists - a failure then fails the job -
-        # and otherwise prints the true reason. Decision 17 / master-action #86 make it live.
-        run: sh scripts/generate-openapi-if-annotated.sh
+      - name: The committed OpenAPI spec is the one the code generates (conv-plan 2.32)
+        # A change to the API regenerates storage/api-docs/api-docs.json in the same
+        # pull request (php artisan l5-swagger:generate); a stale or hand-edited spec,
+        # or one left untracked, shows here as a difference and fails the job.
+        run: |
+          php artisan l5-swagger:generate
+          git add --intent-to-add storage/api-docs/api-docs.json
+          git diff --exit-code -- storage/api-docs/api-docs.json
 
   test:
     needs: setup
@@ -528,35 +528,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: shivammathur/setup-php@v2
-        with: { php-version: '8.4' }
-      - run: composer install --no-interaction --prefer-dist
-      - name: Generate base spec
-        # Same guard as the build job (OQ-1-187), copied to /tmp first because the base
-        # tree predates the script; a generation failure fails the job; the `|| true`
-        # is gone from both generate steps. The "Diff specs" step below is pre-existing
-        # and still dormant (`hashFiles` sees only the workspace, `continue-on-error`) -
-        # it becomes real with the first annotation increment (PROC-openapi-surface-inert).
+      - name: The base branch's committed spec, or an empty one
+        # Written into the workspace, which the action's container mounts. build has
+        # proved the PR's committed spec current, so the two committed files
+        # are compared; a base branch with no committed spec is an empty 3.1 document,
+        # so every path is an addition, never a break - no skip (conv-plan 2.32).
+        env:
+          BASE: origin/${{ github.base_ref }}
         run: |
-          cp scripts/generate-openapi-if-annotated.sh /tmp/generate-openapi-if-annotated.sh
-          git checkout origin/${{ github.base_ref }}
-          sh /tmp/generate-openapi-if-annotated.sh
-          if [ -f storage/api-docs/api-docs.json ]; then cp storage/api-docs/api-docs.json /tmp/base-spec.json; else echo "{}" > /tmp/base-spec.json; fi
-      - name: Generate PR spec
-        run: |
-          git checkout ${{ github.sha }}
-          rm -f storage/api-docs/api-docs.json
-          sh scripts/generate-openapi-if-annotated.sh
-          if [ -f storage/api-docs/api-docs.json ]; then cp storage/api-docs/api-docs.json /tmp/pr-spec.json; else echo "{}" > /tmp/pr-spec.json; fi
-      - name: Diff specs
-        # Skip diff if both specs are empty stubs (pre-chunk-1). Re-enabled implicitly when real specs land.
-        # Tufin/oasdiff-action is the canonical single-action variant; oasdiff/oasdiff-action@main
-        # fails because the root has no action.yml (only sub-actions). Master-action #98.
-        if: hashFiles('/tmp/base-spec.json') != '' && hashFiles('/tmp/pr-spec.json') != ''
-        uses: Tufin/oasdiff-action@v2.1.3
-        continue-on-error: true
+          if git cat-file -e "$BASE:storage/api-docs/api-docs.json" 2>/dev/null; then
+            git show "$BASE:storage/api-docs/api-docs.json" > openapi-base-spec.json
+          else
+            printf '%s' '{"openapi":"3.1.0","info":{"title":"none","version":"0"},"paths":{}}' > openapi-base-spec.json
+          fi
+      - name: A breaking change fails the job
+        uses: oasdiff/oasdiff-action/breaking@v0.2.8
         with:
-          base: /tmp/base-spec.json
-          revision: /tmp/pr-spec.json
-          check-breaking: true
-          fail-on-diff: true
+          base: openapi-base-spec.json
+          revision: storage/api-docs/api-docs.json
+          fail-on: ERR
+          review: false

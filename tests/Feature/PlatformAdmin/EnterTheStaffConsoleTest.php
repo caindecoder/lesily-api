@@ -155,24 +155,6 @@ class EnterTheStaffConsoleTest extends PlatformAdminTestCase
         $this->assertDashboardShown($response);
     }
 
-    protected function assertSentToSignIn(TestResponse $response): void
-    {
-        $response->assertRedirect($this->consoleUrl('/login'));
-        $this->assertGuest();
-    }
-
-    protected function assertConsoleNotRevealed(TestResponse $response): void
-    {
-        $response->assertNotFound();
-        $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
-    }
-
-    protected function assertSentToSetUp(TestResponse $response, User $platformAdmin): void
-    {
-        $response->assertRedirect($this->consoleUrl('/multi-factor-authentication/set-up'));
-        $this->assertAuthenticatedAs($platformAdmin);
-    }
-
     protected function sendAConsoleActionToTheApiHost(): TestResponse
     {
         return $this->postJson(
