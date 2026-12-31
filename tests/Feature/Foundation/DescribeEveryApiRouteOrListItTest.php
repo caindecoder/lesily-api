@@ -17,12 +17,10 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'DELETE api/v1/invitations/{invitationId}',
         'DELETE api/v1/me/default-company',
         'DELETE api/v1/me/google',
-        'DELETE api/v1/me/sessions/{tokenId}',
         'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
-        'GET|HEAD api/v1/auth/email/verify/{id}/{hash}',
         'GET|HEAD api/v1/companies/{companyId}',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
         'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
@@ -37,7 +35,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/me/companies',
         'GET|HEAD api/v1/me/notification-preferences',
         'GET|HEAD api/v1/me/notifications',
-        'GET|HEAD api/v1/me/sessions',
         'GET|HEAD api/v1/memberships',
         'GET|HEAD api/v1/plans',
         'GET|HEAD api/v1/privacy/notice',
@@ -50,11 +47,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/auth/2fa/confirm',
         'POST api/v1/auth/2fa/enable',
         'POST api/v1/auth/2fa/recovery-codes',
-        'POST api/v1/auth/email/verification-notification',
-        'POST api/v1/auth/forgot-password',
-        'POST api/v1/auth/logout',
-        'POST api/v1/auth/logout-all',
-        'POST api/v1/auth/reset-password',
         'POST api/v1/companies',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
@@ -72,7 +64,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'PUT api/v1/me',
         'PUT api/v1/me/default-company',
         'PUT api/v1/me/notification-preferences',
-        'PUT api/v1/me/password',
     ];
 
     // Edge
@@ -135,6 +126,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         // Then every operation is named, by hand, and no two share a name
         $this->assertOperationIdsAreNamedAndUnique($operationIds);
+    }
+
+    #[Test]
+    public function when_a_path_names_a_parameter_then_its_description_declares_it(): void
+    {
+        // Given the committed API description
+
+        // When each name in braces in its paths is looked up among its operation's path parameters
+        $pathParameters = $this->pathParametersOf(self::apiDescription());
+
+        // Then every one is declared
+        $this->assertEveryPathParameterIsDeclared($pathParameters);
     }
 
     /**
@@ -300,5 +303,41 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame([], array_keys($operationIds, null, true));
         $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
         $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
+    }
+
+    /**
+     * Every name in braces in a described path, keyed `METHOD /path name`, mapped to
+     * whether its operation, or its path, declares it as a path parameter.
+     *
+     * @param  array<string, mixed>  $apiDescription
+     * @return array<string, bool>
+     */
+    protected function pathParametersOf(array $apiDescription): array
+    {
+        $pathParameters = [];
+        foreach ($apiDescription['paths'] ?? [] as $path => $pathItem) {
+            preg_match_all('/\{(\w+)\}/', $path, $matches);
+            foreach (array_intersect_key($pathItem, array_flip(self::HTTP_METHODS)) as $method => $operation) {
+                $declared = array_column(array_filter(
+                    [...($pathItem['parameters'] ?? []), ...($operation['parameters'] ?? [])],
+                    fn (array $parameter) => ($parameter['in'] ?? null) === 'path',
+                ), 'name');
+                foreach ($matches[1] as $name) {
+                    $pathParameters[strtoupper($method).' '.$path.' '.$name] = in_array($name, $declared, true);
+                }
+            }
+        }
+
+        return $pathParameters;
+    }
+
+    /**
+     * @param  array<string, bool>  $pathParameters
+     */
+    protected function assertEveryPathParameterIsDeclared(array $pathParameters): void
+    {
+        $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $pathParameters);
+        $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} hash', $pathParameters);
+        $this->assertSame([], array_keys($pathParameters, false, true));
     }
 }

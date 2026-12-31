@@ -66,6 +66,34 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         // Then the check refuses it
     }
 
+    #[Test]
+    public function when_an_answer_comes_with_a_status_its_operation_does_not_list_then_the_check_refuses_it(): void
+    {
+        // Given a request for a reset link answered with a status its description never lists
+        $response = $this->aResponseTo('POST', '/api/v1/auth/forgot-password', new Response('', Response::HTTP_OK));
+
+        // When the response is checked against the API description
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then the check refuses it
+    }
+
+    #[Test]
+    public function when_a_no_content_answer_carries_a_body_then_the_check_refuses_it(): void
+    {
+        // Given a revoked session answered with a body where its description has none
+        $response = $this->aResponseTo('DELETE', '/api/v1/me/sessions/7', new JsonResponse(['revoked' => true], Response::HTTP_NO_CONTENT));
+
+        // When the response is checked against the API description
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then the check refuses it
+    }
+
     // Edge
     #[Test]
     public function when_a_response_comes_from_a_route_not_yet_described_then_it_is_not_checked(): void
@@ -91,6 +119,32 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
 
         // Then it is left unchecked
         $this->assertFalse($this->isDescribed($response));
+    }
+
+    #[Test]
+    public function when_a_no_content_answer_on_a_templated_route_is_empty_then_the_check_passes_it(): void
+    {
+        // Given a revoked session, answered on a route whose address names the session
+        $response = $this->aResponseTo('DELETE', '/api/v1/me/sessions/7', new Response('', Response::HTTP_NO_CONTENT));
+
+        // When the response is checked against the API description
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then it was checked by its route's template, and it passed
+        $this->assertTrue($this->isDescribed($response));
+    }
+
+    #[Test]
+    public function when_a_refusal_comes_from_the_signed_verify_link_then_its_template_is_checked(): void
+    {
+        // Given a verify link whose signature is refused, on a route whose address names the user and the email's hash
+        $response = $this->aRefusalTo('GET /api/v1/auth/email/verify/1/abc', ApiErrorCode::InvalidSignature, []);
+
+        // When the response is checked against the API description
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then it was checked by its route's template, and it passed
+        $this->assertTrue($this->isDescribed($response));
     }
 
     // Happy
