@@ -94,6 +94,20 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         // Then the check refuses it
     }
 
+    #[Test, DataProvider('provideEmptyBodies')]
+    public function when_an_answer_that_should_carry_content_is_empty_then_the_check_refuses_it(string $content): void
+    {
+        // Given a profile answered with an empty body where its description sets out the profile
+        $response = $this->aResponseTo('GET', '/api/v1/me', new Response($content, Response::HTTP_OK));
+
+        // When the response is checked against the API description
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then the check refuses it
+    }
+
     // Edge
     #[Test]
     public function when_a_response_comes_from_a_route_not_yet_described_then_it_is_not_checked(): void
@@ -244,6 +258,17 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         );
 
         return $this->aResponseTo($method, $uri, new JsonResponse($body, $jsonResponse->getStatusCode()));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideEmptyBodies(): array
+    {
+        return [
+            'an empty object' => ['{}'],
+            'an empty list' => ['[]'],
+        ];
     }
 
     /**
