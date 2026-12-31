@@ -8,6 +8,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/logout',
     operationId: 'logOut',
+    security: [['sanctum' => []]],
     summary: 'End the session the request was made with.',
     tags: ['Auth'],
     responses: [
@@ -19,6 +20,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/logout-all',
     operationId: 'logOutEverywhere',
+    security: [['sanctum' => []]],
     summary: 'End every session of the signed-in member, after checking their password.',
     tags: ['Auth'],
     responses: [
@@ -32,6 +34,7 @@ use OpenApi\Attributes as OA;
 #[OA\Get(
     path: '/api/v1/me/sessions',
     operationId: 'listSessions',
+    security: [['sanctum' => []]],
     summary: 'List the signed-in member\'s live sessions.',
     tags: ['Auth'],
     responses: [
@@ -43,6 +46,7 @@ use OpenApi\Attributes as OA;
 #[OA\Delete(
     path: '/api/v1/me/sessions/{tokenId}',
     operationId: 'revokeSession',
+    security: [['sanctum' => []]],
     summary: 'End one of the signed-in member\'s sessions.',
     tags: ['Auth'],
     parameters: [new OA\PathParameter(name: 'tokenId', description: 'The session\'s id, as the session list gives it.', schema: new OA\Schema(type: 'string'))],

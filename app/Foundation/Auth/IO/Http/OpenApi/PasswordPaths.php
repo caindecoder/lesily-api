@@ -32,6 +32,7 @@ use OpenApi\Attributes as OA;
 #[OA\Put(
     path: '/api/v1/me/password',
     operationId: 'changePassword',
+    security: [['sanctum' => []]],
     summary: 'Change the signed-in member\'s password.',
     tags: ['Auth'],
     responses: [

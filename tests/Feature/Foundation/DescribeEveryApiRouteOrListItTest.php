@@ -5,6 +5,7 @@ namespace Tests\Feature\Foundation;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Test;
+use Illuminate\Auth\Middleware\Authenticate;
 
 class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 {
@@ -127,6 +128,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         // Then every one is declared
         $this->assertEveryPathParameterIsDeclared($pathParameters);
+    }
+
+    #[Test]
+    public function when_a_route_needs_a_signed_in_member_then_its_description_asks_for_the_token(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's route is read for the sign-in it requires
+        $tokenNeeds = $this->tokenNeedsOfDescribedOperations();
+
+        // Then the operations that ask for the token are exactly those whose route requires a signed-in member
+        $this->assertEveryProtectedRouteAsksForTheToken($tokenNeeds);
     }
 
     /**
@@ -288,7 +301,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
      */
     protected function assertOperationIdsAreNamedAndUnique(array $operationIds): void
     {
-        $this->assertGreaterThanOrEqual(1, count($operationIds));
+        $this->assertGreaterThanOrEqual(25, count($operationIds));
         $this->assertSame([], array_keys($operationIds, null, true));
         $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
         $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
@@ -328,5 +341,47 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $pathParameters);
         $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} hash', $pathParameters);
         $this->assertSame([], array_keys($pathParameters, false, true));
+    }
+
+    /**
+     * Every described operation, keyed `METHOD /path`, with whether its route requires
+     * a signed-in member and whether its description asks for the token.
+     *
+     * @return array<string, array{requires: bool, asks: bool}>
+     */
+    protected function tokenNeedsOfDescribedOperations(): array
+    {
+        $router = $this->app->make(Router::class);
+        $tokenNeeds = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = self::apiDescription()['paths']['/'.$route->uri()][strtolower($method)] ?? null;
+                if (is_array($operation)) {
+                    $tokenNeeds[$method.' /'.$route->uri()] = [
+                        'requires' => in_array(Authenticate::class.':sanctum', $router->gatherRouteMiddleware($route), true),
+                        'asks' => ($operation['security'] ?? []) === [['sanctum' => []]],
+                    ];
+                }
+            }
+        }
+
+        return $tokenNeeds;
+    }
+
+    /**
+     * byjg never reads an operation's security, so nothing else checks it.
+     *
+     * @param  array<string, array{requires: bool, asks: bool}>  $tokenNeeds
+     */
+    protected function assertEveryProtectedRouteAsksForTheToken(array $tokenNeeds): void
+    {
+        $this->assertSame(['requires' => true, 'asks' => true], $tokenNeeds['GET /api/v1/me'] ?? null);
+        $this->assertSame(['requires' => false, 'asks' => false], $tokenNeeds['POST /api/v1/auth/login'] ?? null);
+        $this->assertSame([], array_keys(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['requires'] !== $tokenNeed['asks'])));
+        $this->assertGreaterThanOrEqual(17, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
+        $this->assertSame(['http', 'bearer'], [
+            self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
+            self::apiDescription()['components']['securitySchemes']['sanctum']['scheme'] ?? null,
+        ]);
     }
 }

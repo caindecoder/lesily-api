@@ -8,6 +8,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/2fa/enable',
     operationId: 'enableTwoFactor',
+    security: [['sanctum' => []]],
     summary: 'Start setting up two-step sign-in; returns the secret to add to an authenticator app.',
     tags: ['Auth'],
     responses: [
@@ -22,6 +23,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/2fa/confirm',
     operationId: 'confirmTwoFactor',
+    security: [['sanctum' => []]],
     summary: 'Turn two-step sign-in on with a first code; returns the recovery codes.',
     tags: ['Auth'],
     responses: [
@@ -37,6 +39,7 @@ use OpenApi\Attributes as OA;
 #[OA\Delete(
     path: '/api/v1/auth/2fa',
     operationId: 'disableTwoFactor',
+    security: [['sanctum' => []]],
     summary: 'Turn two-step sign-in off, after checking the password.',
     tags: ['Auth'],
     responses: [
@@ -50,6 +53,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/2fa/recovery-codes',
     operationId: 'regenerateRecoveryCodes',
+    security: [['sanctum' => []]],
     summary: 'Replace the recovery codes, after checking the password.',
     tags: ['Auth'],
     responses: [

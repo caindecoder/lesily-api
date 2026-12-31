@@ -32,6 +32,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/auth/email/verification-notification',
     operationId: 'resendVerificationEmail',
+    security: [['sanctum' => []]],
     summary: 'Send the signed-in member a new email confirmation link.',
     tags: ['Auth'],
     responses: [

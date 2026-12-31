@@ -101,7 +101,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me/google": {
@@ -171,7 +176,12 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             },
             "delete": {
                 "tags": [
@@ -229,7 +239,12 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/forgot-password": {
@@ -342,7 +357,12 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me": {
@@ -369,7 +389,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             },
             "put": {
                 "tags": [
@@ -397,7 +422,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me/companies": {
@@ -424,7 +454,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me/default-company": {
@@ -447,7 +482,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             },
             "delete": {
                 "tags": [
@@ -465,7 +505,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/register": {
@@ -525,7 +570,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/logout-all": {
@@ -565,7 +615,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me/sessions": {
@@ -592,7 +647,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/me/sessions/{tokenId}": {
@@ -633,7 +693,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/login": {
@@ -910,7 +975,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/2fa/confirm": {
@@ -970,7 +1040,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/2fa": {
@@ -1010,7 +1085,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/v1/auth/2fa/recovery-codes": {
@@ -1057,7 +1137,12 @@
                     "500": {
                         "$ref": "#/components/responses/ServerError"
                     }
-                }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
             }
         },
         "/api/health": {
@@ -1632,6 +1717,13 @@
                         }
                     }
                 }
+            }
+        },
+        "securitySchemes": {
+            "sanctum": {
+                "type": "http",
+                "description": "The token a sign-in returns, sent as a bearer token.",
+                "scheme": "bearer"
             }
         }
     },

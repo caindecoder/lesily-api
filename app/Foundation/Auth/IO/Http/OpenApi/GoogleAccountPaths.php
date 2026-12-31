@@ -8,6 +8,7 @@ use OpenApi\Attributes as OA;
 #[OA\Post(
     path: '/api/v1/me/google',
     operationId: 'linkGoogleAccount',
+    security: [['sanctum' => []]],
     summary: 'Link a Google account to the signed-in member, for Google sign-in.',
     tags: ['Auth'],
     responses: [
@@ -24,6 +25,7 @@ use OpenApi\Attributes as OA;
 #[OA\Delete(
     path: '/api/v1/me/google',
     operationId: 'unlinkGoogleAccount',
+    security: [['sanctum' => []]],
     summary: 'Unlink the member\'s Google account, after checking their password.',
     tags: ['Auth'],
     responses: [

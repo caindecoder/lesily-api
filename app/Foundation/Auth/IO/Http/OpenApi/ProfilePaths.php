@@ -8,6 +8,7 @@ use OpenApi\Attributes as OA;
 #[OA\Get(
     path: '/api/v1/me',
     operationId: 'getProfile',
+    security: [['sanctum' => []]],
     summary: 'Read the signed-in member\'s own profile.',
     tags: ['Auth'],
     responses: [
@@ -19,6 +20,7 @@ use OpenApi\Attributes as OA;
 #[OA\Put(
     path: '/api/v1/me',
     operationId: 'updateProfile',
+    security: [['sanctum' => []]],
     summary: 'Change the signed-in member\'s name and language.',
     tags: ['Auth'],
     responses: [
@@ -31,6 +33,7 @@ use OpenApi\Attributes as OA;
 #[OA\Get(
     path: '/api/v1/me/companies',
     operationId: 'listMyCompanies',
+    security: [['sanctum' => []]],
     summary: 'List the companies the signed-in member belongs to.',
     tags: ['Auth'],
     responses: [
@@ -42,6 +45,7 @@ use OpenApi\Attributes as OA;
 #[OA\Put(
     path: '/api/v1/me/default-company',
     operationId: 'setDefaultCompany',
+    security: [['sanctum' => []]],
     summary: 'Choose the company the member lands in after signing in.',
     tags: ['Auth'],
     responses: [
@@ -54,6 +58,7 @@ use OpenApi\Attributes as OA;
 #[OA\Delete(
     path: '/api/v1/me/default-company',
     operationId: 'clearDefaultCompany',
+    security: [['sanctum' => []]],
     summary: 'Clear the member\'s default company.',
     tags: ['Auth'],
     responses: [

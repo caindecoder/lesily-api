@@ -17,4 +17,10 @@ use OpenApi\Attributes as OA;
     url: 'https://api-staging.lesily.com',
     description: 'Staging',
 )]
+#[OA\SecurityScheme(
+    securityScheme: 'sanctum',
+    type: 'http',
+    description: 'The token a sign-in returns, sent as a bearer token.',
+    scheme: 'bearer',
+)]
 class LesilyApi {}
