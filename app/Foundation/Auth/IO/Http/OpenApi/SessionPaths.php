@@ -4,6 +4,8 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorEnvelope;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Post(
     path: '/api/v1/auth/logout',
@@ -13,8 +15,8 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'The session is ended.'),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Post(
@@ -25,10 +27,10 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'Every other session is ended; tokens_revoked counts them.', content: new OA\JsonContent(ref: '#/components/schemas/SessionsEnded')),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, description: 'Not signed in, or the password is wrong.', content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope')),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, description: 'Not signed in, or the password is wrong.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Get(
@@ -39,8 +41,8 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'The live sessions, the current one flagged.', content: new OA\JsonContent(ref: '#/components/schemas/Sessions')),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Delete(
@@ -52,9 +54,9 @@ use OpenApi\Attributes as OA;
     parameters: [new OA\PathParameter(name: 'tokenId', description: 'The session\'s id, as the session list gives it.', schema: new OA\Schema(type: 'integer'))],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'The session is ended.'),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_NOT_FOUND, description: 'The member has no such session.', content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope')),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_NOT_FOUND, description: 'The member has no such session.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Schema(

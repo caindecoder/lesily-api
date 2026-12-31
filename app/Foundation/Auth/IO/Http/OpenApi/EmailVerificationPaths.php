@@ -4,6 +4,8 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorEnvelope;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Get(
     path: '/api/v1/auth/email/verify/{id}/{hash}',
@@ -24,9 +26,9 @@ use OpenApi\Attributes as OA;
                 type: 'object',
             ),
         ),
-        new OA\Response(response: Response::HTTP_FORBIDDEN, description: 'The link\'s signature is not valid, or it has expired.', content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope')),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_FORBIDDEN, description: 'The link\'s signature is not valid, or it has expired.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Post(
@@ -37,9 +39,9 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'A new link is sent, unless the email is already confirmed.'),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 class EmailVerificationPaths {}

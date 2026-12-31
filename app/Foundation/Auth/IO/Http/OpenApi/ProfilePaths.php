@@ -4,6 +4,7 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Get(
     path: '/api/v1/me',
@@ -13,8 +14,8 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'The profile.', content: new OA\JsonContent(ref: '#/components/schemas/Profile')),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Put(
@@ -25,9 +26,9 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'The profile as it now stands.', content: new OA\JsonContent(ref: '#/components/schemas/Profile')),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Get(
@@ -38,8 +39,8 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'Each company, with the member\'s role in it.', content: new OA\JsonContent(ref: '#/components/schemas/MyCompanies')),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Put(
@@ -50,9 +51,9 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'The default company is set.'),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Delete(
@@ -63,8 +64,8 @@ use OpenApi\Attributes as OA;
     tags: ['Auth'],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'There is no default company.'),
-        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Schema(

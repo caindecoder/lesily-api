@@ -4,6 +4,8 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorEnvelope;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Post(
     path: '/api/v1/auth/register',
@@ -19,11 +21,11 @@ use OpenApi\Attributes as OA;
         new OA\Response(
             response: Response::HTTP_CONFLICT,
             description: 'The email, BR number or EPF number is already registered.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Schema(

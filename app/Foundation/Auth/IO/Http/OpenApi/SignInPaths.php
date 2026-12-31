@@ -4,6 +4,8 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorEnvelope;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Post(
     path: '/api/v1/auth/login',
@@ -13,8 +15,8 @@ use OpenApi\Attributes as OA;
     responses: [
         new OA\Response(
             response: Response::HTTP_OK,
-            description: 'Signed in; the token is returned.',
-            content: new OA\JsonContent(ref: '#/components/schemas/SignedIn'),
+            description: self::SIGNED_IN,
+            content: new OA\JsonContent(ref: self::SIGNED_IN_REF),
         ),
         new OA\Response(
             response: Response::HTTP_ACCEPTED,
@@ -24,16 +26,16 @@ use OpenApi\Attributes as OA;
         new OA\Response(
             response: Response::HTTP_UNAUTHORIZED,
             description: 'The email and password do not match.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_FORBIDDEN,
             description: 'The account is signed in on as many devices as its plan allows.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Post(
@@ -44,8 +46,8 @@ use OpenApi\Attributes as OA;
     responses: [
         new OA\Response(
             response: Response::HTTP_OK,
-            description: 'Signed in; the token is returned.',
-            content: new OA\JsonContent(ref: '#/components/schemas/SignedIn'),
+            description: self::SIGNED_IN,
+            content: new OA\JsonContent(ref: self::SIGNED_IN_REF),
         ),
         new OA\Response(
             response: Response::HTTP_ACCEPTED,
@@ -55,30 +57,30 @@ use OpenApi\Attributes as OA;
         new OA\Response(
             response: Response::HTTP_UNAUTHORIZED,
             description: 'Google did not accept the sign-in token.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_FORBIDDEN,
             description: 'The Google email is not verified, the plan has no Google sign-in, or the device limit is reached.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_NOT_FOUND,
             description: 'No member uses this Google account.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_CONFLICT,
             description: 'The Google account is linked to someone else, or its link was removed.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
         new OA\Response(
             response: Response::HTTP_SERVICE_UNAVAILABLE,
             description: 'Google could not be reached; try again shortly.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
     ],
 )]
@@ -90,32 +92,32 @@ use OpenApi\Attributes as OA;
     responses: [
         new OA\Response(
             response: Response::HTTP_OK,
-            description: 'Signed in; the token is returned.',
-            content: new OA\JsonContent(ref: '#/components/schemas/SignedIn'),
+            description: self::SIGNED_IN,
+            content: new OA\JsonContent(ref: self::SIGNED_IN_REF),
         ),
         new OA\Response(
             response: Response::HTTP_UNAUTHORIZED,
             description: 'The code is wrong.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_FORBIDDEN,
             description: 'The account is signed in on as many devices as its plan allows.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_NOT_FOUND,
             description: 'The challenge is unknown or has expired.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
         new OA\Response(
             response: Response::HTTP_CONFLICT,
             description: 'The Google link the sign-in started from was removed.',
-            content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope'),
+            content: new OA\JsonContent(ref: ErrorEnvelope::REF),
         ),
-        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
-        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
-        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: '#/components/responses/ServerError'),
+        new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: ErrorResponses::VALIDATION_FAILED),
+        new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: ErrorResponses::RATE_LIMITED),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Schema(
@@ -160,4 +162,9 @@ use OpenApi\Attributes as OA;
     ],
     type: 'object',
 )]
-class SignInPaths {}
+class SignInPaths
+{
+    protected const string SIGNED_IN = 'Signed in; the token is returned.';
+
+    protected const string SIGNED_IN_REF = '#/components/schemas/SignedIn';
+}

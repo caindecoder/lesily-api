@@ -29,4 +29,7 @@ use OpenApi\Attributes as OA;
     ],
     type: 'object',
 )]
-class ErrorEnvelope {}
+class ErrorEnvelope
+{
+    public const string REF = '#/components/schemas/ErrorEnvelope';
+}
