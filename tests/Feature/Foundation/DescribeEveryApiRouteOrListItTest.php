@@ -251,6 +251,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     protected function assertLetsNoCheckThrough(array $parts): void
     {
         $this->assertArrayHasKey('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
+        $this->assertArrayHasKey('/components/schemas/ErrorEnvelope/properties/errors/additionalProperties/items/type', $parts);
         $this->assertSame([], array_keys(array_filter(
             $parts,
             fn (mixed $value, string $path) => $this->letsTheCheckThrough($path, $value),

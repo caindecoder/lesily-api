@@ -109,6 +109,115 @@
                     }
                 },
                 "type": "object"
+            },
+            "ErrorEnvelope": {
+                "description": "The body of every refusal and failure the API answers.",
+                "required": [
+                    "status",
+                    "message",
+                    "error_code",
+                    "errors",
+                    "correlation_id"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "error"
+                        ]
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "error_code": {
+                        "description": "The refusal's code, one of the API's error codes.",
+                        "type": "string"
+                    },
+                    "errors": {
+                        "description": "Each field the request got wrong, with its messages; empty when the refusal is not about a field.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "correlation_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retry_after": {
+                        "description": "Seconds to wait before asking again.",
+                        "type": "integer"
+                    },
+                    "upgrade_url": {
+                        "type": "string"
+                    },
+                    "upgrade_to": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "google_email": {
+                        "type": "string"
+                    },
+                    "google_name": {
+                        "type": "string"
+                    },
+                    "required_permission": {
+                        "type": "string"
+                    },
+                    "current_status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "responses": {
+            "Unauthenticated": {
+                "description": "No token was sent, or the token is not valid.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "ValidationFailed": {
+                "description": "The request was refused; errors names each field it got wrong.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "RateLimited": {
+                "description": "Too many requests; retry_after says when to ask again.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "ServerError": {
+                "description": "The request failed on the server.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
             }
         }
     },
