@@ -11,7 +11,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     protected const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/auth/2fa',
         'DELETE api/v1/companies/{companyId}/data-protection-officer',
         'DELETE api/v1/companies/{companyId}/settings/{setting}',
         'DELETE api/v1/invitations/{invitationId}',
@@ -44,9 +43,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'PATCH api/v1/companies/{companyId}/owner',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'PATCH api/v1/memberships/{membershipId}',
-        'POST api/v1/auth/2fa/confirm',
-        'POST api/v1/auth/2fa/enable',
-        'POST api/v1/auth/2fa/recovery-codes',
         'POST api/v1/companies',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
