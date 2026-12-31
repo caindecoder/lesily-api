@@ -8,6 +8,8 @@ use PHPUnit\Framework\Attributes\Test;
 
 class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 {
+    protected const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+
     protected const array NOT_YET_DESCRIBED = [
         'DELETE api/v1/auth/2fa',
         'DELETE api/v1/companies/{companyId}/data-protection-officer',
@@ -123,8 +125,20 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         // When every part of it is read
         $parts = $this->partsOf(self::apiDescription(), '');
 
-        // Then the walk reached the deepest schema, and no schema allows fields it does not name, and no operation answers with a catch-all response
+        // Then the walk reached the deepest schema, and no part of it is a form the check passes unread
         $this->assertLetsNoCheckThrough($parts);
+    }
+
+    #[Test]
+    public function when_operations_are_described_then_each_has_its_own_name(): void
+    {
+        // Given the committed API description
+
+        // When the name of each of its operations is read
+        $operationIds = $this->operationIdsOf(self::apiDescription());
+
+        // Then every operation is named, by hand, and no two share a name
+        $this->assertOperationIdsAreNamedAndUnique($operationIds);
     }
 
     /**
@@ -208,19 +222,19 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     }
 
     /**
-     * The JSON path of every part of the description, read to its leaves.
+     * Every part of the description, read to its leaves, keyed by its JSON path.
      *
      * @param  array<array-key, mixed>  $part
-     * @return list<string>
+     * @return array<string, mixed>
      */
     protected function partsOf(array $part, string $path): array
     {
         $parts = [];
         foreach ($part as $key => $value) {
             $keyPath = $path.'/'.$key;
-            $parts[] = $keyPath;
+            $parts[$keyPath] = $value;
             if (is_array($value)) {
-                $parts = [...$parts, ...$this->partsOf($value, $keyPath)];
+                $parts += $this->partsOf($value, $keyPath);
             }
         }
 
@@ -228,17 +242,66 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     }
 
     /**
-     * byjg/swagger-test lets through unchecked a schema with an additionalProperties
-     * key and a status answered by a catch-all default response.
+     * byjg/swagger-test passes unread an allOf or anyOf, an object schema naming no
+     * field, an additionalProperties that is not a typed map, and a status answered
+     * by a catch-all default response.
      *
-     * @param  list<string>  $parts
+     * @param  array<string, mixed>  $parts
      */
     protected function assertLetsNoCheckThrough(array $parts): void
     {
-        $this->assertContains('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
-        $this->assertSame([], array_values(array_filter(
+        $this->assertArrayHasKey('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
+        $this->assertSame([], array_keys(array_filter(
             $parts,
-            fn (string $part) => str_ends_with($part, '/additionalProperties') || preg_match('~/responses/default$~', $part) === 1,
+            fn (mixed $value, string $path) => $this->letsTheCheckThrough($path, $value),
+            ARRAY_FILTER_USE_BOTH,
         )));
+    }
+
+    protected function letsTheCheckThrough(string $path, mixed $value): bool
+    {
+        if (preg_match('~/(allOf|anyOf)$~', $path) === 1 || preg_match('~/responses/default$~', $path) === 1) {
+            return true;
+        }
+
+        if (str_ends_with($path, '/additionalProperties')) {
+            return ! is_array($value) || ! isset($value['type']);
+        }
+
+        return is_array($value)
+            && in_array('object', (array) ($value['type'] ?? []), true)
+            && ! isset($value['properties'])
+            && ! isset($value['additionalProperties']);
+    }
+
+    /**
+     * The operationId of every operation of the description, keyed `METHOD /path`.
+     *
+     * @param  array<string, mixed>  $apiDescription
+     * @return array<string, string|null>
+     */
+    protected function operationIdsOf(array $apiDescription): array
+    {
+        $operationIds = [];
+        foreach ($apiDescription['paths'] ?? [] as $path => $pathItem) {
+            foreach (array_intersect_key($pathItem, array_flip(self::HTTP_METHODS)) as $method => $operation) {
+                $operationIds[strtoupper($method).' '.$path] = $operation['operationId'] ?? null;
+            }
+        }
+
+        return $operationIds;
+    }
+
+    /**
+     * swagger-php writes a hash where an operationId is missing, and only warns on a repeat.
+     *
+     * @param  array<string, string|null>  $operationIds
+     */
+    protected function assertOperationIdsAreNamedAndUnique(array $operationIds): void
+    {
+        $this->assertGreaterThanOrEqual(1, count($operationIds));
+        $this->assertSame([], array_keys($operationIds, null, true));
+        $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
+        $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
     }
 }
