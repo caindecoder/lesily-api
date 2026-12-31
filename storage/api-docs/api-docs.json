@@ -583,11 +583,11 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "End every session of the signed-in member, after checking their password.",
-                "operationId": "logOutEverywhere",
+                "summary": "End every session of the signed-in member but the one the request was made with, after checking their password.",
+                "operationId": "logOutOtherSessions",
                 "responses": {
                     "200": {
-                        "description": "Every session is ended.",
+                        "description": "Every other session is ended; tokens_revoked counts them.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -669,7 +669,7 @@
                         "description": "The session's id, as the session list gives it.",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer"
                         }
                     }
                 ],
@@ -1656,10 +1656,7 @@
                         "type": "string"
                     },
                     "upgrade_to": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "google_email": {
                         "type": "string"

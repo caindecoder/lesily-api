@@ -21,7 +21,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'correlation_id', type: 'string', nullable: true),
         new OA\Property(property: 'retry_after', type: 'integer', description: 'Seconds to wait before asking again.'),
         new OA\Property(property: 'upgrade_url', type: 'string'),
-        new OA\Property(property: 'upgrade_to', type: 'string', nullable: true),
+        new OA\Property(property: 'upgrade_to', type: 'string'),
         new OA\Property(property: 'google_email', type: 'string'),
         new OA\Property(property: 'google_name', type: 'string'),
         new OA\Property(property: 'required_permission', type: 'string'),

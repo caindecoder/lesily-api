@@ -23,6 +23,8 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         'subsystems' => ['app' => 'up', 'database' => 'up', 'redis' => 'up', 'queue' => 'up'],
     ];
 
+    protected const string LEFT_OUT = 'left out';
+
     // Sad
     #[Test, DataProvider('provideDepartures')]
     public function when_a_response_departs_from_the_api_description_then_the_check_refuses_it(array $body, int $status): void
@@ -238,15 +240,16 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     public static function provideRefusalDepartures(): array
     {
         return [
-            'a refusal with no error code' => ['POST /api/v1/auth/login', ApiErrorCode::Unauthenticated, ['error_code' => null]],
+            'a refusal with no error code' => ['POST /api/v1/auth/login', ApiErrorCode::Unauthenticated, ['error_code' => self::LEFT_OUT]],
             'a field message that is not text' => ['POST /api/v1/auth/register', ApiErrorCode::ValidationFailed, ['errors' => ['name' => [422]]]],
             'a field the description does not name' => ['POST /api/v1/auth/login', ApiErrorCode::Unauthenticated, ['hint' => 'try again']],
             'a wait that is text' => ['POST /api/v1/auth/login', ApiErrorCode::RateLimitExceeded, ['retry_after' => 'soon']],
+            'a plan to upgrade to that is null' => ['POST /api/v1/auth/google', ApiErrorCode::FeatureNotAvailable, ['upgrade_url' => 'https://lesily.com/pricing', 'upgrade_to' => null]],
         ];
     }
 
     /**
-     * @param  array<string, mixed>  $changes  the fields to set on the refusal; a null leaves its field out
+     * @param  array<string, mixed>  $changes  the fields to set on the refusal; self::LEFT_OUT leaves its field out
      */
     protected function aRefusalTo(string $request, ApiErrorCode $apiErrorCode, array $changes): TestResponse
     {
@@ -254,7 +257,7 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
         $jsonResponse = EnvelopeBuilder::build($apiErrorCode, 'The request was refused.');
         $body = array_diff_key(
             [...$jsonResponse->getData(true), ...$changes],
-            array_filter($changes, fn (mixed $value) => $value === null),
+            array_filter($changes, fn (mixed $value) => $value === self::LEFT_OUT),
         );
 
         return $this->aResponseTo($method, $uri, new JsonResponse($body, $jsonResponse->getStatusCode()));

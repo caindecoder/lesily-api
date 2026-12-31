@@ -19,12 +19,12 @@ use OpenApi\Attributes as OA;
 )]
 #[OA\Post(
     path: '/api/v1/auth/logout-all',
-    operationId: 'logOutEverywhere',
+    operationId: 'logOutOtherSessions',
     security: [['sanctum' => []]],
-    summary: 'End every session of the signed-in member, after checking their password.',
+    summary: 'End every session of the signed-in member but the one the request was made with, after checking their password.',
     tags: ['Auth'],
     responses: [
-        new OA\Response(response: Response::HTTP_OK, description: 'Every session is ended.', content: new OA\JsonContent(ref: '#/components/schemas/SessionsEnded')),
+        new OA\Response(response: Response::HTTP_OK, description: 'Every other session is ended; tokens_revoked counts them.', content: new OA\JsonContent(ref: '#/components/schemas/SessionsEnded')),
         new OA\Response(response: Response::HTTP_UNAUTHORIZED, description: 'Not signed in, or the password is wrong.', content: new OA\JsonContent(ref: '#/components/schemas/ErrorEnvelope')),
         new OA\Response(response: Response::HTTP_UNPROCESSABLE_ENTITY, ref: '#/components/responses/ValidationFailed'),
         new OA\Response(response: Response::HTTP_TOO_MANY_REQUESTS, ref: '#/components/responses/RateLimited'),
@@ -49,7 +49,7 @@ use OpenApi\Attributes as OA;
     security: [['sanctum' => []]],
     summary: 'End one of the signed-in member\'s sessions.',
     tags: ['Auth'],
-    parameters: [new OA\PathParameter(name: 'tokenId', description: 'The session\'s id, as the session list gives it.', schema: new OA\Schema(type: 'string'))],
+    parameters: [new OA\PathParameter(name: 'tokenId', description: 'The session\'s id, as the session list gives it.', schema: new OA\Schema(type: 'integer'))],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'The session is ended.'),
         new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: '#/components/responses/Unauthenticated'),

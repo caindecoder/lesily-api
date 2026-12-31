@@ -142,6 +142,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertEveryProtectedRouteAsksForTheToken($tokenNeeds);
     }
 
+    #[Test]
+    public function when_a_route_takes_only_digits_for_a_parameter_then_its_description_declares_an_integer(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's parameters that its route pins to digits are read for their type
+        $digitParameters = $this->digitParametersOfDescribedOperations();
+
+        // Then every one is described as an integer
+        $this->assertEveryDigitParameterIsAnInteger($digitParameters);
+    }
+
     /**
      * Every route at or under api/ outside the test routes, keyed `METHODS uri`,
      * mapped to whether the description describes each of its methods.
@@ -339,6 +351,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     protected function assertEveryPathParameterIsDeclared(array $pathParameters): void
     {
         $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $pathParameters);
+        $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} id', $pathParameters);
         $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} hash', $pathParameters);
         $this->assertSame([], array_keys($pathParameters, false, true));
     }
@@ -379,9 +392,47 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame(['requires' => false, 'asks' => false], $tokenNeeds['POST /api/v1/auth/login'] ?? null);
         $this->assertSame([], array_keys(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['requires'] !== $tokenNeed['asks'])));
         $this->assertGreaterThanOrEqual(17, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
+        $this->assertArrayNotHasKey('security', self::apiDescription());
         $this->assertSame(['http', 'bearer'], [
             self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
             self::apiDescription()['components']['securitySchemes']['sanctum']['scheme'] ?? null,
         ]);
+    }
+
+    /**
+     * Every parameter a described operation's route pins to digits (`whereNumber`), keyed
+     * `METHOD /path name`, mapped to the type its description gives it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function digitParametersOfDescribedOperations(): array
+    {
+        $digitParameters = [];
+        foreach ($this->app->make(Router::class)->getRoutes()->getRoutes() as $route) {
+            $pathItem = self::apiDescription()['paths']['/'.$route->uri()] ?? [];
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = $pathItem[strtolower($method)] ?? null;
+                if (! is_array($operation)) {
+                    continue;
+                }
+                $parameters = [...($pathItem['parameters'] ?? []), ...($operation['parameters'] ?? [])];
+                foreach (array_keys($route->wheres, '[0-9]+', true) as $name) {
+                    $digitParameters[$method.' /'.$route->uri().' '.$name] = collect($parameters)->firstWhere('name', $name)['schema']['type'] ?? null;
+                }
+            }
+        }
+
+        return $digitParameters;
+    }
+
+    /**
+     * byjg never reads a path parameter, so nothing else checks its type.
+     *
+     * @param  array<string, mixed>  $digitParameters
+     */
+    protected function assertEveryDigitParameterIsAnInteger(array $digitParameters): void
+    {
+        $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $digitParameters);
+        $this->assertSame([], array_keys(array_filter($digitParameters, fn (mixed $type) => $type !== 'integer')));
     }
 }
