@@ -7,6 +7,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Auth\Middleware\Authenticate;
+use App\Foundation\Http\OpenApi\CompanyContext;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use App\Foundation\Http\Middleware\AuthorizeCompany;
 use App\Foundation\Http\Middleware\EnsureIdempotencyKey;
@@ -166,6 +167,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         // Then every one is described as an integer
         $this->assertEveryDigitParameterIsAnInteger($digitParameters);
+    }
+
+    #[Test]
+    public function when_a_route_needs_a_company_its_path_does_not_name_then_its_description_asks_for_it(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's route is read for whether it takes its company from a header
+        $companyNeeds = $this->companyNeedsOfDescribedOperations();
+
+        // Then the operations that ask for the company parameter are exactly those whose route takes it from the header, and the parameter is the shared one
+        $this->assertEveryCompanyNeedIsAsked($companyNeeds);
     }
 
     /**
@@ -510,5 +523,50 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     {
         $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $digitParameters);
         $this->assertSame([], array_keys(array_filter($digitParameters, fn (mixed $type) => $type !== 'integer')));
+    }
+
+    /**
+     * Every described operation, keyed `METHOD /path`, with whether its route takes its company
+     * from the header (the company gate, no `{companyId}` in the path) and whether its description
+     * asks for the shared company parameter.
+     *
+     * @return array<string, array{requires: bool, asks: bool}>
+     */
+    protected function companyNeedsOfDescribedOperations(): array
+    {
+        $router = $this->app->make(Router::class);
+        $companyNeeds = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = self::apiDescription()['paths']['/'.$route->uri()][strtolower($method)] ?? null;
+                if (is_array($operation)) {
+                    $companyNeeds[$method.' /'.$route->uri()] = [
+                        'requires' => $this->passesThrough($router->gatherRouteMiddleware($route), AuthorizeCompany::class)
+                            && ! in_array('companyId', $route->parameterNames(), true),
+                        'asks' => in_array(['$ref' => CompanyContext::REF], $operation['parameters'] ?? [], true),
+                    ];
+                }
+            }
+        }
+
+        return $companyNeeds;
+    }
+
+    /**
+     * byjg never reads an operation's parameters, so nothing else checks them.
+     *
+     * @param  array<string, array{requires: bool, asks: bool}>  $companyNeeds
+     */
+    protected function assertEveryCompanyNeedIsAsked(array $companyNeeds): void
+    {
+        $this->assertSame(['requires' => true, 'asks' => true], $companyNeeds['POST /api/v1/auth/2fa/enable'] ?? null);
+        $this->assertSame(['requires' => false, 'asks' => false], $companyNeeds['GET /api/v1/companies/{companyId}'] ?? null);
+        $this->assertSame([], array_keys(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['requires'] !== $companyNeed['asks'])));
+        $this->assertGreaterThanOrEqual(2, count(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['asks'])));
+        $this->assertSame(['header', 'X-Company-Context', true], [
+            self::apiDescription()['components']['parameters']['CompanyContext']['in'] ?? null,
+            self::apiDescription()['components']['parameters']['CompanyContext']['name'] ?? null,
+            self::apiDescription()['components']['parameters']['CompanyContext']['required'] ?? null,
+        ]);
     }
 }

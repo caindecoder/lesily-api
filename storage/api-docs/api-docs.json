@@ -1417,6 +1417,11 @@
                 ],
                 "summary": "Start setting up two-step sign-in; returns the secret to add to an authenticator app.",
                 "operationId": "enableTwoFactor",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "The setup is started.",
@@ -1472,6 +1477,11 @@
                 ],
                 "summary": "Turn two-step sign-in on with a first code; returns the recovery codes.",
                 "operationId": "confirmTwoFactor",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Two-step sign-in is on.",
@@ -2557,6 +2567,17 @@
                             "$ref": "#/components/schemas/ErrorEnvelope"
                         }
                     }
+                }
+            }
+        },
+        "parameters": {
+            "CompanyContext": {
+                "name": "X-Company-Context",
+                "in": "header",
+                "description": "The id of the company the request acts in.",
+                "required": true,
+                "schema": {
+                    "type": "string"
                 }
             }
         },
