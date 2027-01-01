@@ -2,28 +2,34 @@
 
 namespace Tests\Feature\Foundation;
 
+use Illuminate\Http\Response;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use App\Foundation\Http\Middleware\AuthorizeCompany;
+use App\Foundation\Http\Middleware\EnsureIdempotencyKey;
 
 class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 {
     protected const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
+    protected const array GATE_STATUSES = [
+        Authenticate::class.':sanctum' => [Response::HTTP_UNAUTHORIZED],
+        AuthorizeCompany::class => [Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND],
+        EnsureIdempotencyKey::class.':required' => [Response::HTTP_CONFLICT, Response::HTTP_UNPROCESSABLE_ENTITY, Response::HTTP_SERVICE_UNAVAILABLE],
+        ThrottleRequests::class => [Response::HTTP_TOO_MANY_REQUESTS],
+    ];
+
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/companies/{companyId}/data-protection-officer',
-        'DELETE api/v1/companies/{companyId}/settings/{setting}',
         'DELETE api/v1/invitations/{invitationId}',
         'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
-        'GET|HEAD api/v1/companies/{companyId}',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
-        'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
         'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
-        'GET|HEAD api/v1/companies/{companyId}/settings',
         'GET|HEAD api/v1/dsar-requests',
         'GET|HEAD api/v1/dsar-requests/{requestId}',
         'GET|HEAD api/v1/dsar-requests/{requestId}/download',
@@ -37,10 +43,8 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/privacy/processing-register',
         'GET|HEAD api/v1/roles',
         'GET|HEAD api/v1/subscription',
-        'PATCH api/v1/companies/{companyId}/owner',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'PATCH api/v1/memberships/{membershipId}',
-        'POST api/v1/companies',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
         'POST api/v1/dsar-requests',
@@ -50,8 +54,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/invitations/{invitationId}/resend',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
-        'PUT api/v1/companies/{companyId}',
-        'PUT api/v1/companies/{companyId}/data-protection-officer',
         'PUT api/v1/companies/{companyId}/emergency-contact',
         'PUT api/v1/me/notification-preferences',
     ];
@@ -140,6 +142,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         // Then the operations that ask for the token are exactly those whose route requires a signed-in member
         $this->assertEveryProtectedRouteAsksForTheToken($tokenNeeds);
+    }
+
+    #[Test]
+    public function when_a_route_passes_through_a_gate_then_its_description_lists_what_the_gate_can_answer(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's route is read for what its gates can answer
+        $gateStatuses = $this->gateStatusesOfDescribedOperations();
+
+        // Then every such status is listed, every gate is met on some operation, and the walk read them all
+        $this->assertEveryGateStatusIsListed($gateStatuses);
     }
 
     #[Test]
@@ -256,8 +270,8 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
     /**
      * byjg/swagger-test passes unread an allOf or anyOf, an object schema naming no
-     * field, an additionalProperties that is not a typed map, and a status answered
-     * by a catch-all default response.
+     * field, an additionalProperties that is not a typed map, a status answered by a
+     * catch-all default response, and a null against a nullable list that leaves null out.
      *
      * @param  array<string, mixed>  $parts
      */
@@ -280,6 +294,10 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         if (str_ends_with($path, '/additionalProperties')) {
             return ! is_array($value) || ! isset($value['type']);
+        }
+
+        if (is_array($value) && isset($value['enum']) && in_array('null', (array) ($value['type'] ?? []), true)) {
+            return ! in_array(null, (array) $value['enum'], true);
         }
 
         return is_array($value)
@@ -397,6 +415,64 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
             self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
             self::apiDescription()['components']['securitySchemes']['sanctum']['scheme'] ?? null,
         ]);
+    }
+
+    /**
+     * Every described operation, keyed `METHOD /path`, with the statuses its route's gates
+     * can answer and 500, the ones its description leaves out, and the gates no operation meets.
+     *
+     * @return array{required: array<string, list<int>>, missing: array<string, list<int>>, unmet: list<string>}
+     */
+    protected function gateStatusesOfDescribedOperations(): array
+    {
+        $router = $this->app->make(Router::class);
+        $gateStatuses = ['required' => [], 'missing' => [], 'unmet' => array_keys(self::GATE_STATUSES)];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            $gates = array_values(array_filter(array_keys(self::GATE_STATUSES), fn (string $gate) => $this->passesThrough($router->gatherRouteMiddleware($route), $gate)));
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = self::apiDescription()['paths']['/'.$route->uri()][strtolower($method)] ?? null;
+                if (! is_array($operation)) {
+                    continue;
+                }
+                $required = array_values(array_unique([Response::HTTP_INTERNAL_SERVER_ERROR, ...array_merge(...array_map(fn (string $gate) => self::GATE_STATUSES[$gate], $gates))]));
+                sort($required);
+                $missing = array_values(array_diff($required, array_map('intval', array_keys($operation['responses'] ?? []))));
+                $gateStatuses['required'][$method.' /'.$route->uri()] = $required;
+                $gateStatuses['missing'] += $missing === [] ? [] : [$method.' /'.$route->uri() => $missing];
+                $gateStatuses['unmet'] = array_values(array_diff($gateStatuses['unmet'], $gates));
+            }
+        }
+
+        return $gateStatuses;
+    }
+
+    /**
+     * @param  array<mixed>  $middleware
+     */
+    protected function passesThrough(array $middleware, string $gate): bool
+    {
+        return collect($middleware)->contains(fn (mixed $name) => is_string($name) && ($name === $gate || str_starts_with($name, $gate.':')));
+    }
+
+    /**
+     * byjg never reads a route's middleware, so nothing else checks the statuses its gates answer.
+     *
+     * @param  array{required: array<string, list<int>>, missing: array<string, list<int>>, unmet: list<string>}  $gateStatuses
+     */
+    protected function assertEveryGateStatusIsListed(array $gateStatuses): void
+    {
+        $this->assertSame([], $gateStatuses['unmet']);
+        $this->assertSame([], $gateStatuses['missing']);
+        $this->assertSame([
+            'GET /api/v1/companies/{companyId}' => [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND, Response::HTTP_INTERNAL_SERVER_ERROR],
+            'POST /api/v1/companies' => [Response::HTTP_UNAUTHORIZED, Response::HTTP_CONFLICT, Response::HTTP_UNPROCESSABLE_ENTITY, Response::HTTP_INTERNAL_SERVER_ERROR, Response::HTTP_SERVICE_UNAVAILABLE],
+            'POST /api/v1/auth/login' => [Response::HTTP_TOO_MANY_REQUESTS, Response::HTTP_INTERNAL_SERVER_ERROR],
+        ], [
+            'GET /api/v1/companies/{companyId}' => $gateStatuses['required']['GET /api/v1/companies/{companyId}'] ?? null,
+            'POST /api/v1/companies' => $gateStatuses['required']['POST /api/v1/companies'] ?? null,
+            'POST /api/v1/auth/login' => $gateStatuses['required']['POST /api/v1/auth/login'] ?? null,
+        ]);
+        $this->assertGreaterThanOrEqual(34, count($gateStatuses['required']));
     }
 
     /**

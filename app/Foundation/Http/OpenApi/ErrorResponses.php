@@ -20,6 +20,16 @@ use OpenApi\Attributes as OA;
     content: new OA\JsonContent(ref: ErrorEnvelope::REF),
 )]
 #[OA\Response(
+    response: 'CompanyRefused',
+    description: 'The member is not in the company, has not accepted the current policies, or their role lacks the permission; error_code says which.',
+    content: new OA\JsonContent(ref: ErrorEnvelope::REF),
+)]
+#[OA\Response(
+    response: 'CompanyNotFound',
+    description: 'The company named is unknown.',
+    content: new OA\JsonContent(ref: ErrorEnvelope::REF),
+)]
+#[OA\Response(
     response: 'ServerError',
     description: 'The request failed on the server.',
     content: new OA\JsonContent(ref: ErrorEnvelope::REF),
@@ -31,6 +41,10 @@ class ErrorResponses
     public const string VALIDATION_FAILED = '#/components/responses/ValidationFailed';
 
     public const string RATE_LIMITED = '#/components/responses/RateLimited';
+
+    public const string COMPANY_REFUSED = '#/components/responses/CompanyRefused';
+
+    public const string COMPANY_NOT_FOUND = '#/components/responses/CompanyNotFound';
 
     public const string SERVER_ERROR = '#/components/responses/ServerError';
 }
