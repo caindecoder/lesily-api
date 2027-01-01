@@ -842,6 +842,201 @@
                 ]
             }
         },
+        "/api/v1/memberships": {
+            "get": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "List the company's roster: its members and the people invited, a page at a time.",
+                "operationId": "listMemberships",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the roster.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Memberships"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/memberships/{membershipId}": {
+            "delete": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Remove a member from the company.",
+                "operationId": "removeMembership",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    },
+                    {
+                        "name": "membershipId",
+                        "in": "path",
+                        "description": "The membership's id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The member is removed."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named or the membership is unknown.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to the same membership is in progress.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The member is yourself or the owner.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Change a member's role.",
+                "operationId": "changeMembershipRole",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    },
+                    {
+                        "name": "membershipId",
+                        "in": "path",
+                        "description": "The membership's id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The member's roster row with the new role.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MembershipEcho"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named or the membership is unknown.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to the same membership is in progress.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is wrong, the member is yourself, or the member is the owner.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/auth/email/verify/{id}/{hash}": {
             "get": {
                 "tags": [
@@ -2435,6 +2630,33 @@
                 },
                 "type": "object"
             },
+            "Memberships": {
+                "description": "A page of the company roster.",
+                "required": [
+                    "data",
+                    "meta"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Membership"
+                        }
+                    },
+                    "meta": {
+                        "required": [
+                            "pagination"
+                        ],
+                        "properties": {
+                            "pagination": {
+                                "$ref": "#/components/schemas/Pagination"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
             "Membership": {
                 "description": "A row of the company roster: an active member, or a person invited and not yet joined.",
                 "required": [
@@ -3020,6 +3242,34 @@
                     },
                     "current_status": {
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "Pagination": {
+                "description": "Which page of a list this is, and how the list is paged.",
+                "required": [
+                    "page",
+                    "per_page",
+                    "total",
+                    "last_page"
+                ],
+                "properties": {
+                    "page": {
+                        "description": "The page number, from 1.",
+                        "type": "integer"
+                    },
+                    "per_page": {
+                        "description": "The most rows a page holds.",
+                        "type": "integer"
+                    },
+                    "total": {
+                        "description": "The rows across every page.",
+                        "type": "integer"
+                    },
+                    "last_page": {
+                        "description": "The number of the last page.",
+                        "type": "integer"
                     }
                 },
                 "type": "object"

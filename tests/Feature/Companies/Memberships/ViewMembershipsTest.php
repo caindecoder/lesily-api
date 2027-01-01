@@ -188,6 +188,18 @@ class ViewMembershipsTest extends MembershipsTestCase
     }
 
     #[Test]
+    public function when_a_search_matches_nobody_then_an_empty_page_is_listed(): void
+    {
+        // Given the ready-made company, no member or invitee of which is named or mailed "nobody-here"
+
+        // When the owner searches the roster for it
+        $response = $this->viewMemberships($this->owner, $this->company, ['search' => 'nobody-here']);
+
+        // Then the page is empty and says so
+        $this->assertNothingListed($response);
+    }
+
+    #[Test]
     public function when_per_page_is_at_the_maximum_then_accepted(): void
     {
         // Given a company with an owner

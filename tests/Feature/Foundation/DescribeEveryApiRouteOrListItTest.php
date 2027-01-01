@@ -24,7 +24,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     ];
 
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
@@ -37,14 +36,12 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/invoices/{invoiceId}/receipt',
         'GET|HEAD api/v1/me/notification-preferences',
         'GET|HEAD api/v1/me/notifications',
-        'GET|HEAD api/v1/memberships',
         'GET|HEAD api/v1/plans',
         'GET|HEAD api/v1/privacy/notice',
         'GET|HEAD api/v1/privacy/processing-register',
         'GET|HEAD api/v1/roles',
         'GET|HEAD api/v1/subscription',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
-        'PATCH api/v1/memberships/{membershipId}',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
         'POST api/v1/dsar-requests',
