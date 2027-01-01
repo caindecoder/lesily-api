@@ -23,14 +23,12 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     ];
 
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/companies/{companyId}/data-protection-officer',
         'DELETE api/v1/invitations/{invitationId}',
         'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
-        'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
         'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
         'GET|HEAD api/v1/dsar-requests',
         'GET|HEAD api/v1/dsar-requests/{requestId}',
@@ -45,7 +43,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/privacy/processing-register',
         'GET|HEAD api/v1/roles',
         'GET|HEAD api/v1/subscription',
-        'PATCH api/v1/companies/{companyId}/owner',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'PATCH api/v1/memberships/{membershipId}',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
@@ -57,7 +54,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/invitations/{invitationId}/resend',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
-        'PUT api/v1/companies/{companyId}/data-protection-officer',
         'PUT api/v1/companies/{companyId}/emergency-contact',
         'PUT api/v1/me/notification-preferences',
     ];
@@ -463,10 +459,15 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     {
         $this->assertSame([], $gateStatuses['unmet']);
         $this->assertSame([], $gateStatuses['missing']);
-        $this->assertSame(
-            [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND, Response::HTTP_INTERNAL_SERVER_ERROR],
-            $gateStatuses['required']['GET /api/v1/companies/{companyId}'] ?? null,
-        );
+        $this->assertSame([
+            'GET /api/v1/companies/{companyId}' => [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND, Response::HTTP_INTERNAL_SERVER_ERROR],
+            'POST /api/v1/companies' => [Response::HTTP_UNAUTHORIZED, Response::HTTP_CONFLICT, Response::HTTP_UNPROCESSABLE_ENTITY, Response::HTTP_INTERNAL_SERVER_ERROR, Response::HTTP_SERVICE_UNAVAILABLE],
+            'POST /api/v1/auth/login' => [Response::HTTP_TOO_MANY_REQUESTS, Response::HTTP_INTERNAL_SERVER_ERROR],
+        ], [
+            'GET /api/v1/companies/{companyId}' => $gateStatuses['required']['GET /api/v1/companies/{companyId}'] ?? null,
+            'POST /api/v1/companies' => $gateStatuses['required']['POST /api/v1/companies'] ?? null,
+            'POST /api/v1/auth/login' => $gateStatuses['required']['POST /api/v1/auth/login'] ?? null,
+        ]);
         $this->assertGreaterThanOrEqual(25, count($gateStatuses['required']));
     }
 
