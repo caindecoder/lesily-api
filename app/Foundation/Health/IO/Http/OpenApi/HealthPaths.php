@@ -4,6 +4,7 @@ namespace App\Foundation\Health\IO\Http\OpenApi;
 
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
+use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Get(
     path: '/api/health',
@@ -21,6 +22,7 @@ use OpenApi\Attributes as OA;
             description: 'At least one subsystem is down.',
             content: new OA\JsonContent(ref: '#/components/schemas/HealthReport'),
         ),
+        new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
     ],
 )]
 #[OA\Schema(
