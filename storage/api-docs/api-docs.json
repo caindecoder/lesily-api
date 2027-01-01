@@ -953,14 +953,7 @@
                         }
                     },
                     "404": {
-                        "description": "The company named is unknown.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/CompanyNotFound"
                     },
                     "409": {
                         "description": "Two-step sign-in is already on.",
@@ -1015,14 +1008,7 @@
                         }
                     },
                     "404": {
-                        "description": "The company named is unknown.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/CompanyNotFound"
                     },
                     "422": {
                         "description": "A field is wrong, no setup was started, or the code is wrong.",
@@ -1700,6 +1686,26 @@
             },
             "RateLimited": {
                 "description": "Too many requests; retry_after says when to ask again.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "CompanyRefused": {
+                "description": "The member is not in the company, has not accepted the current policies, or their role lacks the permission; error_code says which.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "CompanyNotFound": {
+                "description": "The company named is unknown.",
                 "content": {
                     "application/json": {
                         "schema": {
