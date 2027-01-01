@@ -8,12 +8,12 @@ use App\Foundation\Http\OpenApi\ErrorEnvelope;
 use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Get(
-    path: '/api/v1/companies/{companyId}/data-protection-officer',
+    path: DataProtectionOfficerPaths::PATH,
     operationId: 'getDataProtectionOfficer',
     security: [['sanctum' => []]],
     summary: 'Read the company\'s data protection officer.',
     tags: ['Companies'],
-    parameters: [new OA\PathParameter(name: 'companyId', description: 'The company\'s id.', schema: new OA\Schema(type: 'string'))],
+    parameters: [new OA\PathParameter(name: DataProtectionOfficerPaths::COMPANY_ID, description: DataProtectionOfficerPaths::COMPANY_ID_TEXT, schema: new OA\Schema(type: 'string'))],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'The data protection officer.', content: new OA\JsonContent(ref: DataProtectionOfficerPaths::DATA_PROTECTION_OFFICER)),
         new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
@@ -23,12 +23,12 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
     ],
 )]
 #[OA\Put(
-    path: '/api/v1/companies/{companyId}/data-protection-officer',
+    path: DataProtectionOfficerPaths::PATH,
     operationId: 'setDataProtectionOfficer',
     security: [['sanctum' => []]],
     summary: 'Record or replace the company\'s data protection officer.',
     tags: ['Companies'],
-    parameters: [new OA\PathParameter(name: 'companyId', description: 'The company\'s id.', schema: new OA\Schema(type: 'string'))],
+    parameters: [new OA\PathParameter(name: DataProtectionOfficerPaths::COMPANY_ID, description: DataProtectionOfficerPaths::COMPANY_ID_TEXT, schema: new OA\Schema(type: 'string'))],
     responses: [
         new OA\Response(response: Response::HTTP_OK, description: 'The data protection officer as recorded.', content: new OA\JsonContent(ref: DataProtectionOfficerPaths::DATA_PROTECTION_OFFICER)),
         new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
@@ -39,12 +39,12 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
     ],
 )]
 #[OA\Delete(
-    path: '/api/v1/companies/{companyId}/data-protection-officer',
+    path: DataProtectionOfficerPaths::PATH,
     operationId: 'removeDataProtectionOfficer',
     security: [['sanctum' => []]],
     summary: 'Remove the company\'s data protection officer.',
     tags: ['Companies'],
-    parameters: [new OA\PathParameter(name: 'companyId', description: 'The company\'s id.', schema: new OA\Schema(type: 'string'))],
+    parameters: [new OA\PathParameter(name: DataProtectionOfficerPaths::COMPANY_ID, description: DataProtectionOfficerPaths::COMPANY_ID_TEXT, schema: new OA\Schema(type: 'string'))],
     responses: [
         new OA\Response(response: Response::HTTP_NO_CONTENT, description: 'No data protection officer is recorded now.'),
         new OA\Response(response: Response::HTTP_UNAUTHORIZED, ref: ErrorResponses::UNAUTHENTICATED),
@@ -73,4 +73,10 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
 class DataProtectionOfficerPaths
 {
     public const string DATA_PROTECTION_OFFICER = '#/components/schemas/DataProtectionOfficer';
+
+    protected const string PATH = '/api/v1/companies/{companyId}/data-protection-officer';
+
+    protected const string COMPANY_ID = 'companyId';
+
+    protected const string COMPANY_ID_TEXT = 'The company\'s id.';
 }
