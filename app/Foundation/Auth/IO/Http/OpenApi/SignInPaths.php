@@ -166,5 +166,5 @@ class SignInPaths
 {
     protected const string SIGNED_IN = 'Signed in; the token is returned.';
 
-    protected const string SIGNED_IN_REF = '#/components/schemas/SignedIn';
+    public const string SIGNED_IN_REF = '#/components/schemas/SignedIn';
 }

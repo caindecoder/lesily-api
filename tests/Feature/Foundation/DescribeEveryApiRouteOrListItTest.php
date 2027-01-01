@@ -7,6 +7,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Auth\Middleware\Authenticate;
+use App\Foundation\Http\OpenApi\CompanyContext;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use App\Foundation\Http\Middleware\AuthorizeCompany;
 use App\Foundation\Http\Middleware\EnsureIdempotencyKey;
@@ -22,14 +23,16 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         ThrottleRequests::class => [Response::HTTP_TOO_MANY_REQUESTS],
     ];
 
+    protected const array COMPANY_PARAMETER_NOT_YET_DESCRIBED = [
+        'POST /api/v1/auth/2fa/enable',
+        'POST /api/v1/auth/2fa/confirm',
+    ];
+
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/invitations/{invitationId}',
-        'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
-        'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
         'GET|HEAD api/v1/dsar-requests',
         'GET|HEAD api/v1/dsar-requests/{requestId}',
         'GET|HEAD api/v1/dsar-requests/{requestId}/download',
@@ -37,24 +40,16 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/invoices/{invoiceId}/receipt',
         'GET|HEAD api/v1/me/notification-preferences',
         'GET|HEAD api/v1/me/notifications',
-        'GET|HEAD api/v1/memberships',
         'GET|HEAD api/v1/plans',
         'GET|HEAD api/v1/privacy/notice',
         'GET|HEAD api/v1/privacy/processing-register',
-        'GET|HEAD api/v1/roles',
         'GET|HEAD api/v1/subscription',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
-        'PATCH api/v1/memberships/{membershipId}',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
         'POST api/v1/dsar-requests',
-        'POST api/v1/invitations',
-        'POST api/v1/invitations/accept/{token}',
-        'POST api/v1/invitations/bulk',
-        'POST api/v1/invitations/{invitationId}/resend',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
-        'PUT api/v1/companies/{companyId}/emergency-contact',
         'PUT api/v1/me/notification-preferences',
     ];
 
@@ -166,6 +161,18 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         // Then every one is described as an integer
         $this->assertEveryDigitParameterIsAnInteger($digitParameters);
+    }
+
+    #[Test]
+    public function when_a_route_needs_a_company_its_path_does_not_name_then_its_description_asks_for_it(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's route is read for whether it takes its company from a header
+        $companyNeeds = $this->companyNeedsOfDescribedOperations();
+
+        // Then the operations that ask for the company parameter are exactly those whose route takes it from the header, and the parameter is the shared one
+        $this->assertEveryCompanyNeedIsAsked($companyNeeds);
     }
 
     /**
@@ -331,7 +338,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
      */
     protected function assertOperationIdsAreNamedAndUnique(array $operationIds): void
     {
-        $this->assertGreaterThanOrEqual(25, count($operationIds));
+        $this->assertGreaterThanOrEqual(45, count($operationIds));
         $this->assertSame([], array_keys($operationIds, null, true));
         $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
         $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
@@ -409,7 +416,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame(['requires' => true, 'asks' => true], $tokenNeeds['GET /api/v1/me'] ?? null);
         $this->assertSame(['requires' => false, 'asks' => false], $tokenNeeds['POST /api/v1/auth/login'] ?? null);
         $this->assertSame([], array_keys(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['requires'] !== $tokenNeed['asks'])));
-        $this->assertGreaterThanOrEqual(17, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
+        $this->assertGreaterThanOrEqual(36, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
         $this->assertArrayNotHasKey('security', self::apiDescription());
         $this->assertSame(['http', 'bearer'], [
             self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
@@ -472,7 +479,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
             'POST /api/v1/companies' => $gateStatuses['required']['POST /api/v1/companies'] ?? null,
             'POST /api/v1/auth/login' => $gateStatuses['required']['POST /api/v1/auth/login'] ?? null,
         ]);
-        $this->assertGreaterThanOrEqual(34, count($gateStatuses['required']));
+        $this->assertGreaterThanOrEqual(45, count($gateStatuses['required']));
     }
 
     /**
@@ -510,5 +517,63 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     {
         $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $digitParameters);
         $this->assertSame([], array_keys(array_filter($digitParameters, fn (mixed $type) => $type !== 'integer')));
+    }
+
+    /**
+     * Every described operation, keyed `METHOD /path`, with whether its route takes its company
+     * from the header (the company gate, no `{companyId}` in the path) and whether its description
+     * asks for the shared company parameter.
+     *
+     * @return array<string, array{requires: bool, asks: bool}>
+     */
+    protected function companyNeedsOfDescribedOperations(): array
+    {
+        $router = $this->app->make(Router::class);
+        $companyNeeds = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = self::apiDescription()['paths']['/'.$route->uri()][strtolower($method)] ?? null;
+                if (is_array($operation)) {
+                    $companyNeeds[$method.' /'.$route->uri()] = [
+                        'requires' => $this->passesThrough($router->gatherRouteMiddleware($route), AuthorizeCompany::class)
+                            && ! in_array('companyId', $route->parameterNames(), true),
+                        'asks' => in_array(['$ref' => CompanyContext::REF], $operation['parameters'] ?? [], true),
+                    ];
+                }
+            }
+        }
+
+        return $companyNeeds;
+    }
+
+    /**
+     * byjg never reads an operation's parameters, so nothing else checks them.
+     *
+     * @param  array<string, array{requires: bool, asks: bool}>  $companyNeeds
+     */
+    protected function assertEveryCompanyNeedIsAsked(array $companyNeeds): void
+    {
+        $this->assertSame([
+            'GET /api/v1/roles' => ['requires' => true, 'asks' => true],
+            'GET /api/v1/companies/{companyId}' => ['requires' => false, 'asks' => false],
+        ], [
+            'GET /api/v1/roles' => $companyNeeds['GET /api/v1/roles'] ?? null,
+            'GET /api/v1/companies/{companyId}' => $companyNeeds['GET /api/v1/companies/{companyId}'] ?? null,
+        ]);
+        $this->assertSame(
+            array_fill_keys(self::COMPANY_PARAMETER_NOT_YET_DESCRIBED, ['requires' => true, 'asks' => false]),
+            array_intersect_key($companyNeeds, array_flip(self::COMPANY_PARAMETER_NOT_YET_DESCRIBED)),
+        );
+        $this->assertSame([], array_keys(array_filter(
+            $companyNeeds,
+            fn (array $companyNeed, string $operation) => $companyNeed['requires'] !== $companyNeed['asks'] && ! in_array($operation, self::COMPANY_PARAMETER_NOT_YET_DESCRIBED, true),
+            ARRAY_FILTER_USE_BOTH,
+        )));
+        $this->assertGreaterThanOrEqual(8, count(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['asks'])));
+        $this->assertSame(['header', 'X-Company-Context', true], [
+            self::apiDescription()['components']['parameters']['CompanyContext']['in'] ?? null,
+            self::apiDescription()['components']['parameters']['CompanyContext']['name'] ?? null,
+            self::apiDescription()['components']['parameters']['CompanyContext']['required'] ?? null,
+        ]);
     }
 }
