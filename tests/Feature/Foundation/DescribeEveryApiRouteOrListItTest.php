@@ -30,7 +30,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
-        'GET|HEAD api/v1/companies/{companyId}',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
         'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
         'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
@@ -51,7 +50,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'PATCH api/v1/companies/{companyId}/owner',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'PATCH api/v1/memberships/{membershipId}',
-        'POST api/v1/companies',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
         'POST api/v1/dsar-requests',
@@ -61,7 +59,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/invitations/{invitationId}/resend',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
-        'PUT api/v1/companies/{companyId}',
         'PUT api/v1/companies/{companyId}/data-protection-officer',
         'PUT api/v1/companies/{companyId}/emergency-contact',
         'PUT api/v1/me/notification-preferences',
@@ -469,8 +466,8 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame([], $gateStatuses['unmet']);
         $this->assertSame([], $gateStatuses['missing']);
         $this->assertSame(
-            [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND, Response::HTTP_TOO_MANY_REQUESTS, Response::HTTP_INTERNAL_SERVER_ERROR],
-            $gateStatuses['required']['POST /api/v1/auth/2fa/confirm'] ?? null,
+            [Response::HTTP_UNAUTHORIZED, Response::HTTP_FORBIDDEN, Response::HTTP_NOT_FOUND, Response::HTTP_INTERNAL_SERVER_ERROR],
+            $gateStatuses['required']['GET /api/v1/companies/{companyId}'] ?? null,
         );
         $this->assertGreaterThanOrEqual(25, count($gateStatuses['required']));
     }
