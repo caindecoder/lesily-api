@@ -28,7 +28,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
-        'GET|HEAD api/v1/companies/{companyId}/emergency-contact',
         'GET|HEAD api/v1/dsar-requests',
         'GET|HEAD api/v1/dsar-requests/{requestId}',
         'GET|HEAD api/v1/dsar-requests/{requestId}/download',
@@ -46,7 +45,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/dsar-requests',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
-        'PUT api/v1/companies/{companyId}/emergency-contact',
         'PUT api/v1/me/notification-preferences',
     ];
 
