@@ -66,7 +66,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
                 new OA\Property(property: 'br_number', type: 'string'),
                 new OA\Property(property: 'epf_number', type: 'string'),
                 new OA\Property(property: 'country', type: 'string'),
-                new OA\Property(property: 'plan', type: 'string', enum: ['free', 'starter', 'pro', 'enterprise'], nullable: true),
+                new OA\Property(property: 'plan', type: 'string', enum: ['free', 'starter', 'pro', 'enterprise', null], nullable: true),
                 new OA\Property(property: 'status', type: 'string', enum: ['trial', 'trial_expired']),
                 new OA\Property(property: 'trial_ends_at', type: 'string', format: 'date-time', nullable: true),
                 new OA\Property(

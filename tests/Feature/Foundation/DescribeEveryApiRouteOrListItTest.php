@@ -270,8 +270,8 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
     /**
      * byjg/swagger-test passes unread an allOf or anyOf, an object schema naming no
-     * field, an additionalProperties that is not a typed map, and a status answered
-     * by a catch-all default response.
+     * field, an additionalProperties that is not a typed map, a status answered by a
+     * catch-all default response, and a null against a nullable list that leaves null out.
      *
      * @param  array<string, mixed>  $parts
      */
@@ -294,6 +294,10 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 
         if (str_ends_with($path, '/additionalProperties')) {
             return ! is_array($value) || ! isset($value['type']);
+        }
+
+        if (is_array($value) && isset($value['enum']) && in_array('null', (array) ($value['type'] ?? []), true)) {
+            return ! in_array(null, (array) $value['enum'], true);
         }
 
         return is_array($value)
