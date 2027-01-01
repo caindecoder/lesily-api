@@ -1037,6 +1037,49 @@
                 ]
             }
         },
+        "/api/v1/roles": {
+            "get": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "List the roles a member can be given, each with its permissions and how many members hold it.",
+                "operationId": "listRoles",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The roles, in their display order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Roles"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/auth/email/verify/{id}/{hash}": {
             "get": {
                 "tags": [
@@ -2748,6 +2791,103 @@
                 "properties": {
                     "data": {
                         "$ref": "#/components/schemas/Membership"
+                    }
+                },
+                "type": "object"
+            },
+            "Roles": {
+                "description": "The roles a member can be given.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "id",
+                                "code",
+                                "name",
+                                "description",
+                                "scope",
+                                "is_assignable",
+                                "is_system",
+                                "sort_order",
+                                "permissions",
+                                "permissions_count",
+                                "members_count"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "code": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "description": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "scope": {
+                                    "type": "string"
+                                },
+                                "is_assignable": {
+                                    "type": "boolean"
+                                },
+                                "is_system": {
+                                    "type": "boolean"
+                                },
+                                "sort_order": {
+                                    "type": "integer"
+                                },
+                                "permissions": {
+                                    "type": "array",
+                                    "items": {
+                                        "required": [
+                                            "id",
+                                            "code",
+                                            "name",
+                                            "description",
+                                            "module"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "type": "string"
+                                            },
+                                            "code": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            },
+                                            "description": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "module": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "permissions_count": {
+                                    "type": "integer"
+                                },
+                                "members_count": {
+                                    "description": "The members of the company who hold the role.",
+                                    "type": "integer"
+                                }
+                            },
+                            "type": "object"
+                        }
                     }
                 },
                 "type": "object"

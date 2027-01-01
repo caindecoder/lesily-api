@@ -39,7 +39,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/plans',
         'GET|HEAD api/v1/privacy/notice',
         'GET|HEAD api/v1/privacy/processing-register',
-        'GET|HEAD api/v1/roles',
         'GET|HEAD api/v1/subscription',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
