@@ -505,6 +505,245 @@
                 ]
             }
         },
+        "/api/v1/invitations": {
+            "post": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Invite a person by email to join the company under a role.",
+                "operationId": "inviteUser",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The invitation is sent.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Invitation"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "422": {
+                        "description": "A field is wrong, or the person is already a member or already invited.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/invitations/bulk": {
+            "post": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Invite up to twenty people at once; a person already a member or invited is skipped.",
+                "operationId": "bulkInviteUsers",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Each row sent or skipped, in the order given.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkInvitationResults"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/invitations/{invitationId}/resend": {
+            "post": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Send a pending invitation again with a new link and a new expiry.",
+                "operationId": "resendInvitation",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    },
+                    {
+                        "name": "invitationId",
+                        "in": "path",
+                        "description": "The invitation's id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The invitation is sent again.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Invitation"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named or the invitation is unknown.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The invitation is no longer pending: accepted, revoked or expired.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/invitations/{invitationId}": {
+            "delete": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Revoke a pending invitation, with an optional reason.",
+                "operationId": "revokeInvitation",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    },
+                    {
+                        "name": "invitationId",
+                        "in": "path",
+                        "description": "The invitation's id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The invitation is revoked."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named or the invitation is unknown.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The reason is too long, or the invitation is no longer pending.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/auth/email/verify/{id}/{hash}": {
             "get": {
                 "tags": [
@@ -2013,6 +2252,91 @@
                 },
                 "type": "object"
             },
+            "Invitation": {
+                "description": "An invitation sent to a person.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "required": [
+                            "id",
+                            "email",
+                            "role",
+                            "expires_at"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "email": {
+                                "type": "string"
+                            },
+                            "role": {
+                                "description": "The code of the role the person joins under.",
+                                "type": "string"
+                            },
+                            "expires_at": {
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "BulkInvitationResults": {
+                "description": "What happened to each row of a bulk invitation.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "email",
+                                "role_code",
+                                "status",
+                                "error_code",
+                                "message"
+                            ],
+                            "properties": {
+                                "email": {
+                                    "type": "string"
+                                },
+                                "role_code": {
+                                    "type": "string"
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "sent",
+                                        "skipped"
+                                    ]
+                                },
+                                "error_code": {
+                                    "description": "Why the row was skipped; null when it was sent.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "message": {
+                                    "description": "The reason in words; null when the row was sent.",
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "type": "object"
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "Profile": {
                 "required": [
                     "data"
@@ -2593,6 +2917,10 @@
         {
             "name": "Companies",
             "description": "Companies"
+        },
+        {
+            "name": "Memberships",
+            "description": "Memberships"
         },
         {
             "name": "Auth",
