@@ -86,6 +86,15 @@ abstract class TestCase extends BaseTestCase
         }
 
         $method = $request->getMethod();
+        if (! isset(self::apiDescription()['paths'][$path][strtolower($method)]['responses'][$response->getStatusCode()])) {
+            $this->fail(sprintf(
+                '%s %s answered %d in a way the API description does not allow: its operation lists no such status',
+                $method,
+                $path,
+                $response->getStatusCode(),
+            ));
+        }
+
         $body = null;
         if ($response->getContent() !== '') {
             $body = $response->json();

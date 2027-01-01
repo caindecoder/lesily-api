@@ -119,7 +119,8 @@ class RecordSignInOutcomesTest extends AuthTestCase
     #[Test]
     public function when_the_session_cannot_be_issued_then_no_successful_sign_in_is_logged(): void
     {
-        // Given a registered user, and a session issuer that fails
+        // Given a registered user, and a session issuer that fails, with the error page production shows
+        config(['app.debug' => false]);
         $this->aRegisteredUser();
         $this->bindThrowingSessionIssuer();
 
@@ -134,7 +135,8 @@ class RecordSignInOutcomesTest extends AuthTestCase
     #[Test]
     public function when_the_session_cannot_be_issued_after_verification_then_no_successful_sign_in_is_logged(): void
     {
-        // Given a two-factor user with an open challenge and a code that verifies, and a session issuer that fails
+        // Given a two-factor user with an open challenge and a code that verifies, and a session issuer that fails, with the error page production shows
+        config(['app.debug' => false]);
         $user = $this->aTwoFactorUser();
         $this->fakeTotpVerifier(true);
         $challengeId = $this->openChallenge($user);
@@ -151,7 +153,8 @@ class RecordSignInOutcomesTest extends AuthTestCase
     #[Test]
     public function when_the_challenge_cannot_be_opened_then_no_challenge_is_logged(): void
     {
-        // Given a two-factor user, and a challenge store that fails
+        // Given a two-factor user, and a challenge store that fails, with the error page production shows
+        config(['app.debug' => false]);
         $this->aTwoFactorUser();
         $this->app->bind(LoginChallengeStore::class, fn (): LoginChallengeStore => new class extends CacheLoginChallengeStore
         {

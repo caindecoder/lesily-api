@@ -5,22 +5,20 @@ namespace Tests\Feature\Foundation;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Test;
+use Illuminate\Auth\Middleware\Authenticate;
 
 class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
 {
+    protected const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+
     protected const array NOT_YET_DESCRIBED = [
-        'DELETE api/v1/auth/2fa',
         'DELETE api/v1/companies/{companyId}/data-protection-officer',
         'DELETE api/v1/companies/{companyId}/settings/{setting}',
         'DELETE api/v1/invitations/{invitationId}',
-        'DELETE api/v1/me/default-company',
-        'DELETE api/v1/me/google',
-        'DELETE api/v1/me/sessions/{tokenId}',
         'DELETE api/v1/memberships/{membershipId}',
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
         'GET|HEAD api/v1/audit-trail',
-        'GET|HEAD api/v1/auth/email/verify/{id}/{hash}',
         'GET|HEAD api/v1/companies/{companyId}',
         'GET|HEAD api/v1/companies/{companyId}/breach-notices',
         'GET|HEAD api/v1/companies/{companyId}/data-protection-officer',
@@ -31,11 +29,8 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/dsar-requests/{requestId}/download',
         'GET|HEAD api/v1/invoices',
         'GET|HEAD api/v1/invoices/{invoiceId}/receipt',
-        'GET|HEAD api/v1/me',
-        'GET|HEAD api/v1/me/companies',
         'GET|HEAD api/v1/me/notification-preferences',
         'GET|HEAD api/v1/me/notifications',
-        'GET|HEAD api/v1/me/sessions',
         'GET|HEAD api/v1/memberships',
         'GET|HEAD api/v1/plans',
         'GET|HEAD api/v1/privacy/notice',
@@ -45,18 +40,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'PATCH api/v1/companies/{companyId}/owner',
         'PATCH api/v1/dsar-requests/{requestId}/cancel',
         'PATCH api/v1/memberships/{membershipId}',
-        'POST api/v1/auth/2fa/confirm',
-        'POST api/v1/auth/2fa/enable',
-        'POST api/v1/auth/2fa/recovery-codes',
-        'POST api/v1/auth/2fa/verify',
-        'POST api/v1/auth/email/verification-notification',
-        'POST api/v1/auth/forgot-password',
-        'POST api/v1/auth/google',
-        'POST api/v1/auth/login',
-        'POST api/v1/auth/logout',
-        'POST api/v1/auth/logout-all',
-        'POST api/v1/auth/register',
-        'POST api/v1/auth/reset-password',
         'POST api/v1/companies',
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
@@ -65,16 +48,12 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/invitations/accept/{token}',
         'POST api/v1/invitations/bulk',
         'POST api/v1/invitations/{invitationId}/resend',
-        'POST api/v1/me/google',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
         'PUT api/v1/companies/{companyId}',
         'PUT api/v1/companies/{companyId}/data-protection-officer',
         'PUT api/v1/companies/{companyId}/emergency-contact',
-        'PUT api/v1/me',
-        'PUT api/v1/me/default-company',
         'PUT api/v1/me/notification-preferences',
-        'PUT api/v1/me/password',
     ];
 
     // Edge
@@ -123,8 +102,56 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         // When every part of it is read
         $parts = $this->partsOf(self::apiDescription(), '');
 
-        // Then the walk reached the deepest schema, and no schema allows fields it does not name, and no operation answers with a catch-all response
+        // Then the walk reached the deepest schema, and no part of it is a form the check passes unread
         $this->assertLetsNoCheckThrough($parts);
+    }
+
+    #[Test]
+    public function when_operations_are_described_then_each_has_its_own_name(): void
+    {
+        // Given the committed API description
+
+        // When the name of each of its operations is read
+        $operationIds = $this->operationIdsOf(self::apiDescription());
+
+        // Then every operation is named, by hand, and no two share a name
+        $this->assertOperationIdsAreNamedAndUnique($operationIds);
+    }
+
+    #[Test]
+    public function when_a_path_names_a_parameter_then_its_description_declares_it(): void
+    {
+        // Given the committed API description
+
+        // When each name in braces in its paths is looked up among its operation's path parameters
+        $pathParameters = $this->pathParametersOf(self::apiDescription());
+
+        // Then every one is declared
+        $this->assertEveryPathParameterIsDeclared($pathParameters);
+    }
+
+    #[Test]
+    public function when_a_route_needs_a_signed_in_member_then_its_description_asks_for_the_token(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's route is read for the sign-in it requires
+        $tokenNeeds = $this->tokenNeedsOfDescribedOperations();
+
+        // Then the operations that ask for the token are exactly those whose route requires a signed-in member
+        $this->assertEveryProtectedRouteAsksForTheToken($tokenNeeds);
+    }
+
+    #[Test]
+    public function when_a_route_takes_only_digits_for_a_parameter_then_its_description_declares_an_integer(): void
+    {
+        // Given the routes the application registers and the committed API description
+
+        // When each described operation's parameters that its route pins to digits are read for their type
+        $digitParameters = $this->digitParametersOfDescribedOperations();
+
+        // Then every one is described as an integer
+        $this->assertEveryDigitParameterIsAnInteger($digitParameters);
     }
 
     /**
@@ -208,19 +235,19 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     }
 
     /**
-     * The JSON path of every part of the description, read to its leaves.
+     * Every part of the description, read to its leaves, keyed by its JSON path.
      *
      * @param  array<array-key, mixed>  $part
-     * @return list<string>
+     * @return array<string, mixed>
      */
     protected function partsOf(array $part, string $path): array
     {
         $parts = [];
         foreach ($part as $key => $value) {
             $keyPath = $path.'/'.$key;
-            $parts[] = $keyPath;
+            $parts[$keyPath] = $value;
             if (is_array($value)) {
-                $parts = [...$parts, ...$this->partsOf($value, $keyPath)];
+                $parts += $this->partsOf($value, $keyPath);
             }
         }
 
@@ -228,17 +255,184 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     }
 
     /**
-     * byjg/swagger-test lets through unchecked a schema with an additionalProperties
-     * key and a status answered by a catch-all default response.
+     * byjg/swagger-test passes unread an allOf or anyOf, an object schema naming no
+     * field, an additionalProperties that is not a typed map, and a status answered
+     * by a catch-all default response.
      *
-     * @param  list<string>  $parts
+     * @param  array<string, mixed>  $parts
      */
     protected function assertLetsNoCheckThrough(array $parts): void
     {
-        $this->assertContains('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
-        $this->assertSame([], array_values(array_filter(
+        $this->assertArrayHasKey('/components/schemas/HealthReport/properties/subsystems/properties/queue/enum', $parts);
+        $this->assertArrayHasKey('/components/schemas/ErrorEnvelope/properties/errors/additionalProperties/items/type', $parts);
+        $this->assertSame([], array_keys(array_filter(
             $parts,
-            fn (string $part) => str_ends_with($part, '/additionalProperties') || preg_match('~/responses/default$~', $part) === 1,
+            fn (mixed $value, string $path) => $this->letsTheCheckThrough($path, $value),
+            ARRAY_FILTER_USE_BOTH,
         )));
+    }
+
+    protected function letsTheCheckThrough(string $path, mixed $value): bool
+    {
+        if (preg_match('~/(allOf|anyOf)$~', $path) === 1 || preg_match('~/responses/default$~', $path) === 1) {
+            return true;
+        }
+
+        if (str_ends_with($path, '/additionalProperties')) {
+            return ! is_array($value) || ! isset($value['type']);
+        }
+
+        return is_array($value)
+            && in_array('object', (array) ($value['type'] ?? []), true)
+            && ! isset($value['properties'])
+            && ! isset($value['additionalProperties']);
+    }
+
+    /**
+     * The operationId of every operation of the description, keyed `METHOD /path`.
+     *
+     * @param  array<string, mixed>  $apiDescription
+     * @return array<string, string|null>
+     */
+    protected function operationIdsOf(array $apiDescription): array
+    {
+        $operationIds = [];
+        foreach ($apiDescription['paths'] ?? [] as $path => $pathItem) {
+            foreach (array_intersect_key($pathItem, array_flip(self::HTTP_METHODS)) as $method => $operation) {
+                $operationIds[strtoupper($method).' '.$path] = $operation['operationId'] ?? null;
+            }
+        }
+
+        return $operationIds;
+    }
+
+    /**
+     * swagger-php writes a hash where an operationId is missing, and only warns on a repeat.
+     *
+     * @param  array<string, string|null>  $operationIds
+     */
+    protected function assertOperationIdsAreNamedAndUnique(array $operationIds): void
+    {
+        $this->assertGreaterThanOrEqual(25, count($operationIds));
+        $this->assertSame([], array_keys($operationIds, null, true));
+        $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
+        $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
+    }
+
+    /**
+     * Every name in braces in a described path, keyed `METHOD /path name`, mapped to
+     * whether its operation, or its path, declares it as a path parameter.
+     *
+     * @param  array<string, mixed>  $apiDescription
+     * @return array<string, bool>
+     */
+    protected function pathParametersOf(array $apiDescription): array
+    {
+        $pathParameters = [];
+        foreach ($apiDescription['paths'] ?? [] as $path => $pathItem) {
+            preg_match_all('/\{(\w+)\}/', $path, $matches);
+            foreach (array_intersect_key($pathItem, array_flip(self::HTTP_METHODS)) as $method => $operation) {
+                $declared = array_column(array_filter(
+                    [...($pathItem['parameters'] ?? []), ...($operation['parameters'] ?? [])],
+                    fn (array $parameter) => ($parameter['in'] ?? null) === 'path',
+                ), 'name');
+                foreach ($matches[1] as $name) {
+                    $pathParameters[strtoupper($method).' '.$path.' '.$name] = in_array($name, $declared, true);
+                }
+            }
+        }
+
+        return $pathParameters;
+    }
+
+    /**
+     * @param  array<string, bool>  $pathParameters
+     */
+    protected function assertEveryPathParameterIsDeclared(array $pathParameters): void
+    {
+        $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $pathParameters);
+        $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} id', $pathParameters);
+        $this->assertArrayHasKey('GET /api/v1/auth/email/verify/{id}/{hash} hash', $pathParameters);
+        $this->assertSame([], array_keys($pathParameters, false, true));
+    }
+
+    /**
+     * Every described operation, keyed `METHOD /path`, with whether its route requires
+     * a signed-in member and whether its description asks for the token.
+     *
+     * @return array<string, array{requires: bool, asks: bool}>
+     */
+    protected function tokenNeedsOfDescribedOperations(): array
+    {
+        $router = $this->app->make(Router::class);
+        $tokenNeeds = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = self::apiDescription()['paths']['/'.$route->uri()][strtolower($method)] ?? null;
+                if (is_array($operation)) {
+                    $tokenNeeds[$method.' /'.$route->uri()] = [
+                        'requires' => in_array(Authenticate::class.':sanctum', $router->gatherRouteMiddleware($route), true),
+                        'asks' => ($operation['security'] ?? []) === [['sanctum' => []]],
+                    ];
+                }
+            }
+        }
+
+        return $tokenNeeds;
+    }
+
+    /**
+     * byjg never reads an operation's security, so nothing else checks it.
+     *
+     * @param  array<string, array{requires: bool, asks: bool}>  $tokenNeeds
+     */
+    protected function assertEveryProtectedRouteAsksForTheToken(array $tokenNeeds): void
+    {
+        $this->assertSame(['requires' => true, 'asks' => true], $tokenNeeds['GET /api/v1/me'] ?? null);
+        $this->assertSame(['requires' => false, 'asks' => false], $tokenNeeds['POST /api/v1/auth/login'] ?? null);
+        $this->assertSame([], array_keys(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['requires'] !== $tokenNeed['asks'])));
+        $this->assertGreaterThanOrEqual(17, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
+        $this->assertArrayNotHasKey('security', self::apiDescription());
+        $this->assertSame(['http', 'bearer'], [
+            self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
+            self::apiDescription()['components']['securitySchemes']['sanctum']['scheme'] ?? null,
+        ]);
+    }
+
+    /**
+     * Every parameter a described operation's route pins to digits (`whereNumber`), keyed
+     * `METHOD /path name`, mapped to the type its description gives it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function digitParametersOfDescribedOperations(): array
+    {
+        $digitParameters = [];
+        foreach ($this->app->make(Router::class)->getRoutes()->getRoutes() as $route) {
+            $pathItem = self::apiDescription()['paths']['/'.$route->uri()] ?? [];
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $operation = $pathItem[strtolower($method)] ?? null;
+                if (! is_array($operation)) {
+                    continue;
+                }
+                $parameters = [...($pathItem['parameters'] ?? []), ...($operation['parameters'] ?? [])];
+                foreach (array_keys($route->wheres, '[0-9]+', true) as $name) {
+                    $digitParameters[$method.' /'.$route->uri().' '.$name] = collect($parameters)->firstWhere('name', $name)['schema']['type'] ?? null;
+                }
+            }
+        }
+
+        return $digitParameters;
+    }
+
+    /**
+     * byjg never reads a path parameter, so nothing else checks its type.
+     *
+     * @param  array<string, mixed>  $digitParameters
+     */
+    protected function assertEveryDigitParameterIsAnInteger(array $digitParameters): void
+    {
+        $this->assertArrayHasKey('DELETE /api/v1/me/sessions/{tokenId} tokenId', $digitParameters);
+        $this->assertSame([], array_keys(array_filter($digitParameters, fn (mixed $type) => $type !== 'integer')));
     }
 }

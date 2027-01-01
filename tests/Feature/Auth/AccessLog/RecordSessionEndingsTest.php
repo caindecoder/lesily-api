@@ -27,7 +27,8 @@ class RecordSessionEndingsTest extends AuthTestCase
     #[Test]
     public function when_the_other_sessions_cannot_be_revoked_then_no_revocation_is_logged(): void
     {
-        // Given a signed-in user, and a session revoker that fails
+        // Given a signed-in user, and a session revoker that fails, with the error page production shows
+        config(['app.debug' => false]);
         $token = $this->aSessionFor($this->aRegisteredUser())->plainTextToken;
         $this->bindThrowingTokenRevoker();
 
