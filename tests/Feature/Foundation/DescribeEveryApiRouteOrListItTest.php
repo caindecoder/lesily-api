@@ -333,7 +333,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
      */
     protected function assertOperationIdsAreNamedAndUnique(array $operationIds): void
     {
-        $this->assertGreaterThanOrEqual(25, count($operationIds));
+        $this->assertGreaterThanOrEqual(45, count($operationIds));
         $this->assertSame([], array_keys($operationIds, null, true));
         $this->assertSame([], array_values(array_filter($operationIds, fn (?string $operationId) => preg_match('/^[0-9a-f]{32}$/', (string) $operationId) === 1)));
         $this->assertSame([], array_values(array_unique(array_diff_assoc($operationIds, array_unique($operationIds)))));
@@ -411,7 +411,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame(['requires' => true, 'asks' => true], $tokenNeeds['GET /api/v1/me'] ?? null);
         $this->assertSame(['requires' => false, 'asks' => false], $tokenNeeds['POST /api/v1/auth/login'] ?? null);
         $this->assertSame([], array_keys(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['requires'] !== $tokenNeed['asks'])));
-        $this->assertGreaterThanOrEqual(17, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
+        $this->assertGreaterThanOrEqual(36, count(array_filter($tokenNeeds, fn (array $tokenNeed) => $tokenNeed['asks'])));
         $this->assertArrayNotHasKey('security', self::apiDescription());
         $this->assertSame(['http', 'bearer'], [
             self::apiDescription()['components']['securitySchemes']['sanctum']['type'] ?? null,
@@ -474,7 +474,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
             'POST /api/v1/companies' => $gateStatuses['required']['POST /api/v1/companies'] ?? null,
             'POST /api/v1/auth/login' => $gateStatuses['required']['POST /api/v1/auth/login'] ?? null,
         ]);
-        $this->assertGreaterThanOrEqual(34, count($gateStatuses['required']));
+        $this->assertGreaterThanOrEqual(45, count($gateStatuses['required']));
     }
 
     /**
@@ -551,7 +551,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         $this->assertSame(['requires' => true, 'asks' => true], $companyNeeds['POST /api/v1/auth/2fa/enable'] ?? null);
         $this->assertSame(['requires' => false, 'asks' => false], $companyNeeds['GET /api/v1/companies/{companyId}'] ?? null);
         $this->assertSame([], array_keys(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['requires'] !== $companyNeed['asks'])));
-        $this->assertGreaterThanOrEqual(2, count(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['asks'])));
+        $this->assertGreaterThanOrEqual(10, count(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['asks'])));
         $this->assertSame(['header', 'X-Company-Context', true], [
             self::apiDescription()['components']['parameters']['CompanyContext']['in'] ?? null,
             self::apiDescription()['components']['parameters']['CompanyContext']['name'] ?? null,
