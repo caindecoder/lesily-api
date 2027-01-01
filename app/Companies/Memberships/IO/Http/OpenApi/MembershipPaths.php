@@ -120,7 +120,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
 )]
 class MembershipPaths
 {
-    public const string MEMBERSHIP = '#/components/schemas/Membership';
+    protected const string MEMBERSHIP = '#/components/schemas/Membership';
 
     public const string MEMBERSHIP_ECHO = '#/components/schemas/MembershipEcho';
 

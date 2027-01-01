@@ -125,7 +125,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
 )]
 class InvitationPaths
 {
-    public const string INVITATION = '#/components/schemas/Invitation';
+    protected const string INVITATION = '#/components/schemas/Invitation';
 
     protected const string BULK_INVITATION_RESULTS = '#/components/schemas/BulkInvitationResults';
 
