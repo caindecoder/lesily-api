@@ -468,7 +468,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
             'POST /api/v1/companies' => $gateStatuses['required']['POST /api/v1/companies'] ?? null,
             'POST /api/v1/auth/login' => $gateStatuses['required']['POST /api/v1/auth/login'] ?? null,
         ]);
-        $this->assertGreaterThanOrEqual(25, count($gateStatuses['required']));
+        $this->assertGreaterThanOrEqual(34, count($gateStatuses['required']));
     }
 
     /**
