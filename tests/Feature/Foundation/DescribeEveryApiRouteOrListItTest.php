@@ -48,7 +48,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'POST api/v1/companies/{companyId}/breach-notices/{breachId}/filing-request',
         'POST api/v1/companies/{companyId}/consents',
         'POST api/v1/dsar-requests',
-        'POST api/v1/invitations/accept/{token}',
         'POST api/v1/me/notifications/read',
         'POST api/v1/me/notifications/{notificationId}/read',
         'PUT api/v1/companies/{companyId}/emergency-contact',

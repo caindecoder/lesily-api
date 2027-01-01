@@ -505,6 +505,104 @@
                 ]
             }
         },
+        "/api/v1/invitations/accept/{token}": {
+            "post": {
+                "tags": [
+                    "Memberships"
+                ],
+                "summary": "Accept an invitation: a new person creates their account and is signed in; a person with an account joins the company.",
+                "operationId": "acceptInvitation",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "description": "The token the invitation email carries.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A person with an account has joined; their roster row.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MembershipEcho"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "A new person has an account, has joined and is signed in.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignedIn"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "The invitee already has an account: sign in and send the token.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The signed-in account is not the one the invitation was sent to.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The membership was removed as it was joined.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another accept of the same invitation is in progress.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is wrong, or the invitation is unknown, used, revoked or expired.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                }
+            }
+        },
         "/api/v1/invitations": {
             "post": {
                 "tags": [
@@ -2333,6 +2431,101 @@
                             },
                             "type": "object"
                         }
+                    }
+                },
+                "type": "object"
+            },
+            "Membership": {
+                "description": "A row of the company roster: an active member, or a person invited and not yet joined.",
+                "required": [
+                    "id",
+                    "user",
+                    "role",
+                    "status",
+                    "invited_at",
+                    "last_active_at"
+                ],
+                "properties": {
+                    "id": {
+                        "description": "The membership's id, or the invitation's for an invited row.",
+                        "type": "string"
+                    },
+                    "user": {
+                        "required": [
+                            "id",
+                            "name",
+                            "email"
+                        ],
+                        "properties": {
+                            "id": {
+                                "description": "Null until the person joins.",
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name": {
+                                "description": "Null until the person joins.",
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "email": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "role": {
+                        "required": [
+                            "code",
+                            "name"
+                        ],
+                        "properties": {
+                            "code": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "invited"
+                        ]
+                    },
+                    "invited_at": {
+                        "description": "When the person was invited; null on an active row.",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "last_active_at": {
+                        "description": "When the member was last active; not recorded yet, so always null.",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "MembershipEcho": {
+                "description": "One roster row, as it stands after the change.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/Membership"
                     }
                 },
                 "type": "object"
