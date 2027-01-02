@@ -2098,6 +2098,11 @@
                 ],
                 "summary": "Start setting up two-step sign-in; returns the secret to add to an authenticator app.",
                 "operationId": "enableTwoFactor",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "The setup is started.",
@@ -2153,6 +2158,11 @@
                 ],
                 "summary": "Turn two-step sign-in on with a first code; returns the recovery codes.",
                 "operationId": "confirmTwoFactor",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Two-step sign-in is on.",

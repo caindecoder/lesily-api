@@ -548,3 +548,5 @@ jobs:
           revision: storage/api-docs/api-docs.json
           fail-on: ERR
           review: false
+          # Each line there passes one named change, with its reason and when it goes (conv-plan 2.32).
+          err-ignore: .github/openapi-diff-allowed-breaks.md

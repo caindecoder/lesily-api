@@ -23,11 +23,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         ThrottleRequests::class => [Response::HTTP_TOO_MANY_REQUESTS],
     ];
 
-    protected const array COMPANY_PARAMETER_NOT_YET_DESCRIBED = [
-        'POST /api/v1/auth/2fa/enable',
-        'POST /api/v1/auth/2fa/confirm',
-    ];
-
     protected const array NOT_YET_DESCRIBED = [
         'GET|HEAD api/v1/audit-logs',
         'GET|HEAD api/v1/audit-logs/export',
@@ -560,14 +555,9 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
             'GET /api/v1/roles' => $companyNeeds['GET /api/v1/roles'] ?? null,
             'GET /api/v1/companies/{companyId}' => $companyNeeds['GET /api/v1/companies/{companyId}'] ?? null,
         ]);
-        $this->assertSame(
-            array_fill_keys(self::COMPANY_PARAMETER_NOT_YET_DESCRIBED, ['requires' => true, 'asks' => false]),
-            array_intersect_key($companyNeeds, array_flip(self::COMPANY_PARAMETER_NOT_YET_DESCRIBED)),
-        );
         $this->assertSame([], array_keys(array_filter(
             $companyNeeds,
-            fn (array $companyNeed, string $operation) => $companyNeed['requires'] !== $companyNeed['asks'] && ! in_array($operation, self::COMPANY_PARAMETER_NOT_YET_DESCRIBED, true),
-            ARRAY_FILTER_USE_BOTH,
+            fn (array $companyNeed) => $companyNeed['requires'] !== $companyNeed['asks'],
         )));
         $this->assertGreaterThanOrEqual(8, count(array_filter($companyNeeds, fn (array $companyNeed) => $companyNeed['asks'])));
         $this->assertSame(['header', 'X-Company-Context', true], [

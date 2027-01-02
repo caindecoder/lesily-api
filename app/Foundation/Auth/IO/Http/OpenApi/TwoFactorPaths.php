@@ -5,12 +5,14 @@ namespace App\Foundation\Auth\IO\Http\OpenApi;
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
 use App\Foundation\Http\OpenApi\ErrorEnvelope;
+use App\Foundation\Http\OpenApi\CompanyContext;
 use App\Foundation\Http\OpenApi\ErrorResponses;
 
 #[OA\Post(
     path: '/api/v1/auth/2fa/enable',
     operationId: 'enableTwoFactor',
     security: [['sanctum' => []]],
+    parameters: [new OA\Parameter(ref: CompanyContext::REF)],
     summary: 'Start setting up two-step sign-in; returns the secret to add to an authenticator app.',
     tags: ['Auth'],
     responses: [
@@ -26,6 +28,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
     path: '/api/v1/auth/2fa/confirm',
     operationId: 'confirmTwoFactor',
     security: [['sanctum' => []]],
+    parameters: [new OA\Parameter(ref: CompanyContext::REF)],
     summary: 'Turn two-step sign-in on with a first code; returns the recovery codes.',
     tags: ['Auth'],
     responses: [
