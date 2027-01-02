@@ -211,7 +211,7 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
     protected function assertEveryRouteIsDescribedOrListed(array $walked): void
     {
         $this->assertTrue($walked['GET|HEAD api/health'] ?? false);
-        $this->assertFalse($walked['GET|HEAD api/v1/plans'] ?? true);
+        $this->assertFalse($walked['GET|HEAD api/v1/audit-trail'] ?? true);
         $this->assertGreaterThanOrEqual(60, count($walked));
         $this->assertSame([], array_keys(array_filter(
             $walked,

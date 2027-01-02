@@ -129,7 +129,7 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     public function when_a_response_comes_from_a_route_not_yet_described_then_it_is_not_checked(): void
     {
         // Given a body the description would refuse, answered by a route not yet described
-        $response = $this->aResponseTo('GET', '/api/v1/plans', new JsonResponse(['plans' => 'none'], Response::HTTP_OK));
+        $response = $this->aResponseTo('GET', '/api/v1/audit-trail', new JsonResponse(['plans' => 'none'], Response::HTTP_OK));
 
         // When the response is checked against the API description
         $this->assertMatchesTheApiDescription($response);
