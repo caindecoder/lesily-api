@@ -100,7 +100,21 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     public function when_an_answer_that_should_carry_content_is_empty_then_the_check_refuses_it(string $content): void
     {
         // Given a profile answered with an empty body where its description sets out the profile
-        $response = $this->aResponseTo('GET', '/api/v1/me', new Response($content, Response::HTTP_OK));
+        $response = $this->aResponseTo('GET', '/api/v1/me', new Response($content, Response::HTTP_OK, ['Content-Type' => 'application/json']));
+
+        // When the response is checked against the API description
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then the check refuses it
+    }
+
+    #[Test]
+    public function when_an_answer_comes_in_a_type_its_operation_does_not_describe_then_the_check_refuses_it(): void
+    {
+        // Given a health answer as text where its description sets out JSON
+        $response = $this->aResponseTo('GET', '/api/health', new Response('healthy', Response::HTTP_OK, ['Content-Type' => 'text/plain']));
 
         // When the response is checked against the API description
         $this->expectException(AssertionFailedError::class);
@@ -115,7 +129,7 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     public function when_a_response_comes_from_a_route_not_yet_described_then_it_is_not_checked(): void
     {
         // Given a body the description would refuse, answered by a route not yet described
-        $response = $this->aResponseTo('GET', '/api/v1/plans', new JsonResponse(['plans' => 'none'], Response::HTTP_OK));
+        $response = $this->aResponseTo('GET', '/api/v1/audit-trail', new JsonResponse(['plans' => 'none'], Response::HTTP_OK));
 
         // When the response is checked against the API description
         $this->assertMatchesTheApiDescription($response);
@@ -142,6 +156,19 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     {
         // Given a revoked session, answered on a route whose address names the session
         $response = $this->aResponseTo('DELETE', '/api/v1/me/sessions/7', new Response('', Response::HTTP_NO_CONTENT));
+
+        // When the response is checked against the API description
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then it was checked by its route's template, and it passed
+        $this->assertTrue($this->isDescribed($response));
+    }
+
+    #[Test]
+    public function when_an_answer_comes_in_the_type_its_operation_describes_then_the_check_passes_it(): void
+    {
+        // Given a receipt answered as a PDF, the type its description sets out
+        $response = $this->aResponseTo('GET', '/api/v1/invoices/an-invoice/receipt', new Response('%PDF-1.7', Response::HTTP_OK, ['Content-Type' => 'application/pdf']));
 
         // When the response is checked against the API description
         $this->assertMatchesTheApiDescription($response);

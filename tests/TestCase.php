@@ -16,6 +16,7 @@ use Database\Seeders\CountriesSeeder;
 use Illuminate\Support\Facades\Context;
 use ByJG\ApiTools\Exception\BaseException;
 use Database\Seeders\RolesPermissionsSeeder;
+use ByJG\ApiTools\OpenApi\OpenApiResponseBody;
 use Illuminate\Validation\ValidationException;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\RolesPermissions\Entities\Role;
@@ -95,14 +96,12 @@ abstract class TestCase extends BaseTestCase
             ));
         }
 
-        $body = null;
-        if ($response->getContent() !== '') {
-            $body = $response->json();
-            $this->assertIsArray($body);
-        }
+        [$body, $contentType] = $this->bodyAndMediaTypeOf($response);
 
         try {
-            self::schema()->getResponseParameters($path, $method, $response->getStatusCode())->match($body);
+            $responseBody = self::schema()->getResponseParameters($path, $method, $response->getStatusCode());
+            $this->assertInstanceOf(OpenApiResponseBody::class, $responseBody);
+            $responseBody->match($body, $contentType);
         } catch (BaseException $baseException) {
             $this->fail(sprintf(
                 '%s %s answered %d in a way the API description does not allow: %s',
@@ -114,6 +113,32 @@ abstract class TestCase extends BaseTestCase
         }
 
         $this->addToAssertionCount(1);
+    }
+
+    /**
+     * A JSON answer read as JSON, any other as its text, each with its media type;
+     * nothing for an empty answer.
+     *
+     * @return array{0: array<mixed>|string|null, 1: ?string}
+     */
+    protected function bodyAndMediaTypeOf(TestResponse $response): array
+    {
+        $content = $response->getContent();
+        $this->assertIsString($content);
+        if ($content === '') {
+            return [null, null];
+        }
+
+        $contentType = $response->headers->get('Content-Type');
+        $this->assertIsString($contentType);
+        if ($contentType !== 'application/json') {
+            return [$content, $contentType];
+        }
+
+        $body = $response->json();
+        $this->assertIsArray($body);
+
+        return [$body, $contentType];
     }
 
     protected function isDescribed(TestResponse $response): bool
