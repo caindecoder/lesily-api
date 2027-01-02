@@ -100,7 +100,21 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     public function when_an_answer_that_should_carry_content_is_empty_then_the_check_refuses_it(string $content): void
     {
         // Given a profile answered with an empty body where its description sets out the profile
-        $response = $this->aResponseTo('GET', '/api/v1/me', new Response($content, Response::HTTP_OK));
+        $response = $this->aResponseTo('GET', '/api/v1/me', new Response($content, Response::HTTP_OK, ['Content-Type' => 'application/json']));
+
+        // When the response is checked against the API description
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('in a way the API description does not allow');
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then the check refuses it
+    }
+
+    #[Test]
+    public function when_an_answer_comes_in_a_type_its_operation_does_not_describe_then_the_check_refuses_it(): void
+    {
+        // Given a health answer as text where its description sets out JSON
+        $response = $this->aResponseTo('GET', '/api/health', new Response('healthy', Response::HTTP_OK, ['Content-Type' => 'text/plain']));
 
         // When the response is checked against the API description
         $this->expectException(AssertionFailedError::class);

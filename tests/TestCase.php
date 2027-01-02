@@ -96,13 +96,20 @@ abstract class TestCase extends BaseTestCase
         }
 
         $body = null;
+        $contentType = null;
         if ($response->getContent() !== '') {
-            $body = $response->json();
-            $this->assertIsArray($body);
+            $contentType = $response->headers->get('Content-Type');
+            $this->assertIsString($contentType);
+            if ($contentType === 'application/json') {
+                $body = $response->json();
+                $this->assertIsArray($body);
+            } else {
+                $body = $response->getContent();
+            }
         }
 
         try {
-            self::schema()->getResponseParameters($path, $method, $response->getStatusCode())->match($body);
+            self::schema()->getResponseParameters($path, $method, $response->getStatusCode())->match($body, $contentType);
         } catch (BaseException $baseException) {
             $this->fail(sprintf(
                 '%s %s answered %d in a way the API description does not allow: %s',
