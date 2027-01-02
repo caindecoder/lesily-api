@@ -125,7 +125,7 @@
                         "$ref": "#/components/responses/ServerError"
                     },
                     "503": {
-                        "description": "The receipt cannot be made just now; retry_after says when to ask again.",
+                        "description": "The receipt cannot be made just now; its Retry-After header says when to ask again.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2736,7 +2736,7 @@
                                 ]
                             },
                             "plan": {
-                                "description": "The plan the company is on; null during the trial.",
+                                "description": "The plan the company is on; null until a plan is chosen.",
                                 "type": [
                                     "string",
                                     "null"

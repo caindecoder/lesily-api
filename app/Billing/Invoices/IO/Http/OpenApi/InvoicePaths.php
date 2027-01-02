@@ -46,7 +46,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
         new OA\Response(response: Response::HTTP_NOT_FOUND, description: 'The company named is unknown, or the invoice is not one of its invoices.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
         new OA\Response(response: Response::HTTP_CONFLICT, description: 'The invoice is not paid or refunded (current_status says which it is), or a dispute has been filed on it.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
         new OA\Response(response: Response::HTTP_INTERNAL_SERVER_ERROR, ref: ErrorResponses::SERVER_ERROR),
-        new OA\Response(response: Response::HTTP_SERVICE_UNAVAILABLE, description: 'The receipt cannot be made just now; retry_after says when to ask again.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
+        new OA\Response(response: Response::HTTP_SERVICE_UNAVAILABLE, description: 'The receipt cannot be made just now; its Retry-After header says when to ask again.', content: new OA\JsonContent(ref: ErrorEnvelope::REF)),
     ],
 )]
 #[OA\Schema(

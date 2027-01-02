@@ -34,7 +34,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
             properties: [
                 new OA\Property(property: 'id', type: 'string'),
                 new OA\Property(property: 'status', type: 'string', enum: ['trial', 'cancelled']),
-                new OA\Property(property: 'plan', description: 'The plan the company is on; null during the trial.', type: ['string', 'null'], enum: ['free', 'starter', 'pro', 'enterprise', null]),
+                new OA\Property(property: 'plan', description: 'The plan the company is on; null until a plan is chosen.', type: ['string', 'null'], enum: ['free', 'starter', 'pro', 'enterprise', null]),
                 new OA\Property(property: 'trial_ends_at', type: ['string', 'null'], format: 'date-time'),
                 new OA\Property(property: 'add_ons', type: 'array', items: new OA\Items(type: 'string')),
                 new OA\Property(property: 'cancelled_at', type: ['string', 'null'], format: 'date-time'),

@@ -165,6 +165,19 @@ class CheckEveryTestResponseAgainstTheApiDescriptionTest extends FoundationTestC
     }
 
     #[Test]
+    public function when_an_answer_comes_in_the_type_its_operation_describes_then_the_check_passes_it(): void
+    {
+        // Given a receipt answered as a PDF, the type its description sets out
+        $response = $this->aResponseTo('GET', '/api/v1/invoices/an-invoice/receipt', new Response('%PDF-1.7', Response::HTTP_OK, ['Content-Type' => 'application/pdf']));
+
+        // When the response is checked against the API description
+        $this->assertMatchesTheApiDescription($response);
+
+        // Then it was checked by its route's template, and it passed
+        $this->assertTrue($this->isDescribed($response));
+    }
+
+    #[Test]
     public function when_a_refusal_comes_from_the_signed_verify_link_then_its_template_is_checked(): void
     {
         // Given a verify link whose signature is refused, on a route whose address names the user and the email's hash
