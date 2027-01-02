@@ -16,6 +16,99 @@
         }
     ],
     "paths": {
+        "/api/v1/plans": {
+            "get": {
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "List the plans a company can be on, with their features and prices.",
+                "operationId": "listPlans",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The plans, from Free to Enterprise.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Plans"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/subscription": {
+            "get": {
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "Show the company's subscription: its state, plan, trial and add-ons.",
+                "operationId": "getSubscription",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The company's subscription.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Subscription"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named is unknown, or it has no subscription.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/companies/{companyId}/owner": {
             "patch": {
                 "tags": [
@@ -2348,6 +2441,168 @@
     },
     "components": {
         "schemas": {
+            "Plans": {
+                "description": "The plans a company can be on.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "code",
+                                "label",
+                                "features",
+                                "monthly_price_cents",
+                                "annual_price_cents",
+                                "currency"
+                            ],
+                            "properties": {
+                                "code": {
+                                    "type": "string",
+                                    "enum": [
+                                        "free",
+                                        "starter",
+                                        "pro",
+                                        "enterprise"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "features": {
+                                    "description": "The features the plan includes.",
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "monthly_price_cents": {
+                                    "description": "The price per user per month, in cents.",
+                                    "type": "integer"
+                                },
+                                "annual_price_cents": {
+                                    "description": "The price per user per month when paid yearly, in cents; null when the plan has no yearly price.",
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "currency": {
+                                    "type": "string"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "Subscription": {
+                "description": "The company's subscription.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "required": [
+                            "id",
+                            "status",
+                            "plan",
+                            "trial_ends_at",
+                            "add_ons",
+                            "cancelled_at",
+                            "ended_source",
+                            "billing_cycle",
+                            "period_start",
+                            "period_end",
+                            "next_charge_at",
+                            "payment_method_summary",
+                            "past_due_status"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": [
+                                    "trial",
+                                    "cancelled"
+                                ]
+                            },
+                            "plan": {
+                                "description": "The plan the company is on; null during the trial.",
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "enum": [
+                                    "free",
+                                    "starter",
+                                    "pro",
+                                    "enterprise",
+                                    null
+                                ]
+                            },
+                            "trial_ends_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "format": "date-time"
+                            },
+                            "add_ons": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "cancelled_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "format": "date-time"
+                            },
+                            "ended_source": {
+                                "description": "What ended the subscription, once it has ended.",
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "billing_cycle": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            },
+                            "period_start": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            },
+                            "period_end": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            },
+                            "next_charge_at": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            },
+                            "payment_method_summary": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            },
+                            "past_due_status": {
+                                "description": "Not recorded yet, so always null; its type comes with the payment slice.",
+                                "type": "null"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
             "CompanyOwner": {
                 "required": [
                     "data"
@@ -3654,6 +3909,10 @@
         }
     },
     "tags": [
+        {
+            "name": "Billing",
+            "description": "Billing"
+        },
         {
             "name": "Companies",
             "description": "Companies"
