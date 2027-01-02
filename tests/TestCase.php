@@ -16,6 +16,7 @@ use Database\Seeders\CountriesSeeder;
 use Illuminate\Support\Facades\Context;
 use ByJG\ApiTools\Exception\BaseException;
 use Database\Seeders\RolesPermissionsSeeder;
+use ByJG\ApiTools\OpenApi\OpenApiResponseBody;
 use Illuminate\Validation\ValidationException;
 use App\Foundation\Http\Responses\ApiErrorCode;
 use App\Foundation\RolesPermissions\Entities\Role;
@@ -109,7 +110,9 @@ abstract class TestCase extends BaseTestCase
         }
 
         try {
-            self::schema()->getResponseParameters($path, $method, $response->getStatusCode())->match($body, $contentType);
+            $responseBody = self::schema()->getResponseParameters($path, $method, $response->getStatusCode());
+            $this->assertInstanceOf(OpenApiResponseBody::class, $responseBody);
+            $responseBody->match($body, $contentType);
         } catch (BaseException $baseException) {
             $this->fail(sprintf(
                 '%s %s answered %d in a way the API description does not allow: %s',
