@@ -96,18 +96,7 @@ abstract class TestCase extends BaseTestCase
             ));
         }
 
-        $body = null;
-        $contentType = null;
-        if ($response->getContent() !== '') {
-            $contentType = $response->headers->get('Content-Type');
-            $this->assertIsString($contentType);
-            if ($contentType === 'application/json') {
-                $body = $response->json();
-                $this->assertIsArray($body);
-            } else {
-                $body = $response->getContent();
-            }
-        }
+        [$body, $contentType] = $this->bodyAndMediaTypeOf($response);
 
         try {
             $responseBody = self::schema()->getResponseParameters($path, $method, $response->getStatusCode());
@@ -124,6 +113,32 @@ abstract class TestCase extends BaseTestCase
         }
 
         $this->addToAssertionCount(1);
+    }
+
+    /**
+     * A JSON answer read as JSON, any other as its text, each with its media type;
+     * nothing for an empty answer.
+     *
+     * @return array{0: array<mixed>|string|null, 1: ?string}
+     */
+    protected function bodyAndMediaTypeOf(TestResponse $response): array
+    {
+        $content = $response->getContent();
+        $this->assertIsString($content);
+        if ($content === '') {
+            return [null, null];
+        }
+
+        $contentType = $response->headers->get('Content-Type');
+        $this->assertIsString($contentType);
+        if ($contentType !== 'application/json') {
+            return [$content, $contentType];
+        }
+
+        $body = $response->json();
+        $this->assertIsArray($body);
+
+        return [$body, $contentType];
     }
 
     protected function isDescribed(TestResponse $response): bool

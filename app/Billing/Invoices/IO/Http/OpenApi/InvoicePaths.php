@@ -13,7 +13,7 @@ use App\Foundation\Http\OpenApi\ErrorResponses;
     path: '/api/v1/invoices',
     operationId: 'listInvoices',
     security: [['sanctum' => []]],
-    summary: "List the company's invoices, newest first, a page at a time.",
+    summary: "List the company's invoices a page at a time, newest first unless sorted otherwise.",
     tags: ['Billing'],
     parameters: [new OA\Parameter(ref: CompanyContext::REF)],
     responses: [
