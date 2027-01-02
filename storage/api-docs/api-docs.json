@@ -16,6 +16,132 @@
         }
     ],
     "paths": {
+        "/api/v1/invoices": {
+            "get": {
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "List the company's invoices, newest first, a page at a time.",
+                "operationId": "listInvoices",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of invoices.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Invoices"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/CompanyNotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/invoices/{invoiceId}/receipt": {
+            "get": {
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "Download a paid or refunded invoice's receipt as a PDF.",
+                "operationId": "downloadInvoiceReceipt",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CompanyContext"
+                    },
+                    {
+                        "name": "invoiceId",
+                        "in": "path",
+                        "description": "The invoice.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The receipt, sent as the attachment receipt-{invoice number}.pdf.",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "contentMediaType": "application/pdf"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/CompanyRefused"
+                    },
+                    "404": {
+                        "description": "The company named is unknown, or the invoice is not one of its invoices.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The invoice is not paid or refunded (current_status says which it is), or a dispute has been filed on it.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "503": {
+                        "description": "The receipt cannot be made just now; retry_after says when to ask again.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/plans": {
             "get": {
                 "tags": [
@@ -2441,6 +2567,83 @@
     },
     "components": {
         "schemas": {
+            "Invoices": {
+                "description": "One page of the company's invoices.",
+                "required": [
+                    "data",
+                    "meta"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Invoice"
+                        }
+                    },
+                    "meta": {
+                        "required": [
+                            "pagination"
+                        ],
+                        "properties": {
+                            "pagination": {
+                                "$ref": "#/components/schemas/Pagination"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "Invoice": {
+                "description": "An invoice.",
+                "required": [
+                    "id",
+                    "number",
+                    "issued_at",
+                    "due_at",
+                    "status",
+                    "amount_cents",
+                    "currency",
+                    "has_dispute"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "number": {
+                        "type": "string"
+                    },
+                    "issued_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "paid",
+                            "failed",
+                            "refunded",
+                            "voided"
+                        ]
+                    },
+                    "amount_cents": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "has_dispute": {
+                        "description": "Whether a dispute has been filed on the invoice.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "Plans": {
                 "description": "The plans a company can be on.",
                 "required": [

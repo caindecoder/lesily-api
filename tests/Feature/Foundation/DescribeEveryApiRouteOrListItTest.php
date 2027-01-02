@@ -31,8 +31,6 @@ class DescribeEveryApiRouteOrListItTest extends FoundationTestCase
         'GET|HEAD api/v1/dsar-requests',
         'GET|HEAD api/v1/dsar-requests/{requestId}',
         'GET|HEAD api/v1/dsar-requests/{requestId}/download',
-        'GET|HEAD api/v1/invoices',
-        'GET|HEAD api/v1/invoices/{invoiceId}/receipt',
         'GET|HEAD api/v1/me/notification-preferences',
         'GET|HEAD api/v1/me/notifications',
         'GET|HEAD api/v1/privacy/notice',
